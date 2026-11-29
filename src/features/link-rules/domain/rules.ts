@@ -30,6 +30,17 @@ export function webUrl(value: string) {
   }
 }
 
+export function gmailProtectedDestination(source: URL, url: URL) {
+  if (
+    source.origin === "https://mail.google.com" &&
+    url.origin === "https://www.google.com" &&
+    url.pathname === "/url"
+  ) {
+    const [destination, ...extra] = url.searchParams.getAll("q");
+    if (destination && !extra.length) return webUrl(destination);
+  }
+}
+
 function hostName(value: string) {
   const url = webUrl("https://" + value);
   return url &&

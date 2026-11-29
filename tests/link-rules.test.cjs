@@ -6,6 +6,7 @@ const policy = vm.createContext({ URL });
 vm.runInContext(moduleCode("src/features/link-rules/domain/rules.ts"), policy);
 const {
   allWebsites,
+  gmailProtectedDestination,
   normalizeDraft,
   sourcePattern,
   rulesForPage,
@@ -19,6 +20,26 @@ const defaults = {
   source: "",
   mode: "foreground",
 };
+
+test("only Gmail's own mail origin interprets the Google safety link for matching", () => {
+  const inbox = new URL("https://mail.google.com/mail/u/0/#inbox");
+  const wrapper = new URL(
+    "https://www.google.com/url?q=https%3A%2F%2Ftracking.example.com%2Fgo",
+  );
+  assert.equal(
+    gmailProtectedDestination(inbox, wrapper)?.hostname,
+    "tracking.example.com",
+  );
+  assert.equal(
+    gmailProtectedDestination(new URL("https://mail.example.com/"), wrapper),
+    undefined,
+  );
+  const unrelated = new URL(wrapper);
+  unrelated.hostname = "www.google.com.example.com";
+  assert.equal(gmailProtectedDestination(inbox, unrelated), undefined);
+  wrapper.searchParams.append("q", "https://unrelated.example/");
+  assert.equal(gmailProtectedDestination(inbox, wrapper), undefined);
+});
 
 test("link rules sanitize hosts and request access to the source only", () => {
   const draft = normalizeDraft({

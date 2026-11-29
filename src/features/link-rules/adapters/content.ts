@@ -1,4 +1,9 @@
-import { rulesForPage, selectRule, webUrl } from "../domain/rules";
+import {
+  gmailProtectedDestination,
+  rulesForPage,
+  selectRule,
+  webUrl,
+} from "../domain/rules";
 import { grantsKey, readRouting, rulesKey } from "./storage";
 
 const installed = Symbol.for("dovies-browser-mods.link-rules");
@@ -18,6 +23,7 @@ export function startLinkRules() {
   function dispose() {
     revision++;
     choices = [];
+    window.removeEventListener("click", routeNewTab, true);
     window.removeEventListener("click", route);
     chrome.storage.onChanged.removeListener(changes);
     window.removeEventListener("pagehide", close);
@@ -42,6 +48,7 @@ export function startLinkRules() {
       dispose();
       return;
     }
+    window.addEventListener("click", routeNewTab, true);
     window.addEventListener("click", route);
   }
 
@@ -53,10 +60,13 @@ export function startLinkRules() {
       void refresh().catch(dispose);
   }
 
-  function route(event: MouseEvent) {
+  function routeNewTab(event: MouseEvent) {
+    route(event, true);
+  }
+
+  function route(event: MouseEvent, capture = false) {
     if (
       !event.isTrusted ||
-      !chrome.runtime.id ||
       event.defaultPrevented ||
       !event.cancelable ||
       event.button !== 0 ||
@@ -75,9 +85,33 @@ export function startLinkRules() {
       anchor.isContentEditable
     )
       return;
+    const originalTarget =
+      anchor.getAttribute("target") ??
+      document.head.querySelector("base[target]")?.getAttribute("target") ??
+      "";
+    const declaresNewTab = originalTarget.toLowerCase() === "_blank";
+    const gmail = location.origin === "https://mail.google.com";
+    if (capture && !declaresNewTab && !gmail) return;
+
     const source = webUrl(location.href);
-    const target = webUrl(anchor.href);
-    if (!source || !target) return;
+    const href = webUrl(anchor.href);
+    if (!source || !href) return;
+    const gmailRedirect = anchor.getAttribute("data-saferedirecturl");
+    let navigation = href;
+    if (gmail && gmailRedirect) {
+      const protectedUrl = webUrl(gmailRedirect);
+      if (!protectedUrl) return;
+      const destination = gmailProtectedDestination(source, protectedUrl);
+      if (
+        !destination ||
+        (destination.href !== href.href && protectedUrl.href !== href.href)
+      )
+        return;
+      navigation = protectedUrl;
+    }
+    const protectedDestination = gmailProtectedDestination(source, navigation);
+    if (capture && !declaresNewTab && !protectedDestination) return;
+    const target = protectedDestination ?? navigation;
     if (
       (target.hash || anchor.getAttribute("href")?.startsWith("#")) &&
       source.origin === target.origin &&
@@ -87,10 +121,6 @@ export function startLinkRules() {
       return;
     const choice = selectRule(choices, source, target);
     if (!choice) return;
-    const originalTarget =
-      anchor.getAttribute("target") ??
-      document.querySelector("base[target]")?.getAttribute("target") ??
-      "";
     if (
       choice.mode === "current" &&
       /^(?:_self|_parent|_top)?$/i.test(originalTarget)
@@ -105,12 +135,13 @@ export function startLinkRules() {
       >({
         type: "mods.linkRules.route",
         source: source.href,
-        url: target.href,
+        url: navigation.href,
       });
     } catch {
       return;
     }
     event.preventDefault();
+    if (capture) event.stopImmediatePropagation();
     void request
       .catch(() => false)
       .then((handled) => {
@@ -121,7 +152,7 @@ export function startLinkRules() {
           !document.hidden
         ) {
           const retry = document.createElement("a");
-          retry.href = target.href;
+          retry.href = navigation.href;
           retry.target = originalTarget;
           retry.rel = anchor.rel;
           retry.referrerPolicy = anchor.referrerPolicy;

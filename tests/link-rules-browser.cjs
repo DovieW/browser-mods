@@ -30,6 +30,8 @@ const { performance } = require("node:perf_hooks");
     response.end(`<title>Source</title>
       <a href="${destination}"><span>Visit destination</span></a>
       <a href="${destination}" target="_blank">Site opens a new tab</a>
+      <a href="${destination}" target="_blank" onclick="event.stopPropagation()">Site stops propagation</a>
+      <a href="${destination}" target="_blank" onclick="event.preventDefault(); window.open(this.href)">Site opens its own tab</a>
       <a href="${destination}" onclick="event.preventDefault()">Site handles this click</a>`);
   });
   let context;
@@ -41,6 +43,8 @@ const { performance } = require("node:perf_hooks");
       args: [
         `--disable-extensions-except=${extension}`,
         `--load-extension=${extension}`,
+        "--host-resolver-rules=MAP www.google.com ~NOTFOUND, MAP mail.google.com ~NOTFOUND",
+        "--no-proxy-server",
       ],
     });
     const worker =
@@ -162,6 +166,14 @@ const { performance } = require("node:perf_hooks");
     await background.close();
     assert.equal(source.url(), inbox);
 
+    for (const name of ["Site stops propagation", "Site opens its own tab"]) {
+      const before = context.pages().length;
+      const opened = await newTab(source.getByRole("link", { name }));
+      await until(activeUrl, inbox);
+      assert.equal(context.pages().length, before + 1);
+      await opened.close();
+    }
+
     await source.goto(base + "/elsewhere");
     await normalLink.click();
     await source.waitForURL(target);
@@ -259,8 +271,53 @@ const { performance } = require("node:perf_hooks");
     const afterRemoval = await newTab(siteNewTab);
     await afterRemoval.close();
     assert.equal(source.url(), inbox);
+
+    // Mock the mailbox and inspect the address Chrome opens for the safety check.
+    const gmailInbox = "https://mail.google.com/mail/u/0/#inbox";
+    const safety = new URL("https://www.google.com/url");
+    safety.searchParams.set("q", target);
+    safety.searchParams.set("source", "gmail");
+    await context.route("https://mail.google.com/**", (request) =>
+      request.fulfill({
+        contentType: "text/html",
+        body: `<a href="${target}" data-saferedirecturl="${safety.href.replaceAll("&", "&amp;")}" onclick="event.preventDefault(); window.open(this.dataset.saferedirecturl)">Protected newsletter link</a>
+        <a href="${safety.href.replaceAll("&", "&amp;")}" target="_blank">Already wrapped link</a>`,
+      }),
+    );
+    await create({
+      origin: "https://mail.google.com",
+      mode: "New tab in the background",
+    });
+    await until(registration, ["https://mail.google.com/*"]);
+    await source.goto(gmailInbox);
+    await options.evaluate((protectedUrl) => {
+      const tabs = new Set();
+      const record = (tab) => {
+        if (tab.pendingUrl !== protectedUrl && tab.url !== protectedUrl) return;
+        tabs.add(tab.id);
+        document.body.dataset.protectedTabs = String(tabs.size);
+      };
+      chrome.tabs.onCreated.addListener(record);
+      chrome.tabs.onUpdated.addListener((_id, _change, tab) => record(tab));
+    }, safety.href);
+    for (const [index, name] of [
+      "Protected newsletter link",
+      "Already wrapped link",
+    ].entries()) {
+      await source.bringToFront();
+      const opened = context.waitForEvent("page");
+      await source.getByRole("link", { name }).click();
+      const tab = await opened;
+      await options.waitForFunction(
+        (expected) => Number(document.body.dataset.protectedTabs) === expected,
+        index + 1,
+        { timeout: 6_000 },
+      );
+      await until(activeUrl, gmailInbox);
+      await tab.close();
+    }
     console.log(
-      "PASS link opening rules, permissions scope, foreground and background focus, same-tab override, SPA paths, manual overrides and removal",
+      "PASS link opening rules, focus, site handlers, Gmail safety redirects, SPA paths, manual overrides and removal",
     );
   } finally {
     await context?.close();

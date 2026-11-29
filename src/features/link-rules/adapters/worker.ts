@@ -1,5 +1,6 @@
 import {
   allWebsites,
+  gmailProtectedDestination,
   maxRules,
   normalizeDraft,
   rulesForPage,
@@ -148,7 +149,7 @@ export function registerLinkRules() {
     const selected = selectRule(
       rulesForPage(rules, grants, source),
       source,
-      target,
+      gmailProtectedDestination(source, target) ?? target,
     );
     if (
       !selected ||
