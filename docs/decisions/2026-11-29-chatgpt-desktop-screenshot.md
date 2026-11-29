@@ -55,3 +55,17 @@ uses `chatgpt:<id>`. The content script accepts either the exact route ID or
 that exact prefixed ID. A differing marker still blocks activity tracking and
 attachment. The packaged fixture verifies both formats and that an eligible
 web composer with the prefixed marker can win against the desktop destination.
+
+In 0.8.6, a loaded web composer can record a trusted edit while its attachment
+tray is absent. Attachment success still requires verification in the tray.
+Pending activity flushes on window blur as well as visibility changes.
+Reinjection can replace old document listeners after an extension update even
+if Chrome has invalidated the older bindings. The listeners are scoped to
+opted-in ChatGPT pages, keep the existing timing limits and use no additional
+permissions or idle polling. The packaged regression keeps an existing tab open
+across a disposable package reload and checks its next screenshot.
+
+A paired IdeaPad run on Chromium 153.0.8010.12 with 15 shortcut-only popup opens
+per package measured a first open of 169.3 ms on 0.8.5 and 120.5 ms on 0.8.6,
+with warm p95 at 108.4 and 108.9 ms. These are popup measurements and exclude
+the ChatGPT composer workload.

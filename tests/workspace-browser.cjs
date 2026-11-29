@@ -56,10 +56,24 @@ const path = require("node:path");
       .boundingBox();
     assert.deepEqual({ width, height }, { width: 800, height: 600 });
 
+    const source = await page("data:text/html,Options placement source");
+    const later = await page("data:text/html,Options placement following tab");
+    await source.bringToFront();
     const settingsOpened = context.waitForEvent("page");
     await customize.click();
     const picker = await settingsOpened;
     await picker.getByRole("heading", { name: "Toolbar popup" }).waitFor();
+    const placement = await picker.evaluate(async () => {
+      const options = await chrome.tabs.getCurrent();
+      const sourceId = Number(
+        new URL(location.href).searchParams.get("sourceTab"),
+      );
+      const source = await chrome.tabs.get(sourceId);
+      return { offset: options.index - source.index, sourceUrl: source.url };
+    });
+    assert.deepEqual(placement, { offset: 1, sourceUrl: source.url() });
+    await later.close();
+    await source.close();
     await picker.close();
     popup = await page(base + "popup.html");
     await popup

@@ -140,7 +140,24 @@ export function workspaceBrowser() {
     requestBookmarks: () =>
       chrome.permissions.request({ permissions: ["bookmarks"] }),
     open: (url: string) => chrome.tabs.create({ url }),
-    url: (path: string) => chrome.runtime.getURL(path),
+    async openOptions(hash: string, sourceTabId?: number) {
+      const requested =
+        sourceTabId === undefined
+          ? undefined
+          : await chrome.tabs.get(sourceTabId).catch(() => undefined);
+      const source =
+        requested ??
+        (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+      const url = new URL(chrome.runtime.getURL("options.html"));
+      if (source?.id !== undefined)
+        url.searchParams.set("sourceTab", String(source.id));
+      url.hash = hash;
+      await chrome.tabs.create({
+        url: url.href,
+        windowId: source?.windowId,
+        index: source ? source.index + 1 : undefined,
+      });
+    },
     editKeys: () =>
       chrome.tabs.create({ url: "chrome://extensions/shortcuts" }),
     error: async () =>

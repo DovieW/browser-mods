@@ -63,6 +63,8 @@ const COMMAND_ERROR_MESSAGES = {
     "Screenshot copied. The desktop paste request expired before it could run.",
   chatgpt_desktop_source:
     "Screenshot copied. The source Chrome window lost focus before desktop paste.",
+  chatgpt_neither_recent:
+    "Screenshot copied. No recent ChatGPT draft was found in Chrome or the desktop app.",
   chatgpt_desktop_recent:
     "Screenshot copied. No ChatGPT desktop window qualified within your activity window.",
   chatgpt_desktop_unavailable:

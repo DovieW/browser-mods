@@ -205,11 +205,7 @@ export function ToolbarPopup({
     return { client: module, tab: source };
   }
   async function openOptions(page: string, control?: string) {
-    const original = source ?? (await port.currentTab());
-    const query = original.id === undefined ? "" : `?sourceTab=${original.id}`;
-    await port.open(
-      port.url(`options.html${query}${optionsHash(page, control)}`),
-    );
+    await port.openOptions(optionsHash(page, control), source?.id);
     window.close();
   }
   async function activate(id: CommandId) {

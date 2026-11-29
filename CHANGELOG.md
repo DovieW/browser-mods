@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.8.6 — 2026-11-29
+
+- Open Options from the toolbar or command palette immediately after the source tab.
+- Preserve recent ChatGPT web activity when leaving the window, recognize edits in an empty composer, and restore tracking on already-open tabs after an extension reload.
+- Report when neither ChatGPT destination has recent qualifying activity.
+
 ## 0.8.5 — 2026-11-29
 
 - Recognize the current ChatGPT web composer’s conversation ID so recent browser activity can win over desktop activity.

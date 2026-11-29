@@ -24,14 +24,12 @@ function composer(id: string) {
   const renderedId = form
     ?.querySelector(markerSelector)
     ?.getAttribute("data-above-composer-conversation-id");
-  const attachments = form?.querySelector(attachmentSelector);
   if (
     editor &&
     form &&
-    attachments &&
     (!renderedId || renderedId === id || renderedId === `chatgpt:${id}`)
   )
-    return { editor, form, attachments };
+    return { editor, form };
 }
 
 function attach(id: string, dataUrl: string, signal: AbortSignal) {
@@ -54,7 +52,9 @@ function attach(id: string, dataUrl: string, signal: AbortSignal) {
   transfer.items.add(file);
   const { form, editor } = initial;
   const previousPreviews = new Set(
-    [...initial.attachments.querySelectorAll("img")].map((img) => img.src),
+    [
+      ...form.querySelectorAll<HTMLImageElement>(`${attachmentSelector} img`),
+    ].map((img) => img.src),
   );
   return new Promise<boolean>((resolve) => {
     const observer = new MutationObserver(check);
@@ -85,7 +85,9 @@ function attach(id: string, dataUrl: string, signal: AbortSignal) {
         finish(false);
         return;
       }
-      const candidates = current.attachments.querySelectorAll(
+      const attachments = form.querySelector(attachmentSelector);
+      if (!attachments) return;
+      const candidates = attachments.querySelectorAll(
         "[alt], [aria-label], [title], [data-filename]",
       );
       for (const node of candidates) {
@@ -93,26 +95,26 @@ function attach(id: string, dataUrl: string, signal: AbortSignal) {
           stableNameAttributes.some((attribute) =>
             node.getAttribute(attribute)?.includes(name),
           ) &&
-          ready(node, current.attachments)
+          ready(node, attachments)
         ) {
           finish(true);
           return;
         }
       }
-      const nameNode = [...current.attachments.querySelectorAll("span")].find(
+      const nameNode = [...attachments.querySelectorAll("span")].find(
         (node) => node.textContent === name,
       );
-      if (nameNode && ready(nameNode, current.attachments)) {
+      if (nameNode && ready(nameNode, attachments)) {
         finish(true);
         return;
       }
-      for (const img of current.attachments.querySelectorAll("img")) {
+      for (const img of attachments.querySelectorAll("img")) {
         const src = img.src;
         if (
           previousPreviews.has(src) ||
           !img.complete ||
           !img.naturalWidth ||
-          !ready(img, current.attachments)
+          !ready(img, attachments)
         )
           continue;
         if (src === dataUrl) {
@@ -139,8 +141,9 @@ function attach(id: string, dataUrl: string, signal: AbortSignal) {
             matches &&
             live?.form === form &&
             img.src === src &&
-            live.attachments.contains(img) &&
-            ready(img, live.attachments)
+            form.querySelector(attachmentSelector) === attachments &&
+            attachments.contains(img) &&
+            ready(img, attachments)
           )
             finish(true);
         });
@@ -171,7 +174,11 @@ function attach(id: string, dataUrl: string, signal: AbortSignal) {
 }
 
 export function startChatgptScreenshotContent() {
-  page[installKey]?.();
+  try {
+    page[installKey]?.();
+  } catch {
+    // An older content script may still hold invalidated Chrome API bindings.
+  }
   let controller: AbortController | undefined;
   let disposed = false;
   let inFlight = false;
@@ -266,7 +273,7 @@ export function startChatgptScreenshotContent() {
       });
     return true;
   };
-  const events = ["pointerdown", "keydown", "wheel"] as const;
+  const events = ["pointerdown", "keydown", "wheel", "input"] as const;
   function scopeChanged(
     changes: Record<string, chrome.storage.StorageChange>,
     area: string,
@@ -286,9 +293,14 @@ export function startChatgptScreenshotContent() {
     for (const event of events)
       document.removeEventListener(event, track, true);
     document.removeEventListener("visibilitychange", flush);
-    chrome.runtime.onMessage.removeListener(message);
-    chrome.storage.onChanged.removeListener(scopeChanged);
+    window.removeEventListener("blur", flush);
     page[installKey] = undefined;
+    try {
+      chrome.runtime.onMessage.removeListener(message);
+      chrome.storage.onChanged.removeListener(scopeChanged);
+    } catch {
+      // Chrome can invalidate the old extension context during an update.
+    }
   }
   page[installKey] = dispose;
   chrome.storage.onChanged.addListener(scopeChanged);
@@ -306,6 +318,7 @@ export function startChatgptScreenshotContent() {
           passive: true,
         });
       document.addEventListener("visibilitychange", flush);
+      window.addEventListener("blur", flush);
       chrome.runtime.onMessage.addListener(message);
     })
     .catch(dispose);

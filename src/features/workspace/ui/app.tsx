@@ -277,10 +277,7 @@ function App({
     }
   }
   async function openOptions(target: string) {
-    const source = current.id !== undefined ? `?sourceTab=${current.id}` : "";
-    await port.open(
-      port.url(`options.html${source}#${encodeURIComponent(target)}`),
-    );
+    await port.openOptions(encodeURIComponent(target), current.id);
     close();
   }
   const allActions: Result[] = Object.entries(commands).map(([id, c]) => ({

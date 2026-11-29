@@ -80,7 +80,7 @@ async function until(read, predicate, reason) {
         contentType: "text/html",
         body: `<form>
           <div data-above-composer-conversation-id="${id === "alpha" ? "chatgpt:" + id : id}"></div>
-          <div data-composer-attachments><div data-filename="existing.png"></div></div>
+          ${id === "alpha" ? '<div data-composer-attachments><div data-filename="existing.png"></div></div>' : ""}
 
           <div data-composer-input><div contenteditable="true" role="textbox">Unsent text</div></div>
           <button type="submit">Send</button>
@@ -101,14 +101,20 @@ async function until(read, predicate, reason) {
             const chip = document.createElement('div');
             chip.dataset.filename = file.name;
             chip.setAttribute('aria-busy','true');
-            document.querySelector('[data-composer-attachments]').appendChild(chip);
+            let tray = document.querySelector('[data-composer-attachments]');
+            if (!tray) {
+              tray = document.createElement('div');
+              tray.setAttribute('data-composer-attachments', '');
+              document.querySelector('form').prepend(tray);
+            }
+            tray.appendChild(chip);
             setTimeout(() => chip.removeAttribute('aria-busy'), 100);
           });
           </script>`,
       });
     });
 
-    const worker =
+    let worker =
       context.serviceWorkers()[0] ??
       (await context.waitForEvent("serviceworker"));
     const extensionUrl = `chrome-extension://${new URL(worker.url()).host}`;
@@ -159,21 +165,25 @@ async function until(read, predicate, reason) {
 
     const second = await context.newPage();
     await second.goto("https://chatgpt.com/c/beta");
-    const caller = await context.newPage();
+    let caller = await context.newPage();
     await caller.goto(extensionUrl + "/popup.html");
     const readActivity = () =>
       worker.evaluate(
         async (key) => (await chrome.storage.session.get(key))[key] ?? [],
         activityKey,
       );
-    async function interact(page, conversation) {
+    async function interact(page, conversation, edit = false) {
       const previous =
         (await readActivity()).find(
           (entry) => entry.conversation === conversation,
         )?.at ?? 0;
       await page.bringToFront();
       // Activation alone and synthetic input never qualify.
-      await page.getByRole("textbox").click();
+      const editor = page.getByRole("textbox");
+      if (edit) {
+        await editor.focus();
+        await page.keyboard.insertText("Recent edit");
+      } else await editor.click();
       return until(
         readActivity,
         (values) =>
@@ -289,7 +299,7 @@ async function until(read, predicate, reason) {
       "ChatGPT screenshot settings did not save.",
     );
     await plainClipboard();
-    await interact(second, "beta");
+    await interact(second, "beta", true);
     assert.deepEqual(await run(), { ok: true });
     assert.equal((await paste()).text, "keep this text");
     assert.equal(await first.evaluate(() => window.received.length), 1);
@@ -549,6 +559,12 @@ process.stdin.on("data", chunk => {
         (scripts) => scripts.length === 1,
         "The browser destination did not start alongside the desktop destination.",
       );
+      await fs.writeFile(desktopAt, "0");
+      assert.deepEqual(await run(), {
+        ok: false,
+        code: "chatgpt_neither_recent",
+      });
+      await fs.writeFile(desktopAt, String(nativeAt));
       const previousBrowserCount = await first.evaluate(
         () => window.received.length,
       );
@@ -575,7 +591,7 @@ process.stdin.on("data", chunk => {
       );
       const messages = await until(
         readRequests,
-        (messages) => messages.length >= 9,
+        (messages) => messages.length >= 10,
         "The desktop tracking lifecycle did not finish.",
       );
       assert.deepEqual(
@@ -588,13 +604,14 @@ process.stdin.on("data", chunk => {
           "chatgpt-paste",
           "chatgpt-recent",
           "chatgpt-recent",
+          "chatgpt-recent",
           "chatgpt-paste",
           "chatgpt-untrack",
         ],
       );
       for (const [index, at] of [
         [4, nativeAt],
-        [7, newerDesktopAt],
+        [8, newerDesktopAt],
       ]) {
         const { expiresAt, ...request } = messages[index];
         assert.ok(Number.isSafeInteger(expiresAt));
@@ -605,6 +622,53 @@ process.stdin.on("data", chunk => {
         });
       }
     }
+    // Reload a newer package while the ChatGPT tab stays open.
+    const manager = await context.newPage();
+    await manager.goto("chrome://extensions/");
+    await manager.evaluate(() =>
+      chrome.developerPrivate.updateProfileConfiguration({
+        inDeveloperMode: true,
+      }),
+    );
+    await manager.close();
+    const version = manifest.version.split(".").map(Number);
+    version[version.length - 1]++;
+    manifest.version = version.join(".");
+    await fs.writeFile(manifestFile, JSON.stringify(manifest));
+    const optionsClosed = options.waitForEvent("close");
+    await options.evaluate(() => {
+      setTimeout(() => chrome.runtime.reload(), 100);
+    });
+    await optionsClosed;
+    caller = await context.newPage();
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await caller.goto(extensionUrl + "/popup.html");
+        break;
+      } catch (error) {
+        if (attempt === 30 || !String(error).includes("ERR_BLOCKED_BY_CLIENT"))
+          throw error;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+    worker = caller;
+    assert.equal(
+      await caller.evaluate(() => chrome.runtime.getManifest().version),
+      manifest.version,
+    );
+    await until(
+      registration,
+      (scripts) => scripts.length === 1,
+      "ChatGPT registration did not survive the reload.",
+    );
+    const before = await first.evaluate(() => window.received.length);
+    await interact(first, "alpha");
+    assert.deepEqual(await run(), { ok: true });
+    assert.equal(
+      await first.evaluate(() => window.received.length),
+      before + 1,
+    );
+
     console.log(
       "PASS ChatGPT screenshot browser attachment, clipboard fallback, and desktop helper handoff",
     );

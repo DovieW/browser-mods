@@ -368,7 +368,11 @@ export function createChatgptScreenshot(
       throw commandError(
         target
           ? "chatgpt_uncertain"
-          : (desktop?.error ??
+          : desktop?.error === "chatgpt_desktop_recent" &&
+              "error" in selected &&
+              selected.error === "chatgpt_recent"
+            ? "chatgpt_neither_recent"
+            : (desktop?.error ??
               ("error" in selected ? selected.error : "chatgpt_recent")),
       );
     }
