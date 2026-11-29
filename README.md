@@ -6,7 +6,7 @@ Keyboard shortcuts for tabs, groups, windows, navigation, and media. Requires Ch
 
 ## Migration build
 
-This repository is being migrated into a unified browser toolkit. The existing runtime has been extracted into typed modules with tested architecture boundaries and a shared theme; other utility extensions have not yet been integrated. Their existing installations remain the working versions.
+This repository brings browser tools into one extension with typed modules, tested architecture boundaries, and a shared theme. The migration status lists which workflows are available in the current source.
 
 Run `npm ci` and `npm run verify`, then use `npm run dev` to load the unpacked build into a dedicated development browser. Choose toolbar items in **Options → Appearance & controls → Toolbar popup**. Add **YouTube playlist duration** to show it when you open the popup on a playlist. Use the separate command palette to search all actions. Use `npm run test:browser:packaged` for disposable-profile regression checks. See [Development workflow](docs/development.md) and [UI interaction](docs/ui-interaction.md).
 
@@ -15,6 +15,8 @@ See [architecture](docs/architecture.md), [feature admission and performance pol
 ## Setup
 
 Open **Options → Shortcuts → Keyboard shortcuts → Edit in Chrome**, or visit `chrome://extensions/shortcuts`, to assign keys. **Assignment history** shows differences from your saved setup. Assign **Open Browser Mods command palette** separately, then choose its placement in **Options → Appearance & controls → Command palette**.
+
+Choose **Save bookmark** or **Open bookmark** from the command palette to use your existing Chrome bookmarks. Allow bookmark access on first use. In Open bookmark, press Enter for the current tab, Ctrl+Enter for a nearby tab, or Ctrl+Shift+Enter for the end of the window. Turn on URL and domain matching under **Options → Features → Quick Bookmark**.
 
 Use **Options → Features → Link opening rules** to choose where links to a domain open. Each rule can apply to a source website, a URL path prefix, or any website. Choose the current tab, a foreground tab, or a background tab.
 

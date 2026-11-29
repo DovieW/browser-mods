@@ -1,3 +1,13 @@
+import {
+  isBookmarkScope,
+  type BookmarkPlacement,
+  type BookmarkScope,
+} from "../../../contracts/quick-bookmark";
+import {
+  rankBookmarks,
+  readBookmarkLibrary,
+  watchBookmarkLibrary,
+} from "../../quick-bookmark/public-ui";
 import { Input } from "../../../ui/input";
 import { shortCommandLabel } from "../../../ui/shortcut-labels";
 import { commandErrorMessage } from "../../../core/actions/errors";
@@ -11,7 +21,7 @@ import {
   type Result,
 } from "./model";
 import { createRoot } from "react-dom/client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { commands } from "../../../core/actions/catalog";
 import {
   actionSection,
@@ -26,23 +36,31 @@ function App({
   port,
   mode,
   Settings,
+  initialScope,
 }: {
   port: WorkspacePort;
   mode: "popup" | "options" | "launcher";
   Settings: ComponentType<OptionsProps> | undefined;
+  initialScope: "" | BookmarkScope;
 }) {
   const [prefs, setPrefs] = useState<Preferences>({ ...preferenceDefaults });
   const [ready, setReady] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [query, setQuery] = useState(""),
-    [scope, setScope] = useState(""),
+    [scope, setScope] = useState<string>(initialScope),
     [selected, setSelected] = useState(0);
   const [keys, setKeys] = useState<Record<string, string>>({}),
     [tabs, setTabs] = useState<Awaited<ReturnType<WorkspacePort["tabs"]>>>([]);
   const [bookmarks, setBookmarks] = useState<
     Awaited<ReturnType<WorkspacePort["bookmarks"]>>
   >([]);
+  const [library, setLibrary] =
+    useState<Awaited<ReturnType<typeof readBookmarkLibrary>>>();
+  const [bookmarkLoading, setBookmarkLoading] = useState(false);
+  const [libraryRevision, setLibraryRevision] = useState(0);
+  const bookmarkScope = isBookmarkScope(scope) ? scope : undefined;
+  const bookmarksEnabled = !prefs.disabled.includes("Bookmarks");
   const [busy, setBusy] = useState(false);
   const [current, setCurrent] = useState<
     Awaited<ReturnType<WorkspacePort["currentTab"]>>
@@ -51,8 +69,18 @@ function App({
     url: "",
   });
   useEffect(() => {
-    if (mode === "popup") void port.currentTab().then(setCurrent).catch(fail);
-  }, [mode, port]);
+    if (mode !== "popup" && !(mode === "launcher" && bookmarkScope)) return;
+    let active = true;
+    void port
+      .currentTab()
+      .then((tab) => {
+        if (active) setCurrent(tab);
+      })
+      .catch(fail);
+    return () => {
+      active = false;
+    };
+  }, [mode, port, bookmarkScope]);
   const palette = mode !== "options";
   const input = useRef<HTMLInputElement>(null),
     connection = useRef<MessagePort | null>(null);
@@ -147,20 +175,82 @@ function App({
   }, [port, prefs.searchMode, scope, Boolean(query)]);
   useEffect(() => {
     let alive = true;
+    if (
+      !bookmarksEnabled ||
+      scope ||
+      prefs.searchMode !== "everything" ||
+      !query
+    )
+      return;
     const timer = setTimeout(() => {
-      if ((prefs.searchMode === "everything" && query) || scope === "bookmarks")
-        void port
-          .bookmarks(query)
-          .then((b) => {
-            if (alive) setBookmarks(b);
-          })
-          .catch(fail);
+      void port
+        .bookmarks(query)
+        .then((items) => {
+          if (alive) setBookmarks(items);
+        })
+        .catch(fail);
     }, 120);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, [port, prefs.searchMode, query, scope]);
+  }, [port, prefs.searchMode, query, scope, bookmarksEnabled]);
+
+  useEffect(() => {
+    let active = true;
+    let revision = 0;
+    setLibrary(undefined);
+    if (!ready || !bookmarksEnabled || !bookmarkScope) return;
+    setBookmarkLoading(true);
+    const refresh = () => {
+      const requested = ++revision;
+      void readBookmarkLibrary()
+        .then((data) => {
+          if (active && revision === requested) {
+            setLibrary(data);
+            setBookmarkLoading(false);
+          }
+        })
+        .catch((error: unknown) => {
+          if (active && revision === requested) {
+            setBookmarkLoading(false);
+            fail(error);
+          }
+        });
+    };
+    refresh();
+    const detach = watchBookmarkLibrary(refresh);
+    return () => {
+      active = false;
+      detach();
+    };
+  }, [bookmarkScope, libraryRevision, bookmarksEnabled, ready]);
+
+  const rankedBookmarks = useMemo(
+    () =>
+      bookmarkScope && library
+        ? rankBookmarks(
+            library.items,
+            bookmarkScope,
+            query,
+            prefs.bookmarkSearchUrls,
+            library.usage,
+          )
+        : [],
+    [bookmarkScope, library, query, prefs.bookmarkSearchUrls],
+  );
+
+  function switchBookmarkScope(next: BookmarkScope) {
+    setScope(next);
+    setQuery("");
+    input.current?.focus();
+  }
+
+  async function allowBookmarks() {
+    if (!(await port.requestBookmarks()))
+      throw Error("Bookmark access declined.");
+    setLibraryRevision((previous) => previous + 1);
+  }
   useEffect(() => {
     setSelected(0);
   }, [query, scope]);
@@ -198,8 +288,19 @@ function App({
     group: actionSection(id),
     setting: featureRoutes[actionSection(id)][1],
     key: keys[id] ?? "",
-    stay: ["pin-tab", "toggle-collapse-groups"].includes(id),
-    run: () => port.run(id),
+    stay: [
+      "pin-tab",
+      "toggle-collapse-groups",
+      "save-bookmark",
+      "open-bookmark",
+    ].includes(id),
+    run: async () => {
+      if (id === "open-bookmark" || id === "save-bookmark") {
+        switchBookmarkScope(id === "save-bookmark" ? "folders" : "bookmarks");
+        return;
+      }
+      await port.run(id);
+    },
   }));
   const enabled = allActions.filter(
     (r) => r.id !== "open-palette" && !prefs.disabled.includes(r.group),
@@ -215,7 +316,7 @@ function App({
     .filter((r) => !prefs.hidden.includes(r.id))
     .sort(byOrder);
   if (scope === "tabs") results = [];
-  if (scope === "bookmarks") results = [];
+  if (bookmarkScope) results = [];
   if (!scope && prefs.searchMode !== "commands")
     results.push(
       ...settings.map((s) => ({
@@ -236,19 +337,6 @@ function App({
           return Promise.resolve();
         },
       },
-      {
-        id: "find-bookmarks",
-        label: "Find bookmark",
-        group: "Search",
-        stay: true,
-        run: async () => {
-          if (await port.requestBookmarks()) {
-            setScope("bookmarks");
-            setQuery("");
-            input.current?.focus();
-          } else throw Error("Bookmark access declined.");
-        },
-      },
     );
   if (
     scope === "tabs" ||
@@ -262,10 +350,7 @@ function App({
         run: () => port.focus(t.id),
       })),
     );
-  if (
-    scope === "bookmarks" ||
-    (!scope && prefs.searchMode === "everything" && query)
-  )
+  if (!scope && bookmarksEnabled && prefs.searchMode === "everything" && query)
     results.push(
       ...bookmarks.map((b) => ({
         id: `bookmark-${b.id}`,
@@ -274,6 +359,22 @@ function App({
         run: () => port.open(b.url),
       })),
     );
+  if (bookmarkScope && bookmarksEnabled)
+    results = rankedBookmarks.map((item) => ({
+      id: `quick-bookmark-${item.id}`,
+      label: item.title,
+      detail: item.path,
+      group: "Bookmarks",
+      run: async (placement = "current") => {
+        if (current.id === undefined)
+          throw Error("No active tab is available.");
+        await port.bookmark({
+          source: { id: current.id, url: current.url },
+          bookmarkId: item.id,
+          placement: bookmarkScope === "folders" ? "save" : placement,
+        });
+      },
+    }));
   if (prefs.includeDisabled && !scope && query)
     results.push(
       ...allActions
@@ -290,22 +391,25 @@ function App({
     "copy-screenshot-plain": "screenshot capture image clipboard plain no url",
     "copy-url": "link address clipboard",
     "pause-all-tabs": "audio video sound media",
+    "open-bookmark": "find bookmark quick bookmark",
+    "save-bookmark": "add bookmark folder quick bookmark",
   };
   const terms = query.toLocaleLowerCase().trim().split(/\s+/);
-  results = results.filter((r) =>
-    terms.every((t) =>
-      `${r.label} ${r.description ?? ""} ${r.id} ${workflow(r)} ${aliases[r.id] ?? ""}`
-        .toLocaleLowerCase()
-        .includes(t),
-    ),
-  );
+  if (!bookmarkScope)
+    results = results.filter((r) =>
+      terms.every((t) =>
+        `${r.label} ${r.description ?? ""} ${r.id} ${workflow(r)} ${aliases[r.id] ?? ""}`
+          .toLocaleLowerCase()
+          .includes(t),
+      ),
+    );
   results = results.slice(0, 100);
-  async function activate(r: Result) {
+  async function activate(r: Result, placement?: BookmarkPlacement) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      await r.run();
+      await r.run(placement);
       if (!r.stay) close();
     } catch (e) {
       fail(e);
@@ -386,7 +490,14 @@ function App({
                 }
                 if (e.key === "Enter" && results[selected]) {
                   e.preventDefault();
-                  void activate(results[selected]);
+                  void activate(
+                    results[selected],
+                    e.ctrlKey || e.metaKey
+                      ? e.shiftKey
+                        ? "end"
+                        : "near"
+                      : "current",
+                  );
                 }
                 if (e.key === "Escape") {
                   e.preventDefault();
@@ -406,6 +517,31 @@ function App({
               </button>
             )}
           </header>
+          {bookmarkScope && bookmarksEnabled && (
+            <div className="bookmark-picker-controls">
+              <button
+                aria-pressed={bookmarkScope === "folders"}
+                onClick={() => {
+                  switchBookmarkScope("folders");
+                }}
+              >
+                Save
+              </button>
+              <button
+                aria-pressed={bookmarkScope === "bookmarks"}
+                onClick={() => {
+                  switchBookmarkScope("bookmarks");
+                }}
+              >
+                Open
+              </button>
+              {!library && !bookmarkLoading && (
+                <button onClick={() => void allowBookmarks().catch(fail)}>
+                  Allow bookmarks access
+                </button>
+              )}
+            </div>
+          )}
           <main className="palette-layout">
             <div className="action-pane">
               <div id="results" role="listbox" aria-label="Available actions">
@@ -417,16 +553,44 @@ function App({
                     aria-selected={selected === index}
                     disabled={busy}
                     className={`shortcut-item result ${selected === index ? "selected" : ""}`}
-                    onClick={() => {
-                      void activate(r);
+                    onClick={(event) => {
+                      void activate(
+                        r,
+                        event.ctrlKey || event.metaKey
+                          ? event.shiftKey
+                            ? "end"
+                            : "near"
+                          : "current",
+                      );
                     }}
                   >
-                    <span>{r.label}</span>
+                    <span>
+                      {r.label}
+                      {r.detail && <small>{r.detail}</small>}
+                    </span>
                     {r.key && <kbd>{r.key}</kbd>}
                   </button>
                 ))}
               </div>
-              {!results.length && <p className="muted">No matching actions.</p>}
+              {!results.length && (
+                <p className="muted">
+                  {bookmarkScope
+                    ? !bookmarksEnabled
+                      ? "Quick Bookmark is disabled."
+                      : bookmarkLoading
+                        ? "Loading bookmarks…"
+                        : library
+                          ? "No matches."
+                          : "Allow bookmarks access to use this picker."
+                    : "No matching actions."}
+                </p>
+              )}
+              {bookmarkScope === "bookmarks" && results.length > 0 && (
+                <p className="muted bookmark-key-hint">
+                  Enter opens here · Ctrl/⌘+Enter opens nearby ·
+                  Ctrl/⌘+Shift+Enter opens at the end
+                </p>
+              )}
             </div>
           </main>
         </>
@@ -438,16 +602,25 @@ function App({
 export function mountWorkspace({
   mode,
   Settings,
+  initialScope = "",
 }: {
   mode: "popup" | "options" | "launcher";
   Settings?: ComponentType<OptionsProps>;
+  initialScope?: "" | BookmarkScope;
 }) {
   const port = workspaceBrowser();
   const container = document.getElementById("app");
   if (!container) throw Error("Missing app container");
   document.body.classList.add(mode === "popup" ? "toolbar-palette" : mode);
   const root = createRoot(container);
-  root.render(<App port={port} mode={mode} Settings={Settings} />);
+  root.render(
+    <App
+      port={port}
+      mode={mode}
+      Settings={Settings}
+      initialScope={initialScope}
+    />,
+  );
   window.addEventListener(
     "pagehide",
     () => {

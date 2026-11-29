@@ -3,6 +3,14 @@ export const commands = {
     shortcutGroup: "MODS",
     description: "Open Browser Mods command palette",
   },
+  "save-bookmark": {
+    shortcutGroup: "BOOKMARKS",
+    description: "Save the current page in a bookmark folder",
+  },
+  "open-bookmark": {
+    shortcutGroup: "BOOKMARKS",
+    description: "Find and open a bookmark",
+  },
   "duplicate-tab": {
     shortcutGroup: "TABS",
     suggested_key: "Alt+Shift+D",

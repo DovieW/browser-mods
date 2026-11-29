@@ -1,7 +1,15 @@
-export async function consumePaletteRequest(): Promise<boolean> {
+import {
+  isBookmarkScope,
+  type BookmarkScope,
+} from "../../contracts/quick-bookmark";
+
+export async function consumePaletteRequest(): Promise<
+  boolean | BookmarkScope
+> {
   const value = await chrome.storage.session.get("mods.palette.open");
   await chrome.storage.session.remove("mods.palette.open");
-  return value["mods.palette.open"] === true;
+  const request: unknown = value["mods.palette.open"];
+  return isBookmarkScope(request) ? request : request === true;
 }
 
 export async function checkLauncher(): Promise<boolean> {

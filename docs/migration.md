@@ -22,7 +22,7 @@ Plan the popup, options page, any in-page UI, and the command palette before imp
 
 1. Complete shortcut UX: explicit global unassignment, import/export with rollback, 40KiB global history eviction, 100 revisions per shortcut locally, remaining shortcut-specific adapter cases and workload coverage. Initial adapter and performance checks now exist. Current synced history keeps ten per command per device; quota pressure surfaces a failure rather than silently discarding data. Legacy snapshot UI remains separate until this conversion is finished.
 2. Keep the extracted modules within enforced boundaries as functionality grows.
-3. Evaluate package fit, then port updated Quick Bookmark including ranking and playlist intent tests; configure OAuth for the retained extension identity and reconnect locally.
+3. Quick Bookmark’s Chrome bookmark save and open workflows are integrated. The YouTube playlist picker still needs an OAuth client for the retained Browser Mods identity, account reconnection and playlist intent verification.
 4. Tab Discarder is integrated with combined filters, manual selection, active-tab handling and discard rechecks. Its standalone toolbar count badge remains a separate badge-coordination idea.
 5. Continue the Middle-click search migration if needed with site rules, clipboard, native link focus overrides, and AI destinations. Provider handoffs require authorization and cancellation tests. Browser Mods already includes the selected-text web search and direct URL workflow.
 6. Evaluate package fit, then port Omnivore with local-only credentials, consent, resumable operations and no duplicate destructive retries.

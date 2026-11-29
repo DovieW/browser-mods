@@ -32,6 +32,8 @@ export function shortCommandLabel(command: Command) {
   const labels: Record<string, string> = {
     "duplicate-tab": "Duplicate tabs",
     "discard-tabs": "Unload tabs",
+    "save-bookmark": "Save bookmark",
+    "open-bookmark": "Open bookmark",
     "pin-tab": "Pin / unpin tabs",
     "go-incognito": "Open in incognito",
     "open-tab-near": "New tab nearby",

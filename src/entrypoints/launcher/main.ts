@@ -1,5 +1,11 @@
+import { isBookmarkScope } from "../../contracts/quick-bookmark";
 import { mountWorkspace } from "../../features/workspace/public-ui";
 import { checkLauncher } from "../../platform/chrome/palette";
 void checkLauncher().then((ok) => {
-  if (ok) mountWorkspace({ mode: "launcher" });
+  const scope = new URLSearchParams(location.search).get("scope");
+  if (ok)
+    mountWorkspace({
+      mode: "launcher",
+      initialScope: isBookmarkScope(scope) ? scope : "",
+    });
 });

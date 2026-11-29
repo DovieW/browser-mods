@@ -10,13 +10,14 @@ export const popupTools = {
   "rdp-tools": "RDP download helper",
 } as const;
 
-const sections = ["Tabs", "Clipboard", "Media"] as const;
+const sections = ["Tabs", "Clipboard", "Media", "Bookmarks"] as const;
 export type Section = (typeof sections)[number];
 export const preferenceDefaults = {
   layout: "favorites" as const,
   placement: "toolbar" as const,
   searchMode: "scoped" as const,
   includeDisabled: false,
+  bookmarkSearchUrls: false,
   ...screenshotLabelDefaults,
   pins: ["copy-url", "copy-screenshot", "switch-to-last-tab", "pause-all-tabs"],
   popupItems: [] as string[],
@@ -50,6 +51,11 @@ export function parsePreferences(value: unknown): Preferences {
   }
   if ("includeDisabled" in value && typeof value.includeDisabled === "boolean")
     p.includeDisabled = value.includeDisabled;
+  if (
+    "bookmarkSearchUrls" in value &&
+    typeof value.bookmarkSearchUrls === "boolean"
+  )
+    p.bookmarkSearchUrls = value.bookmarkSearchUrls;
   Object.assign(p, parseScreenshotLabel(value));
   for (const key of [
     "pins",
@@ -77,6 +83,7 @@ export function parsePreferences(value: unknown): Preferences {
   return p;
 }
 export function actionSection(id: string): Section {
+  if (id === "save-bookmark" || id === "open-bookmark") return "Bookmarks";
   return id.startsWith("copy-")
     ? "Clipboard"
     : id === "pause-all-tabs"
@@ -89,7 +96,9 @@ export function validatePreferences(value: unknown): boolean {
   return (
     Object.keys(normalized).every(
       (k) =>
-        ((k === "popupItems" || Object.hasOwn(screenshotLabelDefaults, k)) &&
+        ((k === "popupItems" ||
+          k === "bookmarkSearchUrls" ||
+          Object.hasOwn(screenshotLabelDefaults, k)) &&
           !Object.hasOwn(value, k)) ||
         (Object.hasOwn(value, k) &&
           JSON.stringify(Reflect.get(value, k)) ===

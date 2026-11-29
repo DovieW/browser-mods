@@ -78,7 +78,7 @@ const assert = require("node:assert/strict");
         path: path.join(process.env.MODS_UI_ARTIFACTS, "palette.png"),
       });
     await frame.locator("#search").fill("");
-    await frame.locator("#search").press("Escape");
+    await page.keyboard.press("Escape");
     await page.waitForFunction(
       () => !document.getElementById("browser-mods-launcher"),
     );

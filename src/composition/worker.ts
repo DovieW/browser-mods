@@ -1,3 +1,4 @@
+import { performBookmark } from "../features/quick-bookmark/public";
 import {
   authorizeLauncher,
   openPalette,
@@ -65,6 +66,8 @@ export function createWorker(chrome: BrowserPort) {
   }
   const handlers: Record<CommandId, CommandHandler> = {
     "open-palette": () => openPalette(chrome),
+    "save-bookmark": () => openPalette(chrome, "folders"),
+    "open-bookmark": () => openPalette(chrome, "bookmarks"),
     "duplicate-tab": duplicateTabs,
     "discard-tabs": discardTabs,
     "pin-tab": (context) =>
@@ -189,6 +192,25 @@ export function createWorker(chrome: BrowserPort) {
           const context = await commandContext();
           if (context.active?.id !== sender.tab.id)
             throw commandError("invalid_target");
+        }
+        if (message.type === "bookmark") {
+          const isLauncher = sender.url?.startsWith(
+            chrome.runtime.getURL("launcher.html"),
+          );
+          if (
+            !isLauncher &&
+            sender.url?.split(/[?#]/, 1)[0] !==
+              chrome.runtime.getURL("popup.html")
+          )
+            throw commandError("invalid_target");
+          if (isLauncher && sender.tab?.id !== message.request.source.id)
+            throw commandError("invalid_target");
+          if ((await readPreferences()).disabled.includes("Bookmarks"))
+            throw commandError("action_failed");
+          const window = await resolveWindow();
+          await performBookmark(chrome, message.request, sender, window.id);
+          respond({ ok: true });
+          return;
         }
         if (message.type === "discard-tabs") {
           if (

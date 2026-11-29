@@ -1,5 +1,10 @@
 // Only these fixed codes/messages cross the worker boundary or enter storage.
 const COMMAND_ERROR_MESSAGES = {
+  bookmark_permission: "Allow bookmarks access to use Quick Bookmark.",
+  bookmark_source_changed:
+    "The active tab changed. Reopen Quick Bookmark and try again.",
+  bookmark_unavailable:
+    "This bookmark or folder is unavailable, managed by Chrome, or uses an unsupported address.",
   no_window: "Open a regular Chrome window, then try again.",
   no_tab: "The tab or window closed. Choose an open tab and try again.",
   no_previous_tab: "No previous tab is available yet. Switch tabs first.",

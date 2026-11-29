@@ -273,6 +273,7 @@ export function Options({
                     "Keyboard shortcuts": "shortcut-settings",
                     "Assignment history": "shortcut-history",
                     "Tab switching": "mod-settings",
+                    "Quick Bookmark": "quick-bookmark-settings",
                     "Tab Discarder": "tab-discarder-settings",
                     "Site access": "site-settings",
                     "Middle-click search": "middle-click-search",
@@ -327,7 +328,7 @@ export function Options({
                     {
                       {
                         scoped:
-                          "Search actions and settings. Choose Find tab or Find bookmark to search those separately.",
+                          "Search actions and settings. Choose Find tab or Open bookmark to search those separately.",
                         everything:
                           "Search actions, settings, open tabs, and bookmarks together. Bookmark access is required for bookmark results.",
                         commands:
@@ -462,6 +463,27 @@ export function Options({
                   Pause playback across tabs and use YouTube playlist duration
                   when it’s added to the toolbar popup.
                 </p>
+              )}
+              {page === "Quick Bookmark" && (
+                <>
+                  <label className="check">
+                    <Checkbox
+                      checked={prefs.bookmarkSearchUrls}
+                      onCheckedChange={(checked) => {
+                        void save("bookmarkSearchUrls", checked === true);
+                      }}
+                    />
+                    Include URLs and domains in bookmark search
+                  </label>
+                  <p>
+                    Use Save bookmark or Open bookmark from the command palette.
+                    Assign their keys under{" "}
+                    <a href={optionsHash("Keyboard shortcuts")}>
+                      Keyboard shortcuts
+                    </a>
+                    .
+                  </p>
+                </>
               )}
               {page === "Screenshots" && (
                 <>

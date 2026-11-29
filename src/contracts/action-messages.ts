@@ -1,6 +1,8 @@
+import { parseBookmarkRequest, type BookmarkRequest } from "./quick-bookmark";
 import { parseDiscardPlan, type DiscardPlan } from "./tab-discard";
 
 export type WorkerMessage =
+  | { target: "background"; type: "bookmark"; request: BookmarkRequest }
   | { target: "background"; type: "discard-tabs"; plan: DiscardPlan }
   | { target: "background"; type: "run-command"; command: string }
   | { target: "background"; type: "focus-tab" | "mute-tab"; tabId: number };
@@ -13,6 +15,10 @@ export function parseWorkerMessage(value: unknown): WorkerMessage | null {
     !("type" in value)
   )
     return null;
+  if (value.type === "bookmark" && "request" in value) {
+    const request = parseBookmarkRequest(value.request);
+    return request ? { target: "background", type: "bookmark", request } : null;
+  }
   if (value.type === "discard-tabs" && "plan" in value) {
     const plan = parseDiscardPlan(value.plan);
     return plan ? { target: "background", type: "discard-tabs", plan } : null;

@@ -1,0 +1,194 @@
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const http = require("node:http");
+
+(async () => {
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "mods-bookmark-"));
+  const extension = path.join(profile, "extension");
+  await fs.cp(".output/chrome-mv3", extension, { recursive: true });
+  const manifestPath = path.join(extension, "manifest.json");
+  const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+  // Supply a permission grant in this disposable browser only.
+  manifest.permissions.push("bookmarks");
+  manifest.optional_permissions = manifest.optional_permissions.filter(
+    (permission) => permission !== "bookmarks",
+  );
+  manifest.host_permissions = ["http://127.0.0.1/*"];
+  await fs.writeFile(manifestPath, JSON.stringify(manifest));
+  const server = http.createServer((request, response) => {
+    response.setHeader("Content-Type", "text/html");
+    response.end(`<title>Fixture ${request.url}</title><p>Local page</p>`);
+  });
+  let context;
+  try {
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    context = await chromium.launchPersistentContext(profile, {
+      channel: "chromium",
+      args: [
+        `--disable-extensions-except=${extension}`,
+        `--load-extension=${extension}`,
+      ],
+    });
+    const worker =
+      context.serviceWorkers()[0] ??
+      (await context.waitForEvent("serviceworker"));
+    const id = new URL(worker.url()).host;
+    const controls = await context.newPage();
+    await controls.goto(`chrome-extension://${id}/popup.html`);
+    const page = await context.newPage();
+    await page.goto(base + "/source");
+    const setup = await worker.evaluate(async (url) => {
+      await chrome.storage.sync.set({ "mods.ui.v1.placement": "centered" });
+      const [root] = await chrome.bookmarks.getTree();
+      const parentId = root.children[0].id;
+      const projects = await chrome.bookmarks.create({
+        parentId,
+        title: "Projects",
+      });
+      const archive = await chrome.bookmarks.create({
+        parentId,
+        title: "Archive",
+      });
+      const folder = await chrome.bookmarks.create({
+        parentId: projects.id,
+        title: "Travel",
+      });
+      await chrome.bookmarks.create({ parentId: archive.id, title: "Travel" });
+      const other = await chrome.bookmarks.create({
+        parentId: projects.id,
+        title: "Bird notes",
+        url,
+      });
+      return { folder: folder.id, bookmark: other.id };
+    }, base + "/migration/tern");
+
+    const launch = async (command, surface = page) => {
+      await surface.bringToFront();
+      const result = await controls.evaluate(
+        (command) =>
+          chrome.runtime.sendMessage({
+            target: "background",
+            type: "run-command",
+            command,
+          }),
+        command,
+      );
+      assert.equal(result.ok, true);
+      await surface
+        .locator("#browser-mods-launcher")
+        .waitFor({ state: "attached" });
+      for (let attempt = 0; attempt < 80; attempt++) {
+        const frame = surface
+          .frames()
+          .find((item) => item.url().includes("/launcher.html"));
+        if (frame) return frame;
+        await surface.waitForTimeout(25);
+      }
+      throw Error("Centered bookmark picker did not attach");
+    };
+    const readChildren = () =>
+      worker.evaluate(
+        (folder) => chrome.bookmarks.getChildren(folder),
+        setup.folder,
+      );
+    let frame = await launch("save-bookmark");
+    let input = frame.getByRole("combobox", { name: "Search folders" });
+    await input.fill("projects travel");
+    await frame.getByRole("option", { name: /Travel.*Projects/ }).waitFor();
+    await input.press("Enter");
+    await page.locator("#browser-mods-launcher").waitFor({ state: "detached" });
+    assert.deepEqual(
+      (await readChildren()).map(({ url }) => url),
+      [base + "/source"],
+    );
+
+    frame = await launch("save-bookmark");
+    input = frame.getByRole("combobox", { name: "Search folders" });
+    await frame.getByRole("option").first().waitFor();
+    assert.match(await frame.getByRole("option").first().innerText(), /Travel/);
+    await input.press("Enter");
+    await page.locator("#browser-mods-launcher").waitFor({ state: "detached" });
+    assert.equal((await readChildren()).length, 1);
+
+    frame = await launch("open-bookmark");
+    input = frame.getByRole("combobox", { name: "Search bookmarks" });
+    await input.fill("migration tern");
+    await frame.getByText("No matches.", { exact: true }).waitFor();
+    await worker.evaluate(() =>
+      chrome.storage.sync.set({ "mods.ui.v1.bookmarkSearchUrls": true }),
+    );
+    await frame.getByRole("option", { name: /Bird notes/ }).waitFor();
+    const opened = context.waitForEvent("page");
+    await input.press("Control+Enter");
+    const nearby = await opened;
+    await nearby.waitForURL(base + "/migration/tern");
+    assert.equal(page.url(), base + "/source");
+    const order = await worker.evaluate(() =>
+      chrome.tabs.query({ currentWindow: true }),
+    );
+    const originIndex = order.find((tab) => tab.url.endsWith("/source")).index;
+    assert.equal(
+      order.find((tab) => tab.url.endsWith("/migration/tern")).index,
+      originIndex + 1,
+    );
+    await nearby.close();
+
+    const trailing = await context.newPage();
+    await trailing.goto(base + "/trailing");
+    frame = await launch("open-bookmark");
+    input = frame.getByRole("combobox", { name: "Search bookmarks" });
+    await input.fill("bird");
+    await frame.getByRole("option", { name: /Bird notes/ }).waitFor();
+    const endOpened = context.waitForEvent("page");
+    await input.press("Control+Shift+Enter");
+    const atEnd = await endOpened;
+    await atEnd.waitForURL(base + "/migration/tern");
+    const endOrder = await worker.evaluate(() =>
+      chrome.tabs.query({ currentWindow: true }),
+    );
+    assert.equal(endOrder.at(-1).url, base + "/migration/tern");
+    await atEnd.close();
+
+    frame = await launch("open-bookmark");
+    input = frame.getByRole("combobox", { name: "Search bookmarks" });
+    await input.fill("bird");
+    await frame.getByRole("option", { name: /Bird notes/ }).waitFor();
+    await input.press("Enter").catch((error) => {
+      if (!/frame was detached|navigat/i.test(error.message)) throw error;
+    });
+    await page.waitForURL(base + "/migration/tern");
+
+    const options = await context.newPage();
+    await options.goto(
+      `chrome-extension://${id}/options.html#Quick%20Bookmark`,
+    );
+    const denied = await options.evaluate(
+      ({ bookmark, url }) =>
+        chrome.runtime.sendMessage({
+          target: "background",
+          type: "bookmark",
+          request: {
+            source: { id: 1, url },
+            bookmarkId: bookmark,
+            placement: "current",
+          },
+        }),
+      { bookmark: setup.bookmark, url: base + "/source" },
+    );
+    assert.deepEqual(denied, { ok: false, code: "invalid_target" });
+    console.log(
+      "PASS Quick Bookmark saves and ranks folders, searches URLs on demand, opens nearby or in place, and guards private actions",
+    );
+  } finally {
+    await context?.close();
+    await new Promise((resolve) => server.close(resolve));
+    await fs.rm(profile, { recursive: true, force: true });
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

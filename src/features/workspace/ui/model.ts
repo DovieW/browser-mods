@@ -1,11 +1,14 @@
+import type { BookmarkPlacement } from "../../../contracts/quick-bookmark";
+
 export type Result = {
   id: string;
   label: string;
   description?: string;
+  detail?: string;
   group: string;
   key?: string;
   setting?: string;
-  run: () => Promise<unknown>;
+  run: (placement?: BookmarkPlacement) => Promise<unknown>;
   stay?: boolean;
 };
 
@@ -20,6 +23,7 @@ export const workflows = [
 export const featureRoutes = {
   Tabs: ["Tabs & windows", "Tab switching"],
   Clipboard: ["Clipboard & capture", "Screenshots"],
+  Bookmarks: ["Bookmarks & reading", "Quick Bookmark"],
   Media: ["Media", "Media controls"],
   RDP: ["Web tools", "RDP download helper"],
 } as const;
@@ -43,6 +47,7 @@ export function optionsHash(page: string, control = "") {
 
 export function workflow(action: Result) {
   if (action.id === "go-home") return "Web tools";
+  if (action.group === "Bookmarks") return "Bookmarks & reading";
   if (action.group === "Clipboard") return "Clipboard & capture";
   if (action.group === "Media") return "Media";
   if (action.group === "Tabs") return "Tabs & windows";
@@ -50,6 +55,11 @@ export function workflow(action: Result) {
 }
 
 export const settings = [
+  {
+    label: "Quick Bookmark search settings",
+    page: "Quick Bookmark",
+    control: "quick-bookmark-settings",
+  },
   {
     label: "Tab Discarder",
     page: "Tab Discarder",

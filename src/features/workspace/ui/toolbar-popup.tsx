@@ -1,3 +1,4 @@
+import type { BookmarkScope } from "../../../contracts/quick-bookmark";
 import { useEffect, useState } from "react";
 import { commands, type CommandId } from "../../../core/actions/catalog";
 import { shortCommandLabel } from "../../../ui/shortcut-labels";
@@ -18,7 +19,7 @@ export function ToolbarPopup({
   showPalette,
 }: {
   port: WorkspacePort;
-  showPalette: () => void;
+  showPalette: (scope?: BookmarkScope) => void;
 }) {
   const [prefs, setPrefs] = useState<Preferences>();
   const [context, setContext] = useState<{ tab: SourceTab; rdp: boolean }>();
@@ -96,6 +97,10 @@ export function ToolbarPopup({
     window.close();
   }
   async function activate(id: CommandId) {
+    if (id === "save-bookmark" || id === "open-bookmark") {
+      showPalette(id === "save-bookmark" ? "folders" : "bookmarks");
+      return;
+    }
     if (busy) return;
     setBusy(true);
     setError("");
@@ -114,7 +119,13 @@ export function ToolbarPopup({
       <header className="workspace-toolbar popup-toolbar">
         <WorkspaceBrand />
         <div className="popup-header-actions">
-          <button onClick={showPalette}>Command palette</button>
+          <button
+            onClick={() => {
+              showPalette();
+            }}
+          >
+            Command palette
+          </button>
           {ready && (
             <button
               onClick={() =>

@@ -678,3 +678,16 @@ kbd {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.bookmark-picker-controls {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px 0;
+}
+.bookmark-key-hint {
+  font-size: 12px;
+}
+.result span small {
+  display: block;
+  margin-top: 2px;
+}

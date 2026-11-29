@@ -1,3 +1,4 @@
+import type { BookmarkRequest } from "../../../contracts/quick-bookmark";
 import { SPLIT_SCREENSHOT_ORIGINS } from "../../../contracts/clipboard";
 import { succeeded } from "../../../contracts/action-messages";
 import { commandErrorMessage } from "../../../core/actions/errors";
@@ -38,6 +39,21 @@ export function workspaceBrowser() {
               typeof result.code === "string"
               ? result.code
               : "action_failed",
+          ),
+        );
+    },
+    async bookmark(request: BookmarkRequest) {
+      const result: unknown = await chrome.runtime.sendMessage({
+        target: "background",
+        type: "bookmark",
+        request,
+      });
+      if (!succeeded(result))
+        throw Error(
+          commandErrorMessage(
+            result && typeof result === "object" && "code" in result
+              ? result.code
+              : undefined,
           ),
         );
     },

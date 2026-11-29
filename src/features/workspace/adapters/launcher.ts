@@ -1,6 +1,7 @@
+import type { BookmarkScope } from "../../../contracts/quick-bookmark";
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import { readPreferences } from "./preferences";
-export async function openPalette(api: BrowserPort) {
+export async function openPalette(api: BrowserPort, scope?: BookmarkScope) {
   const p = await readPreferences();
   if (p.placement === "centered") {
     const [tab] = await api.tabs.query({ active: true, currentWindow: true });
@@ -84,7 +85,11 @@ export async function openPalette(api: BrowserPort) {
             dialog.showModal();
             frame.focus();
           },
-          args: [api.runtime.getURL(`launcher.html?token=${token}`)],
+          args: [
+            api.runtime.getURL(
+              `launcher.html?token=${token}${scope ? "&scope=" + scope : ""}`,
+            ),
+          ],
         });
         return;
       } catch {
@@ -92,6 +97,6 @@ export async function openPalette(api: BrowserPort) {
       }
     }
   }
-  await api.storage.session.set({ "mods.palette.open": true });
+  await api.storage.session.set({ "mods.palette.open": scope ?? true });
   await api.action.openPopup();
 }
