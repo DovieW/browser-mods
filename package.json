@@ -1,7 +1,7 @@
 {
   "name": "browser-mods",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "check": "npm run typecheck && npm run lint && npm run architecture",
@@ -21,7 +21,8 @@
     "format": "prettier --write src scripts tests docs *.json *.mjs *.cjs wxt.config.ts AGENTS.md README.md .github",
     "format:check": "prettier --check src scripts tests docs *.json *.mjs *.cjs wxt.config.ts AGENTS.md README.md .github",
     "test:performance": "npm run build && node scripts/performance/measure.cjs",
-    "performance:compare": "node scripts/performance/compare.cjs"
+    "performance:compare": "node scripts/performance/compare.cjs",
+    "release:self-hosted": "node scripts/release-self-hosted.mjs"
   },
   "devDependencies": {
     "@doview/mods-shared": "file:vendor/doview-mods-shared-0.1.0.tgz",

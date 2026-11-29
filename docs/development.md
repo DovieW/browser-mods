@@ -42,3 +42,49 @@ Choose a separate session ID made of hexadecimal digits and hyphens. Use the sam
 The deployment command expects GNU `mv` with atomic directory exchange and the candidate and install on the same filesystem. It verifies the current running manifest, exchanges the directories at the original unpacked path, calls Chrome's extension reload from the extension's own Options context, and verifies that Options reopened with the deployed build. It keeps the previous unpacked build at the printed backup path. If verification fails after the exchange, it restores the previous files. If Chrome already accepted the reload, verify the running extension again before relying on the restored copy.
 
 Use a permanent install directory for everyday Chrome. For a first local installation, extract a packaged archive to that directory. Regular builds overwrite `.output/chrome-mv3/`.
+
+## Publish signed updates for personal Linux installs
+
+The signed build uses a separate release ID from path-based unpacked installs.
+Keep using `npm run dev` for immediate build and reload in the development
+browser. Chrome's periodic update checks service installed release builds.
+
+The release configuration lives in
+`${XDG_STATE_HOME:-$HOME/.local/state}/browser-mods/self-hosted/`. Its signing
+key, encrypted backup, and release archive are local files. Back up the
+encrypted file outside the publisher machine and save its passphrase separately.
+Restore the existing key before initializing a replacement publisher.
+Initializing a fresh signing key creates a different extension ID.
+
+```sh
+cf auth login
+npm run release:self-hosted -- --init --origin YOUR_WORKERS_DEV_ORIGIN --account YOUR_CLOUDFLARE_ACCOUNT_ID
+npm run release:self-hosted -- --backup
+npm run release:self-hosted -- --prepare
+npm run release:self-hosted
+```
+
+Run initialization and backup once. Prepare just builds and signs into the local
+`prepared/` directory for inspection. Publishing requires a clean checkout, a
+verified build, the packaged browser tests, and a version higher than the live
+feed. It embeds the feed URL only in the staged CRX, publishes the feed and the
+current and previous package together, then checks the public response. The
+release tool uses Linux Google Chrome, GPG for backup, Unzip for package
+inspection, and Cloudflare's `cf` for deployment. Set `BROWSER_MODS_CHROME` to
+the Chrome executable if it differs from the default.
+
+For the IdeaPad's release feed, run `dot browser-mods check` before
+`dot browser-mods apply`. Verify in `chrome://policy` and
+`chrome://extensions`. Before migrating, export the interface and shortcut
+backups. Disable the unpacked copy when switching to the signed copy, import the
+interface backup, and use Chrome's shortcuts editor for missing bindings. If
+you use the desktop helper, run its existing `install` command with the signed
+extension ID.
+
+Archive the source commit for each published version. To recover a bad rollout,
+rebuild the known-good code with a higher version. Chrome does not downgrade an
+extension when it sees an older feed. Removing the force-install policy can
+uninstall the extension, so export your settings before removing that policy.
+
+Changes to distribution add no extension listeners, permissions, or background
+work. Chrome handles package checks and activation.

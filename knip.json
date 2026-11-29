@@ -5,7 +5,7 @@
     "tests/module-harness.cjs"
   ],
   "project": ["src/**/*.{ts,tsx}"],
-  "ignoreBinaries": ["chrome-devtools"],
+  "ignoreBinaries": ["cf", "chrome-devtools"],
   "ignoreDependencies": [
     "@doview/mods-shared",
     "@eslint/js",
