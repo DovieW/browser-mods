@@ -63,6 +63,18 @@ const COMMAND_ERROR_MESSAGES = {
     "Screenshot copied. The desktop paste request expired before it could run.",
   chatgpt_desktop_source:
     "Screenshot copied. The source Chrome window lost focus before desktop paste.",
+  chatgpt_browser_no_chat:
+    "Chrome has no open ChatGPT conversation with a conversation URL.",
+  chatgpt_browser_tab_unavailable:
+    "Chrome's open ChatGPT conversations are suspended or navigating.",
+  chatgpt_browser_no_script:
+    "Chrome could not inspect activity in the ChatGPT tab.",
+  chatgpt_browser_no_composer:
+    "Browser Mods could not identify the composer in the ChatGPT tab.",
+  chatgpt_browser_no_activity:
+    "The ChatGPT page has no recorded interaction with this conversation.",
+  chatgpt_browser_activity_old:
+    "The last recorded interaction is outside your activity window.",
   chatgpt_neither_recent:
     "Screenshot copied. No recent ChatGPT draft was found in Chrome or the desktop app.",
   chatgpt_desktop_recent:

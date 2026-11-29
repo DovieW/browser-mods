@@ -1,4 +1,7 @@
-import { conversationId } from "../../../contracts/chatgpt-screenshot";
+import {
+  chatgptActivityProbeKey,
+  conversationId,
+} from "../../../contracts/chatgpt-screenshot";
 import {
   MAX_SCREENSHOT_MESSAGE,
   PNG_DATA_PREFIX,
@@ -6,7 +9,12 @@ import {
 import { scopeKey } from "./access";
 
 const installKey = Symbol.for("browser-mods-chatgpt-screenshot");
-const page = window as Window & { [installKey]?: (() => void) | undefined };
+const probeKey = Symbol.for(chatgptActivityProbeKey);
+const page = window as Window & {
+  [installKey]?: (() => void) | undefined;
+  [probeKey]?:
+    ((conversation: string) => number | "no_composer" | null) | undefined;
+};
 const composerSelector =
   "[data-composer-input] [contenteditable=true], #prompt-textarea[contenteditable=true]";
 const attachmentSelector = "[data-composer-attachments]";
@@ -185,6 +193,7 @@ export function startChatgptScreenshotContent() {
   let lastSent = 0;
   let sentChat = "";
   let pending: { conversation: string; at: number } | undefined;
+  let lastObserved: typeof pending;
   let timer: ReturnType<typeof setTimeout> | undefined;
   function flush() {
     clearTimeout(timer);
@@ -192,6 +201,7 @@ export function startChatgptScreenshotContent() {
     const entry = pending;
     pending = undefined;
     if (disposed || !entry || !composer(entry.conversation)) return;
+    lastObserved = entry;
     lastSent = Date.now();
     sentChat = entry.conversation;
     void chrome.runtime
@@ -295,6 +305,7 @@ export function startChatgptScreenshotContent() {
     document.removeEventListener("visibilitychange", flush);
     window.removeEventListener("blur", flush);
     page[installKey] = undefined;
+    page[probeKey] = undefined;
     try {
       chrome.runtime.onMessage.removeListener(message);
       chrome.storage.onChanged.removeListener(scopeChanged);
@@ -312,6 +323,13 @@ export function startChatgptScreenshotContent() {
         dispose();
         return;
       }
+      page[probeKey] = (conversation) => {
+        if (!composer(conversation)) return "no_composer";
+        if (pending?.conversation === conversation) return pending.at;
+        return lastObserved?.conversation === conversation
+          ? lastObserved.at
+          : null;
+      };
       for (const event of events)
         document.addEventListener(event, track, {
           capture: true,

@@ -1,3 +1,11 @@
+import {
+  Blocks,
+  ChevronDown,
+  ChevronRight,
+  Keyboard,
+  SlidersHorizontal,
+  Wrench,
+} from "lucide-react";
 import { TabDiscardPanel, TabSettingsPanel } from "../../tabs/public-options";
 import { MiddleClickSearchSettings } from "../../middle-click-search/public-options";
 import { LinkRulesSettings } from "../../link-rules/public-options";
@@ -28,6 +36,7 @@ import { useEffect, useState } from "react";
 import { parsePreferences, type Preferences } from "../domain/preferences";
 import type { WorkspacePort } from "../adapters/browser";
 import {
+  defaultOptionsPage,
   featureRoutes,
   optionsRoute,
   optionsHash,
@@ -37,6 +46,13 @@ import {
   workflows,
   type Result,
 } from "./model";
+const sectionIcons = {
+  Features: Blocks,
+  Shortcuts: Keyboard,
+  "Appearance & controls": SlidersHorizontal,
+  Maintenance: Wrench,
+};
+
 export function Options({
   port,
   prefs,
@@ -46,7 +62,12 @@ export function Options({
   setNotice,
   actions: allActions,
 }: OptionsProps) {
-  const [route, setRoute] = useState(() => optionsRoute(location.hash));
+  const [route, setRoute] = useState(() =>
+    optionsRoute(
+      location.hash ||
+        optionsHash(port.lastOptionsPage() ?? defaultOptionsPage),
+    ),
+  );
   const { page, control } = route;
   const [shortcutQuery, setShortcutQuery] = useState("");
   const [muting, setMuting] = useState(false);
@@ -77,7 +98,13 @@ export function Options({
   };
   useEffect(() => {
     const readRoute = () => {
-      const next = optionsRoute(location.hash);
+      const next = optionsRoute(
+        location.hash ||
+          optionsHash(port.lastOptionsPage() ?? defaultOptionsPage),
+      );
+      if (!location.hash)
+        history.replaceState(history.state, "", optionsHash(next.page));
+      port.rememberOptionsPage(next.page);
       setRoute(next);
       const group = sectionFor(next.page);
       if (group)
@@ -92,7 +119,7 @@ export function Options({
     return () => {
       window.removeEventListener("hashchange", readRoute);
     };
-  }, [setNotice]);
+  }, [port, setNotice]);
   useEffect(() => {
     if (!control || query) return;
     const element = document.getElementById(control);
@@ -205,6 +232,9 @@ export function Options({
           {Object.entries(optionsSections).map(([section, children], index) => {
             const open = expanded.includes(section);
             const id = `settings-group-${index}`;
+            const SectionIcon =
+              sectionIcons[section as keyof typeof sectionIcons];
+            const Chevron = open ? ChevronDown : ChevronRight;
             return (
               <div key={section} className="settings-nav-group">
                 <button
@@ -219,9 +249,12 @@ export function Options({
                     );
                   }}
                 >
-                  <span aria-hidden="true" className="settings-chevron">
-                    {open ? "▾" : "▸"}
-                  </span>
+                  <Chevron
+                    aria-hidden="true"
+                    className="settings-chevron"
+                    size={14}
+                  />
+                  <SectionIcon aria-hidden="true" size={16} />
                   {section}
                 </button>
                 <ul id={id} hidden={!open}>

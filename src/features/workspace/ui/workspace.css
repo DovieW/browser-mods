@@ -170,12 +170,16 @@ a {
   white-space: normal;
 }
 .settings-nav-group button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   background: transparent;
   font-weight: 600;
 }
+.settings-nav-group button svg {
+  flex: none;
+}
 .settings-chevron {
-  display: inline-block;
-  width: 16px;
   color: var(--workspace-muted);
 }
 .settings-nav-group ul {

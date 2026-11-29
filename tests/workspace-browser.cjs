@@ -45,6 +45,11 @@ const path = require("node:path");
     const detailsButton = popup.getByRole("button", {
       name: "Chrome extension details",
     });
+    const gear = popup.getByRole("button", { name: "Options", exact: true });
+    await gear.waitFor();
+    assert.ok(
+      (await gear.boundingBox()).x < (await detailsButton.boundingBox()).x,
+    );
     const detailsOpened = context.waitForEvent("page");
     await detailsButton.click();
     const details = await detailsOpened;
@@ -104,7 +109,7 @@ const path = require("node:path");
       await nav.getByRole("link", { name: leaf, exact: true }).click();
       await heading(leaf).waitFor();
     };
-    await heading("Tab switching").waitFor();
+    await heading("Toolbar popup").waitFor();
     const settingsHeader = options.getByRole("banner");
     const brand = settingsHeader.getByRole("heading", {
       name: "Dovie’s Browser Mods",
@@ -131,6 +136,16 @@ const path = require("node:path");
     await options
       .getByRole("button", { name: "Mute all tabs", exact: true })
       .waitFor();
+    const reopenPopup = await page(base + "popup.html");
+    const reopenedSettings = context.waitForEvent("page");
+    await reopenPopup
+      .getByRole("button", { name: "Options", exact: true })
+      .click();
+    const remembered = await reopenedSettings;
+    await remembered
+      .getByRole("heading", { name: "Media controls", exact: true })
+      .waitFor();
+    await remembered.close();
     await open("Features", "Tab switching");
     const pause = options.getByLabel("Pause before a fresh switch (seconds)");
     await pause.fill("2.75");

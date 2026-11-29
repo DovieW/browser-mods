@@ -13,7 +13,7 @@ import {
 } from "../domain/popup-tools";
 import type { WorkspacePort } from "../adapters/browser";
 import { actionSection, type Preferences } from "../domain/preferences";
-import { defaultOptionsPage, optionsHash } from "./model";
+import { optionsHash } from "./model";
 import { SettingsButtons } from "./settings-buttons";
 import { WorkspaceBrand } from "./workspace-brand";
 import { commandErrorMessage } from "../../../core/actions/errors";
@@ -205,8 +205,8 @@ export function ToolbarPopup({
     if (!module || !source) throw Error("Open a regular browser tab first.");
     return { client: module, tab: source };
   }
-  async function openOptions(page: string, control?: string) {
-    await port.openOptions(optionsHash(page, control), source?.id);
+  async function openOptions(page?: string, control?: string) {
+    await port.openOptions(page ? optionsHash(page, control) : "", source?.id);
     window.close();
   }
   async function activate(id: CommandId) {
@@ -241,11 +241,8 @@ export function ToolbarPopup({
           </button>
           {ready && (hasVisibleItem || !contextPending) && (
             <SettingsButtons
-              optionsLabel={items.length ? "Options" : "Customize popup"}
               openOptions={() => {
-                void openOptions(
-                  items.length ? defaultOptionsPage : "Toolbar popup",
-                ).catch(help);
+                void openOptions().catch(help);
               }}
               openChromeDetails={() => {
                 void port
@@ -269,6 +266,16 @@ export function ToolbarPopup({
           className="action-pane curated-popup"
           aria-label="Toolbar popup items"
         >
+          {!items.length && (
+            <button
+              type="button"
+              onClick={() => {
+                void openOptions("Toolbar popup").catch(help);
+              }}
+            >
+              Customize popup
+            </button>
+          )}
           {items.map((id) => {
             if (prefs && isPopupTool(id)) {
               if (!MiniView || (isContextualTool(id) && !views[id]))

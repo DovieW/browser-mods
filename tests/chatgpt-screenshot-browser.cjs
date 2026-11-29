@@ -669,6 +669,17 @@ process.stdin.on("data", chunk => {
       await first.evaluate(() => window.received.length),
       before + 1,
     );
+    // The loaded composer can confirm its own trusted activity if the worker
+    // does not have the activity message in session storage.
+    await worker.evaluate(
+      (key) => chrome.storage.session.remove(key),
+      activityKey,
+    );
+    assert.deepEqual(await run(), { ok: true });
+    assert.equal(
+      await first.evaluate(() => window.received.length),
+      before + 2,
+    );
 
     console.log(
       "PASS ChatGPT screenshot browser attachment, clipboard fallback, and desktop helper handoff",

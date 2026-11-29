@@ -1,10 +1,11 @@
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import type { listenerScope } from "../../../platform/chrome/listeners";
-import type { CommandHandler } from "../../../contracts/browser";
+import type { CommandHandler, Tab } from "../../../contracts/browser";
 import {
   CHATGPT_ORIGIN,
   CHATGPT_ORIGINS,
   conversationId,
+  chatgptActivityProbeKey,
   type ChatgptScreenshotSettings,
 } from "../../../contracts/chatgpt-screenshot";
 import { commandError } from "../../../core/actions/errors";
@@ -218,32 +219,120 @@ export function createChatgptScreenshot(
     });
   }
 
+  async function probeBrowserActivity(
+    tab: Tab,
+    conversation: string,
+    now: number,
+    cutoff: number,
+  ) {
+    const read = chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      args: [chatgptActivityProbeKey, conversation],
+      func: (key: string, conversation: string) => {
+        const probeKey = Symbol.for(key);
+        const local = window as Window & {
+          [probeKey]?: (id: string) => number | "no_composer" | null;
+        };
+        const probe = local[probeKey];
+        return probe ? probe(conversation) : "no_script";
+      },
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frames = await Promise.race([
+      read,
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => {
+          resolve(undefined);
+        }, 750);
+      }),
+    ]).finally(() => {
+      clearTimeout(timer);
+    });
+    const frame = frames?.[0];
+    const at: unknown = frame?.result;
+    if (!frame || at === "no_script")
+      return { detail: "chatgpt_browser_no_script" } as const;
+    if (at === "no_composer")
+      return { detail: "chatgpt_browser_no_composer" } as const;
+    if (
+      typeof at !== "number" ||
+      !Number.isSafeInteger(at) ||
+      !frame.documentId
+    )
+      return { detail: "chatgpt_browser_no_activity" } as const;
+    if (at > now || at < cutoff)
+      return { detail: "chatgpt_browser_activity_old" } as const;
+    return {
+      current: {
+        tab: tab.id,
+        conversation,
+        document: frame.documentId,
+        at,
+        incognito: tab.incognito,
+      },
+    };
+  }
+
   async function destination(incognito: boolean, now: number, seconds: number) {
     await queue;
     if (!(await canAttach())) return { error: "chatgpt_access" } as const;
+    const cutoff = now - seconds * 1000;
     const records = (await readActivities()).filter(
-      (entry) =>
-        entry.incognito === incognito &&
-        entry.at <= now &&
-        entry.at >= now - seconds * 1000,
+      (entry) => entry.incognito === incognito,
     );
-    if (!records.length) return { error: "chatgpt_recent" } as const;
-    const tabs = await chrome.tabs.query({
-      url: CHATGPT_ORIGINS,
-      windowType: "normal",
+    const candidates = (
+      await chrome.tabs.query({
+        url: CHATGPT_ORIGINS,
+        windowType: "normal",
+      })
+    ).flatMap((tab) => {
+      const conversation = conversationId(tab.url);
+      return tab.incognito === incognito && conversation
+        ? [{ tab, conversation }]
+        : [];
     });
-    const current = records.find((entry) =>
-      tabs.some(
-        (tab) =>
-          tab.id === entry.tab &&
-          tab.incognito === incognito &&
-          !tab.pendingUrl &&
-          !tab.discarded &&
-          !tab.frozen &&
-          conversationId(tab.url) === entry.conversation,
-      ),
+    const available = candidates.filter(
+      ({ tab }) => !tab.pendingUrl && !tab.discarded && !tab.frozen,
     );
-    return current ? { current } : ({ error: "chatgpt_recent" } as const);
+    const current = records.find(
+      (entry) =>
+        entry.at <= now &&
+        entry.at >= cutoff &&
+        available.some(
+          ({ tab, conversation }) =>
+            tab.id === entry.tab && conversation === entry.conversation,
+        ),
+    );
+    if (current) return { current };
+    const latest = available.sort(
+      (a, b) => b.tab.lastAccessed - a.tab.lastAccessed,
+    )[0];
+    if (!latest)
+      return {
+        error: "chatgpt_recent",
+        detail: candidates.length
+          ? "chatgpt_browser_tab_unavailable"
+          : "chatgpt_browser_no_chat",
+      } as const;
+    if (
+      records.some(
+        (entry) =>
+          entry.tab === latest.tab.id &&
+          entry.conversation === latest.conversation,
+      )
+    )
+      return {
+        error: "chatgpt_recent",
+        detail: "chatgpt_browser_activity_old",
+      } as const;
+    const probed = await probeBrowserActivity(
+      latest.tab,
+      latest.conversation,
+      now,
+      cutoff,
+    ).catch(() => ({ detail: "chatgpt_browser_no_script" }) as const);
+    if ("current" in probed) return probed;
+    return { error: "chatgpt_recent", detail: probed.detail } as const;
   }
 
   async function recheck(target: Activity) {
@@ -377,8 +466,10 @@ export function createChatgptScreenshot(
     if (!attached) {
       if (!copied) copied = await copy();
       if (!copied) throw commandError("chatgpt_both_failed");
-      if (!context.window.incognito && desktop?.error && "error" in selected)
-        await logBrowserError(selected.error);
+      if (!context.window.incognito && "error" in selected) {
+        if ("detail" in selected) await logBrowserError(selected.detail);
+        else if (desktop?.error) await logBrowserError(selected.error);
+      }
       throw commandError(
         target
           ? "chatgpt_uncertain"

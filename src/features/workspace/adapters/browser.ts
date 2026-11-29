@@ -17,6 +17,8 @@ import {
   restorePreferences,
   watchPreferences,
 } from "./preferences";
+const lastOptionsPageKey = "mods.ui.lastOptionsPage";
+
 export function workspaceBrowser() {
   async function openNearSource(
     getUrl: (sourceId: number | undefined) => string,
@@ -36,6 +38,20 @@ export function workspaceBrowser() {
     });
   }
   return {
+    lastOptionsPage() {
+      try {
+        return localStorage.getItem(lastOptionsPageKey);
+      } catch {
+        return null;
+      }
+    },
+    rememberOptionsPage(page: string) {
+      try {
+        localStorage.setItem(lastOptionsPageKey, page);
+      } catch {
+        // Options remain available if the browser blocks local storage.
+      }
+    },
     readPreferences,
     savePreference,
     savePopupLayout,

@@ -390,9 +390,7 @@ export function PopupItems({
                 <WorkspaceBrand />
                 <div className="popup-header-actions">
                   <button>Command palette</button>
-                  <SettingsButtons
-                    optionsLabel={items.length ? "Options" : "Customize popup"}
-                  />
+                  <SettingsButtons />
                 </div>
               </header>
               <div className="action-pane curated-popup">

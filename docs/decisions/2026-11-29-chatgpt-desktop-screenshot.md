@@ -81,3 +81,13 @@ A paired IdeaPad run used Chromium 153.0.8010.12 with 15 shortcut-only popup
 opens per package. The first open measured 165.0 ms on 0.8.6 and 128.8 ms on
 0.8.7, with warm p95 at 111.6 and 107.3 ms. The popup benchmark does not
 measure the changed-route activity lookup.
+
+In 0.8.8, a missing worker record can be recovered from the most recently
+accessed eligible Chrome tab. The isolated content script supplies the
+timestamp of a real interaction with the exact conversation. Tab activation
+alone does not establish activity. The worker checks the returned document
+and the existing permission, conversation and expiry boundaries before
+attaching. The fallback runs only on a screenshot request and has a 750 ms
+deadline. Logs expose fixed reasons for missing or expired browser activity.
+The packaged fixture removes the worker's record after a trusted interaction
+and verifies that the screenshot still reaches that draft.

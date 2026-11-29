@@ -514,9 +514,7 @@ function App({
             {mode === "popup" && (
               <SettingsButtons
                 openOptions={() => {
-                  const page = bookmarkScope
-                    ? featureRoutes.Bookmarks[1]
-                    : defaultOptionsPage;
+                  const page = bookmarkScope ? featureRoutes.Bookmarks[1] : "";
                   void openOptions(page).catch(fail);
                 }}
                 openChromeDetails={() => {

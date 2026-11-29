@@ -1,6 +1,6 @@
 # Runtime dependency decisions
 
-Reviewed 2026-11-16. This is a recommendation and revisit checklist, not a record of installed packages. Browser Mods ships pinned Redact 0.3.1 for its workspace UI; native React is excluded by bundle checks. Build/check/test tools are development dependencies; the shared package contributes local theme assets.
+Reviewed 2026-11-29. This is a recommendation and revisit checklist, not a record of installed packages. Browser Mods ships pinned Redact 0.3.1 for its workspace UI; native React is excluded by bundle checks. Build/check/test tools are development dependencies; the shared package contributes local theme assets.
 
 The goal is reliable, maintainable functionality with good measured performance. Zero dependencies is not a goal in itself, and a few extra kilobytes are not sufficient reason to prefer a harder-to-maintain implementation.
 
@@ -17,6 +17,38 @@ WXT 0.21.5 owns the production build and manifest generation. Its Vite build ali
 Extension-page forms share the shadcn Input, Checkbox and Select adaptations in `src/ui/`. Checkbox and Select use the pinned Radix primitives `@radix-ui/react-checkbox` 1.4.1 and `@radix-ui/react-select` 2.4.1 with the existing CSS theme. Use these components for settings fields and test the exact keyboard, labels, form events and focus behavior under Redact. The Options sidebar uses disclosure buttons and links. The new primitives load with Options. [Input source](https://ui.shadcn.com/r/styles/new-york-v4/input.json), [Checkbox source](https://ui.shadcn.com/r/styles/new-york-v4/checkbox.json), [Select source](https://ui.shadcn.com/r/styles/new-york-v4/select.json).
 
 The toolbar item picker uses the shadcn Command and Popover pattern with pinned cmdk 1.1.1 and Radix Popover 1.3.1. The picker mounts only when opened and filters the local catalog. Options exclusively loads these dependencies. The packaged browser fixture exercises grouped results, text filtering, selection, and focus restoration with Redact. [shadcn Command](https://ui.shadcn.com/docs/components/radix/command) · [cmdk](https://github.com/dip/cmdk).
+
+## Icons and remaining gaps
+
+Lucide is the standard for extension UI icons. Browser Mods pins
+`lucide-react` 1.84.0 and imports individual named icons. The Vite React alias
+renders them through Redact. Preserve visible labels on navigation and
+accessible names on icon-only controls. The toolbar gear precedes the wrench.
+The shared form indicators and Options navigation use the same icon set.
+The packaged build passed the renderer and context checks. On the IdeaPad,
+15 shortcut-only popup opens per package measured first opens at 142.8 ms on
+0.8.7 and 149.2 ms on 0.8.8. Warm p95 measured 113.5 ms and 127.1 ms.
+[Lucide React guide](https://lucide.dev/guide/react/)
+
+- **Validation is first.** The worker message, saved settings, backup import,
+  and desktop helper boundaries use handwritten checks. Start the Zod
+  evaluation with a single worker message and the interface backup schema.
+- **Large lists need a measured threshold.** Benchmark Tab Discarder and
+  bookmark results at 500–1,000 rows. Evaluate TanStack Virtual if the
+  rendered list causes slow filtering, scrolling or focus updates.
+  [TanStack Virtual](https://tanstack.com/virtual/latest/docs/introduction)
+- **Tooltips become more useful as icon actions spread.** Evaluate Radix
+  Tooltip when multiple toolbars need consistent hover and keyboard discovery.
+  Keep accessible names on the buttons themselves.
+  [Radix Tooltip](https://www.radix-ui.com/primitives/docs/components/tooltip)
+- **Performance charts already support time ranges and point inspection.**
+  Compare the current canvas with uPlot when denser traces or synchronized
+  cursors become a requirement. Include keyboard access and redraw costs.
+  [uPlot](https://github.com/leeoniya/uPlot)
+- **Reordering already has move buttons.** Evaluate Pragmatic Drag and Drop
+  if more surfaces need dragging, scrolling or cross-list moves. Preserve the
+  keyboard alternative and focus behavior.
+  [Pragmatic Drag and Drop accessibility](https://atlassian.design/components/pragmatic-drag-and-drop/accessibility-guidelines)
 
 ## Next implementation: runtime validation with Zod
 

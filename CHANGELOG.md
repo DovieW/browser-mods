@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.8.8 — 2026-11-29
+
+- Use Lucide for the gear, wrench, settings navigation and shared form indicators.
+- Reopen Options to the last section on this device and keep direct links to specific settings.
+- Recover recent activity directly from the ChatGPT composer when the worker missed it, and add specific browser-side reasons to Logs.
+
 ## 0.8.7 — 2026-11-29
 
 - Add a gear for Browser Mods Options and a wrench for Chrome’s extension details, using the running extension’s ID.

@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronUp } from "lucide-react";
 import {
   Content,
   Icon,
@@ -14,22 +15,6 @@ import {
 } from "@radix-ui/react-select";
 import type { ComponentProps } from "react";
 import { CheckIcon } from "./check-icon";
-
-function Chevron({ up = false }: { up?: boolean }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={up ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
-    </svg>
-  );
-}
 
 type SelectProps = Pick<
   ComponentProps<typeof Trigger>,
@@ -56,7 +41,7 @@ export function Select({
       <Trigger data-slot="select-trigger" {...trigger}>
         <Value data-slot="select-value" placeholder={placeholder} />
         <Icon data-slot="select-chevron">
-          <Chevron />
+          <ChevronDown aria-hidden="true" />
         </Icon>
       </Trigger>
       <Portal>
@@ -68,7 +53,7 @@ export function Select({
           collisionPadding={8}
         >
           <ScrollUpButton data-slot="select-scroll-button">
-            <Chevron up />
+            <ChevronUp aria-hidden="true" />
           </ScrollUpButton>
           <Viewport data-slot="select-viewport">
             {options.map(([id, label]) => (
@@ -81,7 +66,7 @@ export function Select({
             ))}
           </Viewport>
           <ScrollDownButton data-slot="select-scroll-button">
-            <Chevron />
+            <ChevronDown aria-hidden="true" />
           </ScrollDownButton>
         </Content>
       </Portal>

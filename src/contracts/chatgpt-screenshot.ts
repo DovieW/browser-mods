@@ -1,5 +1,6 @@
 export const CHATGPT_ORIGIN = "https://chatgpt.com";
 export const CHATGPT_ORIGINS = [CHATGPT_ORIGIN + "/*"];
+export const chatgptActivityProbeKey = "browser-mods-chatgpt-activity";
 export const CHATGPT_ATTACHMENT_COMMAND = "copy-screenshot-to-chatgpt";
 export const chatgptDefaults = {
   chatgptCopyClipboard: true,
