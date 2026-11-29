@@ -10,6 +10,7 @@ import * as fs from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -276,23 +277,26 @@ async function release() {
       env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: config.account },
       stdio: "inherit",
     });
-    if ((await publishedVersion(config, feed)) !== version)
-      throw Error(
-        "Deployment returned, but the update feed does not serve the new version.",
-      );
-    const response = await fetchAsset(
-      `${config.origin}/browser-mods/${filename(version)}`,
+    const packageUrl = `${config.origin}/browser-mods/${filename(version)}`;
+    for (let attempt = 0; attempt < 15; attempt++) {
+      if (attempt) await delay(2000);
+      if ((await publishedVersion(config, feed)) !== version) continue;
+      const response = await fetchAsset(packageUrl);
+      if (
+        response.ok &&
+        response.headers.get("content-type") ===
+          "application/x-chrome-extension" &&
+        Buffer.from(await response.arrayBuffer()).equals(crx)
+      ) {
+        console.log(
+          `Verified Browser Mods ${version} (${config.id}) at ${feed}`,
+        );
+        return;
+      }
+    }
+    throw Error(
+      "The deployment completed, but the live feed and signed CRX could not both be verified.",
     );
-    if (
-      !response.ok ||
-      response.headers.get("content-type") !==
-        "application/x-chrome-extension" ||
-      !Buffer.from(await response.arrayBuffer()).equals(crx)
-    )
-      throw Error(
-        "Deployment returned, but the public CRX differs from the signed package.",
-      );
-    console.log(`Verified Browser Mods ${version} (${config.id}) at ${feed}`);
   } finally {
     await fs.rm(work, { recursive: true, force: true });
   }

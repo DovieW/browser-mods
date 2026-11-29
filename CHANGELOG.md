@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.8.1 — 2026-11-29
+
+- Add **Mute all tabs** to Media controls, the command palette, and the toolbar popup picker.
+- Wait for the published update feed and signed package to propagate before reporting a verified deployment.
+
+## 0.8.0 — 2026-11-29
+
 - Add a performance dashboard with live tab state, charts for local system and Chrome metrics, and a short on-demand tab profiler.
 - Desktop helper 0.3.0 adds optional recording through browser shutdowns and configurable desktop alerts for sustained CPU or memory pressure on Kubuntu and Windows.
 
