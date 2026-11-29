@@ -691,3 +691,62 @@ kbd {
   display: block;
   margin-top: 2px;
 }
+
+.domain-warning-page {
+  max-width: 720px;
+  margin: clamp(24px, 10vh, 96px) auto;
+  padding: 0 24px;
+}
+
+.domain-warning-page .workspace-toolbar {
+  justify-content: flex-start;
+  border-bottom: 1px solid var(--workspace-border);
+}
+
+.domain-warning-page dl {
+  margin: 1.25rem 0;
+  padding: 1rem;
+  border: 1px solid var(--workspace-border);
+  border-radius: 6px;
+}
+
+.domain-warning-page dt {
+  font-weight: 600;
+}
+
+.domain-warning-page dd {
+  margin: 0.4rem 0 1rem;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, monospace;
+}
+
+.domain-warning-page dd:last-child {
+  margin-bottom: 0;
+}
+
+.domain-warning-page mark {
+  background: #f2cc60;
+  color: #1b160a;
+  border-radius: 2px;
+}
+
+.domain-warning-page .inline-actions,
+.domain-warning-settings .inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-block: 8px;
+}
+
+.domain-warning-settings .inline-actions input {
+  width: min(100%, 26rem);
+}
+
+.domain-warning-allowlist {
+  padding-left: 0;
+}
+
+.domain-warning-page .domain-warning-back {
+  border-color: var(--workspace-accent);
+}

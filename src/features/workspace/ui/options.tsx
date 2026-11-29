@@ -1,6 +1,7 @@
 import { TabDiscardPanel, TabSettingsPanel } from "../../tabs/public-options";
 import { MiddleClickSearchSettings } from "../../middle-click-search/public-options";
 import { LinkRulesSettings } from "../../link-rules/public-options";
+import { DomainWarningSettings } from "../../domain-warning/public-options";
 import { PopupItems } from "./popup-items";
 import { WorkspaceBrand } from "./workspace-brand";
 import { Input } from "../../../ui/input";
@@ -277,6 +278,7 @@ export function Options({
                     "Tab Discarder": "tab-discarder-settings",
                     "Site access": "site-settings",
                     "Middle-click search": "middle-click-search",
+                    "Unicode domain warning": "domain-warning-settings",
                   }[page]
                 }
                 tabIndex={-1}
@@ -538,6 +540,7 @@ export function Options({
                 ))}
               {page === "Link opening rules" && <LinkRulesSettings />}
               {page === "Middle-click search" && <MiddleClickSearchSettings />}
+              {page === "Unicode domain warning" && <DomainWarningSettings />}
               {page === "RDP download helper" && (
                 <div id="rdp-settings" tabIndex={-1}>
                   <RdpSettings url={rdpTab?.url ?? ""} tabId={rdpTab?.id} />

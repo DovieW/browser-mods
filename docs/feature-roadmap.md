@@ -51,7 +51,7 @@ Add these workflows to the integration backlog:
 | [Selection Highlighter](https://github.com/neaucode/selection-highlighter)                                                 | `selection-highlight`: mark matching occurrences of selected text, preserve selection, simple case/whole-word and site-disable controls                    | Persistent annotation database, synchronization of selected/page text, code-editor features                                        |
 | [just-refresh](https://github.com/Claxtastic/just-refresh)                                                                 | Extend `tabs` with refresh scheduling: interval per selected tab, start/stop, next-run status, stop on close/disable, defined behavior on navigation/sleep | Content-change monitoring, arbitrary user scripts, random schedules and speculative conditions                                     |
 
-Full Page Screen Capture's public README says its Store release uses a private branch; the linked repository is not a complete specification of the current Store product. Likewise, FetchV and Unicode Domain Warning were reviewed through their Store descriptions, not an assumed public source repository. This plan follows the user's confirmed workflows rather than promising upstream parity.
+Full Page Screen Capture's public README says its Store release uses a private branch. FetchV was reviewed through its Store description. Unicode Domain Warning's initial scope is now implemented. See the [feature decision](decisions/2026-11-29-unicode-domain-warning.md) for behavior, permissions and source references.
 
 ## Feature design and acceptance
 

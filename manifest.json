@@ -36,6 +36,7 @@
       "resources": [
         "launcher.html",
         "launcher.js",
+        "unicode-warning.html",
         "workspace.css",
         "theme/*.css"
       ],

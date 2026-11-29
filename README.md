@@ -20,6 +20,8 @@ Choose **Save bookmark** or **Open bookmark** from the command palette to use yo
 
 Use **Options → Features → Link opening rules** to choose where links to a domain open. Each rule can apply to a source website, a URL path prefix, or any website. Choose the current tab, a foreground tab, or a background tab.
 
+Turn on **Options → Features → Unicode domain warning** to compare Unicode and Punycode hostnames before deciding whether to continue. You can skip a specific hostname for the session, always allow it, or ignore particular Unicode characters. The warning appears after navigation starts.
+
 This README describes the current source. See [the changelog](CHANGELOG.md) for released and unreleased changes. To install a [GitHub release](https://github.com/DovieW/browser-mods/releases), extract its extension ZIP, enable **Developer mode** at `chrome://extensions`, choose **Load unpacked**, and select the extracted directory. Keep that directory at the same path when updating to preserve the unpacked extension ID and its settings. An unpacked copy can have different shortcut assignments from the installed Web Store version. GitHub releases and Chrome Web Store publication are separate.
 
 For a local unpacked build, run `npm run build -- --shortcut-labels /path/to/shortcuts-backup.json` to append your saved keys to their descriptions in Chrome’s shortcut settings. Commands with an empty or missing saved key show only the category and description. Chrome still controls the actual assignments.

@@ -34,6 +34,7 @@ export const optionsSections = {
     "Tab Discarder",
     "Link opening rules",
     "Middle-click search",
+    "Unicode domain warning",
   ],
   Shortcuts: ["Keyboard shortcuts", "Assignment history"],
   "Appearance & controls": ["Toolbar popup", "Command palette"],
@@ -55,6 +56,11 @@ export function workflow(action: Result) {
 }
 
 export const settings = [
+  {
+    label: "Unicode domain warning, allowed hostnames, and ignored characters",
+    page: "Unicode domain warning",
+    control: "domain-warning-settings",
+  },
   {
     label: "Quick Bookmark search settings",
     page: "Quick Bookmark",
