@@ -66,6 +66,12 @@ After adding the capture listener, 15 alternating warm clicks measured 71.9 ms p
 
 An initial popup comparison flagged first-open latency. Three alternating repeats had medians of 120.5 → 127.8 ms for first open, 89.5 → 83.0 ms for warm p50, and 102.8 → 120.2 ms for warm p95. The repeated comparison stayed below the review thresholds.
 
+Per-rule placement reuses the live source tab’s index and pin state. Positioning at a group boundary queries only that group’s members. Joining or leaving a group requires a second tab operation when Chrome's initial placement differs from the rule. The controls reuse the existing Options select component. Placement adds no permissions, listeners, or idle work.
+
+One popup comparison flagged warm p95. In three alternating repeats with Chromium 153.0.8010.12, the median first open was 195.1 → 175.7 ms, warm p50 was 104.2 → 96.5 ms, and warm p95 was 116.4 → 131.1 ms. The repeated medians stayed below the review thresholds.
+
+In a separate before/after pair on the same Chromium version, 15 warm routed clicks measured 76.3 → 68.7 ms p50 and 85.3 → 104.2 ms p95. These timings include click dispatch and destination navigation. Native Ctrl-click p95 varied from 146.9 to 86.5 ms across the same pair. The samples cover default placement next to an ungrouped source tab.
+
 ## Shadcn form controls
 
 Three alternating runs on the Kubuntu IdeaPad with Chromium 153.0.8010.12 opened the Link opening rules pane 15 times per build. A test-only browser timing mark recorded when **Add rule** appeared. Medians were 112.4 → 142.4 ms for the first open, 74.4 → 77.5 ms for warm p50, and 101.7 → 106.8 ms for warm p95. One warmed run had a 197 ms p95. The first-open median exceeded the review threshold. The added cost was concentrated in the first open, and the new controls passed the keyboard, focus, selection and save checks without startup placeholders.

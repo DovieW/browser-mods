@@ -4,12 +4,38 @@ export const modes = {
   current: "Current tab",
 } as const;
 
+export const placements = {
+  near: "Next to the source tab",
+  before: "Before the source tab",
+  start: "At the beginning",
+  end: "At the end",
+} as const;
+export const pinModes = {
+  unpinned: "Unpinned",
+  pinned: "Pinned",
+  source: "Match the source tab",
+} as const;
+export const groupModes = {
+  chrome: "Follow Chrome",
+  source: "Use the source tab’s group",
+  outside: "Keep outside groups",
+} as const;
+
+export const defaultTabPlacement = {
+  placement: "near",
+  pin: "unpinned",
+  group: "chrome",
+} as const;
+
 type LinkMode = keyof typeof modes;
 export type LinkRuleDraft = {
   destination: string;
   subdomains: boolean;
   source: string;
   mode: LinkMode;
+  placement: keyof typeof placements;
+  pin: keyof typeof pinModes;
+  group: keyof typeof groupModes;
 };
 export type LinkRule = LinkRuleDraft & { id: string };
 
@@ -97,6 +123,19 @@ export function normalizeDraft(value: unknown): LinkRuleDraft | undefined {
   const host = hostName(destination);
   const site = source ? sourceSite(source) : undefined;
   if (!host || (source && !site)) return;
+  const placement =
+    "placement" in value ? value.placement : defaultTabPlacement.placement;
+  const pin = "pin" in value ? value.pin : defaultTabPlacement.pin;
+  const group = "group" in value ? value.group : defaultTabPlacement.group;
+  if (
+    typeof placement !== "string" ||
+    !Object.hasOwn(placements, placement) ||
+    typeof pin !== "string" ||
+    !Object.hasOwn(pinModes, pin) ||
+    typeof group !== "string" ||
+    !Object.hasOwn(groupModes, group)
+  )
+    return;
   return {
     destination: host,
     subdomains: value.subdomains,
@@ -104,6 +143,9 @@ export function normalizeDraft(value: unknown): LinkRuleDraft | undefined {
       ? `${site.scheme}://${site.host}${site.port ? ":" + site.port : ""}${site.path}`
       : "",
     mode: value.mode as LinkMode,
+    placement: placement as LinkRuleDraft["placement"],
+    pin: pin as LinkRuleDraft["pin"],
+    group: group as LinkRuleDraft["group"],
   };
 }
 

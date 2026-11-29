@@ -49,6 +49,9 @@ test("link rules sanitize hosts and request access to the source only", () => {
   });
   assert.equal(draft.destination, "xn--bcher-kva.de");
   assert.equal(draft.source, "https://github.com:443/notifications");
+  assert.equal(draft.placement, "near");
+  assert.equal(draft.pin, "unpinned");
+  assert.equal(draft.group, "chrome");
   assert.equal(sourcePattern(draft), "https://github.com/*");
   assert.equal(sourcePattern(defaults), allWebsites);
   for (const bad of [
@@ -59,6 +62,9 @@ test("link rules sanitize hosts and request access to the source only", () => {
     { source: "chrome://settings" },
     { source: "ftp://example.com/path" },
     { source: "https://example.com/?account=example" },
+    { placement: "unknown" },
+    { pin: true },
+    { group: 12 },
   ])
     assert.equal(normalizeDraft({ ...defaults, ...bad }), undefined);
   for (const bad of [

@@ -26,6 +26,8 @@ Tab switching uses the existing synced settings and shows its controls directly.
 
 **Features → Link opening rules** lets you add, edit, and remove rules. Enter a destination domain and optionally include its subdomains. Enter a source site or URL prefix to scope the rule. Leaving the source blank requests optional access to all HTTP and HTTPS websites. A denied or revoked grant leaves the rule saved and inactive with an **Allow site access** control. Rules stay on this device. The longest matching source path takes precedence, and an explicit source takes precedence over a rule for any website. Choose a foreground new tab, a background new tab, or the existing tab. Manual modifier clicks and middle-click retain Chrome's behavior.
 
+For a new tab, each rule also sets placement, pinning, and grouping. Use the slot before or after the source, the beginning, or the end. Pinning can match the source tab. An unpinned tab can use the source group, stay outside groups, or follow Chrome's placement. Beginning and end apply to the pinned or unpinned section, or to the source group when selected. Rules saved before these fields were added default to the next unpinned slot after the source tab.
+
 Interface backups use a versioned, strictly validated JSON envelope, a 64 KiB input limit, one sync write, and a local pre-import recovery snapshot. Import does not assign browser keys or grant permissions. Shortcut backups retain their existing separate format and safeguards. Optional site grants can be revoked from options.
 
 ## Engineering and verification

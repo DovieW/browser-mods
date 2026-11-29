@@ -85,15 +85,21 @@ const { performance } = require("node:perf_hooks");
       exact: true,
     });
     const choices = options.getByRole("listbox");
-    const fill = async ({ origin, mode }) => {
-      await options.getByLabel("Destination domain").fill("localhost");
-      await options.getByLabel("Clicked from").fill(origin);
-      await modeSelect.click();
-      await choices.getByRole("option", { name: mode, exact: true }).click();
+    const choose = async (field, name) => {
+      await options.getByRole("combobox", { name: field, exact: true }).click();
+      await choices.getByRole("option", { name, exact: true }).click();
+    };
+    const save = async () => {
       await options.getByRole("button", { name: "Save rule" }).click();
       await options
         .getByRole("button", { name: "Add rule", exact: true })
         .waitFor();
+    };
+    const fill = async ({ origin, mode }) => {
+      await options.getByLabel("Destination domain").fill("localhost");
+      await options.getByLabel("Clicked from").fill(origin);
+      await choose("Open in", mode);
+      await save();
     };
     const create = async (draft) => {
       await options
@@ -120,6 +126,19 @@ const { performance } = require("node:perf_hooks");
       await tab.waitForURL(target);
       return tab;
     };
+    const tabsAt = (sourceUrl) =>
+      worker.evaluate(
+        async ({ sourceUrl, target }) => {
+          const tabs = await chrome.tabs.query({ lastFocusedWindow: true });
+          return {
+            origin: tabs.find((tab) => tab.url === sourceUrl),
+            opened: tabs.find((tab) => tab.url === target),
+            pinned: tabs.filter((tab) => tab.pinned).map((tab) => tab.id),
+            order: tabs.map((tab) => tab.id),
+          };
+        },
+        { sourceUrl, target },
+      );
 
     await options
       .getByRole("button", { name: "Add rule", exact: true })
@@ -154,6 +173,15 @@ const { performance } = require("node:perf_hooks");
       mode: "New tab in the background",
     });
     const scoped = sourceName("127.0.0.1/inbox");
+    const editPlacement = async (changes) => {
+      await options.bringToFront();
+      await scoped
+        .getByRole("button", { name: "Edit rule for localhost" })
+        .click();
+      for (const [label, value] of Object.entries(changes))
+        await choose(label, value);
+      await save();
+    };
     await scoped.getByText("New tab in the background").waitFor();
     await until(registration, ["*://127.0.0.1/*"]);
     await scoped
@@ -163,8 +191,126 @@ const { performance } = require("node:perf_hooks");
     // Exercises on-demand injection into a source already open before Save.
     const background = await newTab(normalLink);
     await until(activeUrl, inbox);
+    const ordinary = await tabsAt(inbox);
+    assert.equal(ordinary.opened.index, ordinary.origin.index + 1);
+    assert.equal(ordinary.opened.pinned, false);
     await background.close();
     assert.equal(source.url(), inbox);
+
+    const neighborOpened = context.waitForEvent("page");
+    const neighbor = await worker.evaluate(async (origin) => {
+      return chrome.tabs.create({
+        windowId: origin.windowId,
+        index: origin.index + 1,
+        active: false,
+        url: "about:blank",
+      });
+    }, ordinary.origin);
+    await neighborOpened;
+    await worker.evaluate(
+      async ([origin, neighbor]) => {
+        await chrome.tabs.update(origin, { pinned: true });
+        await chrome.tabs.update(neighbor, { pinned: true });
+      },
+      [ordinary.origin.id, neighbor.id],
+    );
+    const fromPinned = await newTab(normalLink);
+    await until(activeUrl, inbox);
+    const pinned = await tabsAt(inbox);
+    assert.deepEqual(pinned.pinned, [ordinary.origin.id, neighbor.id]);
+    assert.equal(pinned.opened.index, pinned.pinned.length);
+    assert.equal(pinned.opened.pinned, false);
+    await fromPinned.close();
+
+    await editPlacement({ Pinning: "Match the source tab" });
+    const inheritingPin = await newTab(normalLink);
+    await until(activeUrl, inbox);
+    const inheritedPin = await tabsAt(inbox);
+    assert.deepEqual(inheritedPin.pinned, [
+      ordinary.origin.id,
+      inheritedPin.opened.id,
+      neighbor.id,
+    ]);
+    await inheritingPin.close();
+    await editPlacement({ Pinning: "Unpinned" });
+
+    const group = await worker.evaluate(
+      async ([origin, neighbor]) => {
+        await chrome.tabs.update(origin, { pinned: false });
+        await chrome.tabs.update(neighbor, { pinned: false });
+        const tab = await chrome.tabs.get(origin);
+        await chrome.tabs.move(neighbor, { index: tab.index + 1 });
+        return chrome.tabs.group({ tabIds: [origin, neighbor] });
+      },
+      [ordinary.origin.id, neighbor.id],
+    );
+    const fromGroup = await newTab(normalLink);
+    await until(activeUrl, inbox);
+    const grouped = await tabsAt(inbox);
+    assert.equal(grouped.opened.index, grouped.origin.index + 1);
+    assert.equal(grouped.opened.groupId, group);
+    await fromGroup.close();
+
+    await editPlacement({ "Tab group": "Keep outside groups" });
+    const besideGroup = await newTab(normalLink);
+    const outside = await tabsAt(inbox);
+    assert.equal(outside.opened.groupId, -1);
+    assert.equal(outside.opened.index, outside.order.indexOf(neighbor.id) + 1);
+    await besideGroup.close();
+
+    await editPlacement({
+      "Tab group": "Use the source tab’s group",
+      "Tab placement": "At the end",
+    });
+    const atGroupEnd = await newTab(normalLink);
+    const groupEnd = await tabsAt(inbox);
+    assert.equal(groupEnd.opened.groupId, group);
+    assert.equal(
+      groupEnd.opened.index,
+      groupEnd.order.indexOf(neighbor.id) + 1,
+    );
+    await atGroupEnd.close();
+
+    await editPlacement({ "Tab placement": "At the beginning" });
+    const atGroupStart = await newTab(normalLink);
+    const groupStart = await tabsAt(inbox);
+    assert.equal(groupStart.opened.groupId, group);
+    assert.equal(groupStart.opened.index, groupStart.origin.index - 1);
+    await atGroupStart.close();
+    await until(activeUrl, inbox);
+    await worker.evaluate(
+      async ({ origin, neighbor }) => {
+        await chrome.tabs.ungroup([origin, neighbor]);
+        await chrome.tabs.remove(neighbor);
+      },
+      { origin: ordinary.origin.id, neighbor: neighbor.id },
+    );
+
+    await editPlacement({ Pinning: "Pinned" });
+    const atPinnedStart = await newTab(normalLink);
+    const pinnedStart = await tabsAt(inbox);
+    assert.equal(pinnedStart.opened.index, 0);
+    assert.equal(pinnedStart.opened.pinned, true);
+    assert.equal(pinnedStart.opened.groupId, -1);
+    await atPinnedStart.close();
+
+    await editPlacement({
+      Pinning: "Unpinned",
+      "Tab group": "Follow Chrome",
+      "Tab placement": "At the end",
+    });
+    const atEnd = await newTab(normalLink);
+    const end = await tabsAt(inbox);
+    assert.equal(end.opened.index, end.order.length - 1);
+    assert.equal(end.opened.pinned, false);
+    await atEnd.close();
+
+    await editPlacement({ "Tab placement": "Before the source tab" });
+    const beforeOrigin = await newTab(normalLink);
+    const preceding = await tabsAt(inbox);
+    assert.equal(preceding.opened.index, preceding.origin.index - 1);
+    await beforeOrigin.close();
+    await editPlacement({ "Tab placement": "Next to the source tab" });
 
     for (const name of ["Site stops propagation", "Site opens its own tab"]) {
       const before = context.pages().length;
@@ -223,6 +369,9 @@ const { performance } = require("node:perf_hooks");
     await source.goto(base + "/elsewhere");
     const foreground = await newTab(normalLink);
     await until(activeUrl, target);
+    const inFront = await tabsAt(base + "/elsewhere");
+    assert.equal(inFront.opened.index, inFront.origin.index + 1);
+    assert.equal(inFront.opened.pinned, false);
     await foreground.close();
     assert.equal(source.url(), base + "/elsewhere");
 
@@ -317,7 +466,7 @@ const { performance } = require("node:perf_hooks");
       await tab.close();
     }
     console.log(
-      "PASS link opening rules, focus, site handlers, Gmail safety redirects, SPA paths, manual overrides and removal",
+      "PASS link opening rules, source-relative placement, focus, site handlers, Gmail safety redirects, SPA paths, manual overrides and removal",
     );
   } finally {
     await context?.close();

@@ -14,6 +14,55 @@ import { grantsKey, readRouting, resolveGrants, rulesKey } from "./storage";
 const scriptId = "browser-mods-link-opening-rules";
 const file = "link-rules.js";
 
+async function openRuleTab(
+  source: chrome.tabs.Tab,
+  url: string,
+  rule: LinkRule,
+) {
+  const pinned =
+    rule.pin === "pinned" || (rule.pin === "source" && source.pinned);
+  const after = rule.placement === "near";
+  const before = rule.placement === "before";
+  const near = after || before;
+  const joinGroup = !pinned && source.groupId >= 0 && rule.group === "source";
+  const outsideGroup = !pinned && rule.group === "outside";
+  let index = near
+    ? source.index + Number(after)
+    : rule.placement === "start"
+      ? 0
+      : undefined;
+
+  if ((joinGroup && !near) || (outsideGroup && near && source.groupId >= 0)) {
+    const members = await chrome.tabs.query({
+      windowId: source.windowId,
+      groupId: source.groupId,
+    });
+    if (members.length) {
+      const slots = members.map((tab) => tab.index);
+      index =
+        before || rule.placement === "start"
+          ? Math.min(...slots)
+          : Math.max(...slots) + 1;
+    }
+  }
+
+  const opened = await chrome.tabs.create({
+    windowId: source.windowId,
+    ...(index === undefined ? {} : { index }),
+    pinned,
+    url,
+    active: rule.mode === "foreground",
+  });
+  if (opened.id === undefined) return;
+  // The link is open even if Chrome changed the group during the operation.
+  if (joinGroup && opened.groupId !== source.groupId)
+    await chrome.tabs
+      .group({ groupId: source.groupId, tabIds: opened.id })
+      .catch(() => {});
+  if (outsideGroup && opened.groupId >= 0)
+    await chrome.tabs.ungroup([opened.id]).catch(() => {});
+}
+
 export function registerLinkRules() {
   let queue = Promise.resolve<unknown>(undefined);
   function enqueue<T>(task: () => Promise<T>) {
@@ -170,11 +219,7 @@ export function registerLinkRules() {
     if (selected.mode === "current") {
       await chrome.tabs.update(sourceTab.id, { url: target.href });
     } else {
-      await chrome.tabs.create({
-        windowId: live.windowId,
-        url: target.href,
-        active: selected.mode === "foreground",
-      });
+      await openRuleTab(live, target.href, selected);
     }
     return true;
   }

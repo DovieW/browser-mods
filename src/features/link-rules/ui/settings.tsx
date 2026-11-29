@@ -4,8 +4,12 @@ import { Input } from "../../../ui/input";
 import { Select } from "../../../ui/select";
 import { linkRulesOptions as port } from "../adapters/options";
 import {
+  defaultTabPlacement,
+  groupModes,
   modes,
   normalizeDraft,
+  pinModes,
+  placements,
   sourcePattern,
   type LinkRule,
   type LinkRuleDraft,
@@ -16,6 +20,7 @@ const blank: LinkRuleDraft = {
   subdomains: false,
   source: "",
   mode: "background",
+  ...defaultTabPlacement,
 };
 
 function displaySource(rule: LinkRuleDraft) {
@@ -133,6 +138,16 @@ export function LinkRulesSettings() {
                       <strong>{rule.destination}</strong>
                       {rule.subdomains && <small> with subdomains</small>}
                       <div>{modes[rule.mode]}</div>
+                      {rule.mode !== "current" && (
+                        <div>
+                          <small>
+                            {placements[rule.placement]} · {pinModes[rule.pin]}
+                            {rule.pin !== "pinned" && rule.group !== "chrome"
+                              ? ` · ${groupModes[rule.group]}`
+                              : ""}
+                          </small>
+                        </div>
+                      )}
                       <small>From {displaySource(rule) || "any website"}</small>
                     </div>
                     <div className="settings-actions link-rule-actions">
@@ -242,6 +257,56 @@ export function LinkRulesSettings() {
                   }}
                 />
               </label>
+              {editor.draft.mode !== "current" && (
+                <>
+                  <label className="field">
+                    Tab placement
+                    <Select
+                      aria-label="Tab placement"
+                      disabled={pending}
+                      value={editor.draft.placement}
+                      options={Object.entries(placements)}
+                      onValueChange={(value) => {
+                        update({
+                          placement: value as LinkRuleDraft["placement"],
+                        });
+                      }}
+                      aria-describedby="link-rule-placement-hint"
+                    />
+                    <small id="link-rule-placement-hint">
+                      Beginning and end refer to the pinned or unpinned section,
+                      or the source group when selected. Pinned tabs open
+                      outside groups.
+                    </small>
+                  </label>
+                  <label className="field">
+                    Pinning
+                    <Select
+                      aria-label="Pinning"
+                      disabled={pending}
+                      value={editor.draft.pin}
+                      options={Object.entries(pinModes)}
+                      onValueChange={(value) => {
+                        update({ pin: value as LinkRuleDraft["pin"] });
+                      }}
+                    />
+                  </label>
+                  {editor.draft.pin !== "pinned" && (
+                    <label className="field">
+                      Tab group
+                      <Select
+                        aria-label="Tab group"
+                        disabled={pending}
+                        value={editor.draft.group}
+                        options={Object.entries(groupModes)}
+                        onValueChange={(value) => {
+                          update({ group: value as LinkRuleDraft["group"] });
+                        }}
+                      />
+                    </label>
+                  )}
+                </>
+              )}
               <div className="settings-actions">
                 <button disabled={pending}>Save rule</button>
                 <button
