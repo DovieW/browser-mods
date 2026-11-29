@@ -265,6 +265,7 @@ export function createWorker(chrome: BrowserPort) {
             throw commandError("action_failed");
           const window = await resolveWindow();
           await performBookmark(chrome, message.request, sender, window.id);
+          await clearError().catch(() => {});
           respond({ ok: true });
           return;
         }

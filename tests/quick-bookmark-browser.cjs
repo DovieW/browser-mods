@@ -16,6 +16,22 @@ const http = require("node:http");
   manifest.optional_permissions = manifest.optional_permissions.filter(
     (permission) => permission !== "bookmarks",
   );
+  // Simulate Chrome exposing the optional API after the worker has started.
+  // The packaged worker then operates on real bookmark data in this profile.
+  await fs.writeFile(
+    path.join(extension, "late-bookmark-access.js"),
+    `
+const bookmarkApi = chrome.bookmarks;
+Object.defineProperty(chrome, "bookmarks", {
+  value: undefined, configurable: true, enumerable: false,
+});
+importScripts("background.js");
+Object.defineProperty(chrome, "bookmarks", {
+  value: bookmarkApi, configurable: true, enumerable: true,
+});
+`,
+  );
+  manifest.background.service_worker = "late-bookmark-access.js";
   manifest.host_permissions = ["http://127.0.0.1/*"];
   await fs.writeFile(manifestPath, JSON.stringify(manifest));
   const server = http.createServer((request, response) => {
@@ -99,11 +115,22 @@ const http = require("node:http");
     let input = frame.getByRole("combobox", { name: "Search folders" });
     await input.fill("projects travel");
     await frame.getByRole("option", { name: /Travel.*Projects/ }).waitFor();
+    await worker.evaluate(() =>
+      chrome.storage.session.set({
+        lastError: { command: "bookmark", code: "action_failed" },
+      }),
+    );
     await input.press("Enter");
     await page.locator("#browser-mods-launcher").waitFor({ state: "detached" });
     assert.deepEqual(
       (await readChildren()).map(({ url }) => url),
       [base + "/source"],
+    );
+    assert.equal(
+      await worker.evaluate(async () => {
+        return (await chrome.storage.session.get("lastError")).lastError;
+      }),
+      undefined,
     );
 
     frame = await launch("save-bookmark");
@@ -199,7 +226,7 @@ const http = require("node:http");
       await popup.close();
     }
     console.log(
-      "PASS Quick Bookmark saves and ranks folders, searches URLs on demand, opens nearby or in place, guards private actions, and links to its Options pane",
+      "PASS Quick Bookmark works with late API access, clears errors on success, searches and opens bookmarks, and links to its Options pane",
     );
   } finally {
     await context?.close();

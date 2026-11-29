@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.3 — 2026-11-29
+
+- Fix Quick Bookmark after Chrome grants access while the extension is running. Clear the warning after a successful bookmark action.
+
 ## 0.8.2 — 2026-11-29
 
 - Add an opt-in ChatGPT desktop destination for the screenshot shortcut on Kubuntu.

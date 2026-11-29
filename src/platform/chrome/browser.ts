@@ -10,6 +10,11 @@ function window(value: chrome.windows.Window): BrowserWindow {
 export function createBrowserPort(api: typeof chrome) {
   return {
     ...api,
+    // Chrome exposes optional APIs when permission changes, even while the
+    // service worker stays alive.
+    get bookmarks() {
+      return api.bookmarks;
+    },
     tabs: {
       ...api.tabs,
       ungroup: async (ids: number | number[]) => {
