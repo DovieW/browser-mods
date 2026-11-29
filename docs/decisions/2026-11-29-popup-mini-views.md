@@ -19,3 +19,7 @@ Measured with disposable profiles on Chromium 153.0.8010.12, Node 26.13.1 and an
 | Six expanded views    |             254.6 ms after |           139.9 ms after |           210.9 ms after |
 
 The six-view run waits for all six summaries with the desktop helper permission off. Opening an equivalent layout has no baseline in the previous toolbar. The first implementation loaded the renderer eagerly and crossed the startup review threshold in one shortcut-only run. Once the renderer was deferred, neither comparable layout crossed both the 20 ms and 20% thresholds in the measurements above. These samples measure time to visible content. They do not establish memory usage or long-session responsiveness.
+
+## Editor layout refinement
+
+The editor uses aligned rows and puts the preview below the list on narrow windows. It reuses the existing controls and sample renderer without adding dependencies. A repeat of the 15-open shortcut-only benchmark against `c2062ab` measured 145.9 → 149.5 ms on first open, 84.0 → 82.6 ms for warm P50 and 103.5 → 95.1 ms for warm P95. The packaged editor fit at 390, 960 and 1400 pixels with both shortcut buttons and mini views selected.

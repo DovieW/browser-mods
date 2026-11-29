@@ -3,6 +3,7 @@ import { Content, Portal, Root, Trigger } from "@radix-ui/react-popover";
 import { Command } from "cmdk";
 import { Select } from "../../../ui/select";
 import {
+  isContextualTool,
   isPopupTool,
   popupPresentation,
   popupTools,
@@ -16,8 +17,8 @@ import { popupExamples } from "./popup-preview-data";
 import { WorkspaceBrand } from "./workspace-brand";
 
 const modes = [
-  ["compact", "Start compact"],
-  ["expanded", "Start expanded"],
+  ["compact", "Compact"],
+  ["expanded", "Expanded"],
 ] as const;
 
 export function PopupItems({
@@ -101,7 +102,10 @@ export function PopupItems({
   return (
     <section id="popup-items" tabIndex={-1} aria-label="Customize popup">
       <div className="popup-editor">
-        <div className="popup-editor-layout">
+        <section
+          className="popup-editor-layout"
+          aria-labelledby="popup-editor-title"
+        >
           <Root
             open={open}
             onOpenChange={(value) => {
@@ -109,19 +113,24 @@ export function PopupItems({
               else close();
             }}
           >
-            <Trigger
-              type="button"
-              disabled={
-                pending || available.every(({ id }) => items.includes(id))
-              }
-            >
-              Add an item
-            </Trigger>
+            <div className="popup-editor-heading">
+              <h3 id="popup-editor-title">Popup items</h3>
+              <Trigger
+                className="popup-editor-add"
+                type="button"
+                disabled={
+                  pending || available.every(({ id }) => items.includes(id))
+                }
+              >
+                <span aria-hidden="true">+</span>
+                Add an item
+              </Trigger>
+            </div>
             <Portal>
               <Content
                 className="popup-item-picker"
                 aria-label="Add a toolbar popup item"
-                align="start"
+                align="end"
                 sideOffset={4}
                 collisionPadding={8}
               >
@@ -143,7 +152,7 @@ export function PopupItems({
                             setCandidateMode(value);
                           }}
                         >
-                          {label}
+                          Start {label.toLowerCase()}
                         </button>
                       ))}
                     </div>
@@ -251,7 +260,11 @@ export function PopupItems({
               </Content>
             </Portal>
           </Root>
-          {!items.length && <p className="muted">No popup items selected.</p>}
+          {!items.length && (
+            <p className="popup-editor-empty muted">
+              Add a mini view or shortcut to customize your popup.
+            </p>
+          )}
           <ol className="popup-item-list" aria-label="Popup item order">
             {items.map((id, index) => {
               const label = labelFor(id);
@@ -260,7 +273,7 @@ export function PopupItems({
                 presentation[id] === undefined;
               return (
                 <li
-                  className="custom-row popup-editor-row"
+                  className="popup-editor-row"
                   key={id}
                   draggable={!pending}
                   onDragStart={(event) => {
@@ -283,12 +296,10 @@ export function PopupItems({
                   }}
                 >
                   <div className="popup-editor-item">
+                    <span className="popup-editor-grip" aria-hidden="true" />
                     <strong>{label}</strong>
-                    <small>
-                      {isPopupTool(id) ? "Mini view" : "Shortcut button"}
-                    </small>
                   </div>
-                  {isPopupTool(id) && (
+                  {isPopupTool(id) ? (
                     <Select
                       aria-label={`${label} presentation`}
                       value={
@@ -298,7 +309,7 @@ export function PopupItems({
                       }
                       options={
                         legacyLink
-                          ? [["link", "Existing link"], ...modes]
+                          ? [["link", "Settings link"], ...modes]
                           : modes
                       }
                       disabled={pending}
@@ -309,29 +320,37 @@ export function PopupItems({
                         })
                       }
                     />
+                  ) : (
+                    <span className="popup-editor-shortcut muted">
+                      Shortcut
+                    </span>
                   )}
-                  <div className="popup-editor-reorder">
+                  <div className="popup-editor-controls">
+                    <div className="popup-editor-reorder">
+                      <button
+                        disabled={pending || index === 0}
+                        aria-label={`Move ${label} up`}
+                        onClick={() => {
+                          move(id, index - 1);
+                        }}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        disabled={pending || index === items.length - 1}
+                        aria-label={`Move ${label} down`}
+                        onClick={() => {
+                          move(id, index + 1);
+                        }}
+                      >
+                        ↓
+                      </button>
+                    </div>
                     <button
-                      disabled={pending || index === 0}
-                      aria-label={`Move ${label} up`}
-                      onClick={() => {
-                        move(id, index - 1);
-                      }}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      disabled={pending || index === items.length - 1}
-                      aria-label={`Move ${label} down`}
-                      onClick={() => {
-                        move(id, index + 1);
-                      }}
-                    >
-                      ↓
-                    </button>
-                    <button
+                      className="popup-editor-remove"
                       disabled={pending}
                       aria-label={`Remove ${label}`}
+                      title={`Remove ${label}`}
                       onClick={() => {
                         const next = Object.fromEntries(
                           Object.entries(presentation).filter(
@@ -344,23 +363,23 @@ export function PopupItems({
                         );
                       }}
                     >
-                      Remove
+                      <span aria-hidden="true">×</span>
                     </button>
                   </div>
                 </li>
               );
             })}
           </ol>
-        </div>
+        </section>
 
         <section className="popup-editor-preview" aria-label="Popup preview">
-          <h3>Popup preview</h3>
-          <p className="muted">
-            Sample data. Site-specific tools appear on matching pages.
-          </p>
+          <div className="popup-editor-heading">
+            <h3>Popup preview</h3>
+            <span className="muted">Sample data</span>
+          </div>
           <div
             className="popup-editor-frame"
-            tabIndex={0}
+            tabIndex={items.length ? 0 : undefined}
             aria-label="Scrollable popup sample"
           >
             <div inert>
@@ -374,6 +393,9 @@ export function PopupItems({
                 </div>
               </header>
               <div className="action-pane curated-popup">
+                {!items.length && (
+                  <p className="popup-editor-empty muted">No items yet</p>
+                )}
                 {items.map((id) =>
                   isPopupTool(id) ? (
                     <PopupMiniView
@@ -394,6 +416,11 @@ export function PopupItems({
               </div>
             </div>
           </div>
+          {items.some((id) => isPopupTool(id) && isContextualTool(id)) && (
+            <p className="popup-editor-note muted">
+              Site-specific views appear on matching pages.
+            </p>
+          )}
         </section>
       </div>
     </section>

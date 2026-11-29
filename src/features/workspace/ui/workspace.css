@@ -309,11 +309,6 @@ kbd {
   gap: 8px;
   margin: 8px 0;
 }
-.popup-item-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 .inline-tab-settings {
   border: 0;
   padding: 0;
@@ -753,51 +748,189 @@ kbd {
 
 .popup-editor {
   display: grid;
-  grid-template-columns: minmax(16rem, 1fr) minmax(15rem, 1fr);
-  gap: 1rem;
+  grid-template-columns: minmax(25rem, 5fr) minmax(18rem, 4fr);
+  gap: 24px;
   align-items: start;
+  margin-block-start: 12px;
 }
 
-.popup-editor-preview h3 {
+.popup-editor-layout {
+  container: popup-items / inline-size;
+  min-width: 0;
+}
+
+.popup-editor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  margin-block-end: 10px;
+}
+
+.popup-editor-heading h3 {
   margin: 0;
+  font-size: 14px;
+}
+
+button.popup-editor-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding-block: 4px;
+  color: #a5d6ff;
+  background: #1c2633;
+  border-color: #388bfd55;
+  font-weight: 600;
+}
+
+button.popup-editor-add:hover {
+  background: #213248;
+}
+
+.popup-editor-add span {
+  font-size: 16px;
+}
+
+.popup-editor-preview {
+  width: 100%;
+  max-width: 620px;
+  min-width: 0;
 }
 
 .popup-editor-frame {
   border: 1px solid var(--workspace-border);
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--workspace-bg);
   max-height: 600px;
   overflow: auto;
 }
 
-.popup-editor-frame .popup-toolbar {
-  position: static;
-  flex-wrap: wrap;
+.popup-editor-note {
+  margin: 8px 0 0;
+}
+
+.popup-item-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--workspace-border);
+}
+
+.popup-item-list:empty {
+  border: 0;
+}
+
+.popup-editor-empty {
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed var(--workspace-border);
+  border-radius: 8px;
 }
 
 .popup-editor-row {
-  flex-wrap: wrap;
-  cursor: grab;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.25rem auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--workspace-border);
 }
 
 .popup-editor-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.popup-editor-grip {
+  flex: none;
+  width: 12px;
+  height: 18px;
+  cursor: grab;
+  color: var(--workspace-muted);
+  background: radial-gradient(
+      circle at 3px 3px,
+      currentColor 1px,
+      transparent 1.5px
+    )
+    0 0 / 6px 6px;
+}
+
+.popup-editor-item strong {
+  font-weight: 600;
 }
 
 .popup-editor-row [data-slot="select-trigger"] {
-  min-width: 136px;
+  gap: 4px;
+  padding-inline: 8px;
+}
+
+.popup-editor-shortcut {
+  padding-inline: 8px;
+}
+
+.popup-editor-controls {
+  display: flex;
+  align-items: center;
   gap: 6px;
 }
 
-.popup-editor-row [data-slot="select-chevron"] {
-  flex: none;
+.popup-editor-reorder {
+  display: flex;
+  border: 1px solid var(--workspace-border);
+  border-radius: 6px;
 }
 
-.popup-editor-item small {
-  display: block;
+.popup-editor-controls button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  min-height: 32px;
+  padding: 0;
+  background: transparent;
 }
 
-.popup-editor-reorder,
+.popup-editor-reorder button {
+  border: 0;
+  border-radius: 5px 0 0 5px;
+}
+
+.popup-editor-reorder button + button {
+  border-inline-start: 1px solid var(--workspace-border);
+  border-radius: 0 5px 5px 0;
+}
+
+.popup-editor-controls button:hover:not(:disabled) {
+  background: var(--workspace-hover);
+}
+
+.popup-editor-controls .popup-editor-remove {
+  border-color: transparent;
+  color: var(--workspace-muted);
+  font-size: 19px;
+}
+
+.popup-editor-controls .popup-editor-remove:hover:not(:disabled) {
+  color: #ff9b91;
+}
+
+.curated-popup .feature-link {
+  min-height: 34px;
+  margin: 0;
+  padding-block: 6px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.curated-popup .feature-link:hover {
+  background: var(--workspace-hover);
+}
+
 .popup-picker-types,
 .popup-mini-actions {
   display: flex;
@@ -922,8 +1055,20 @@ kbd {
   text-overflow: ellipsis;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1050px) {
   .popup-editor {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container popup-items (max-width: 360px) {
+  .popup-editor-row {
+    grid-template-columns: minmax(0, 7.25rem) 1fr;
+  }
+  .popup-editor-item {
+    grid-column: 1 / -1;
+  }
+  .popup-editor-controls {
+    justify-self: end;
   }
 }

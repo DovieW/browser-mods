@@ -85,9 +85,7 @@ const path = require("node:path");
     await editor
       .getByRole("combobox", { name: "Screenshots presentation" })
       .click();
-    await editor
-      .getByRole("option", { name: "Start expanded", exact: true })
-      .click();
+    await editor.getByRole("option", { name: "Expanded", exact: true }).click();
     await preview.locator(".mini-screenshot").waitFor();
     await add("Quick Bookmark");
     await add("Tab Discarder", true);
