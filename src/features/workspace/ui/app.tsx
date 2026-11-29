@@ -1,4 +1,4 @@
-import { Input } from "./input";
+import { Input } from "../../../ui/input";
 import { shortCommandLabel } from "../../../ui/shortcut-labels";
 import { commandErrorMessage } from "../../../core/actions/errors";
 import type { OptionsProps } from "./options";

@@ -1,8 +1,28 @@
-shadcn/ui Input source adaptation
+Form controls and supporting libraries
 
 MIT License
 
+shadcn/ui Input, Checkbox and Select source adaptations
 Copyright (c) 2023 shadcn
+
+Radix UI Checkbox and Select primitives and their Radix dependencies
+Copyright (c) 2022 WorkOS
+
+Floating UI
+Copyright (c) 2021-present Floating UI contributors
+
+aria-hidden, react-remove-scroll, react-style-singleton,
+use-callback-ref and use-sidecar
+Copyright (c) 2017 Anton Korzunov
+
+get-nonce
+Copyright (c) 2020 Anton Korzunov
+
+detect-node-es
+Copyright (c) 2017 Ilya Kantor
+
+react-remove-scroll-bar
+Copyright (c) 2025 Anton Korzunov <thekashey@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

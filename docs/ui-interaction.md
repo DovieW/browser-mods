@@ -1,6 +1,6 @@
 # Browser Mods interaction design
 
-One extension with Redact 0.3.1, shared GitHub Dark Default tokens, and a locally styled shadcn Input adaptation. New feature implementations remain in the feature roadmap.
+One extension with Redact 0.3.1, shared GitHub Dark Default tokens, and shadcn Input, Checkbox and Select components adapted to the local theme. New feature implementations remain in the feature roadmap.
 
 ## Everyday interaction
 

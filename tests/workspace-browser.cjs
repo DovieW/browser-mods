@@ -143,17 +143,27 @@ const path = require("node:path");
       .waitFor();
     await options.getByRole("button", { name: "Dismiss error" }).click();
     await open("Appearance & controls", "Toolbar popup");
-    const field = options.getByLabel("Add an item");
-    const add = async (id) => {
-      await field.selectOption(id);
+    const field = options.getByRole("combobox", { name: "Add an item" });
+    const list = options.getByRole("listbox");
+    await field.press("Enter");
+    await list.waitFor();
+    await options.keyboard.press("Escape");
+    await list.waitFor({ state: "hidden" });
+    await options.waitForFunction(
+      () =>
+        document.activeElement?.getAttribute("aria-label") === "Add an item",
+    );
+    const add = async (label) => {
+      await field.click();
+      await list.getByRole("option", { name: label, exact: true }).click();
       await options.getByRole("button", { name: "Add", exact: true }).click();
     };
     const curatedKey = "mods.ui.v1.popupItems";
-    await add("copy-screenshot");
+    await add("Copy screenshot with URL");
     await until(() => readSync(curatedKey), ["copy-screenshot"]);
-    await add("pin-tab");
+    await add("Pin / unpin tabs");
     await until(() => readSync(curatedKey), ["copy-screenshot", "pin-tab"]);
-    await add("rdp-tools");
+    await add("RDP download helper");
     await until(
       () => readSync(curatedKey),
       ["copy-screenshot", "pin-tab", "rdp-tools"],
@@ -227,29 +237,40 @@ const path = require("node:path");
       .getByRole("combobox", { name: "Search tabs" })
       .press("Escape");
     await input.waitFor();
-    for (const mode of ["commands", "everything", "scoped"]) {
+    for (const label of [
+      "Commands only",
+      "Everything",
+      "Actions + scoped searches",
+    ]) {
       await options
-        .getByLabel("Palette search", { exact: true })
-        .selectOption(mode);
+        .getByRole("combobox", { name: "Palette search", exact: true })
+        .click();
+      await list.getByRole("option", { name: label, exact: true }).click();
       await input.fill("copy-url");
       await palette.getByRole("option", { name: /Copy links/ }).waitFor();
     }
     await open("Features", "Screenshots");
-    await options.getByLabel("Enable Clipboard & capture").uncheck();
+    await options
+      .getByRole("checkbox", { name: "Enable Clipboard & capture" })
+      .uncheck();
     await popup
       .getByRole("button", { name: "Copy screenshot with URL" })
       .waitFor({ state: "hidden" });
     await input.fill("screenshot");
     await screenshotCommand.waitFor({ state: "hidden" });
     await open("Appearance & controls", "Command palette");
-    await options.getByLabel("Include disabled features in search").check();
+    await options
+      .getByRole("checkbox", { name: "Include disabled features in search" })
+      .check();
     await palette
       .getByRole("option", {
         name: /Enable Clipboard.*Copy screenshot with URL/,
       })
       .waitFor();
     await open("Features", "Screenshots");
-    await options.getByLabel("Enable Clipboard & capture").check();
+    await options
+      .getByRole("checkbox", { name: "Enable Clipboard & capture" })
+      .check();
 
     await options.getByLabel("Search settings").fill("location");
     await options

@@ -262,9 +262,16 @@ const { execFileSync } = require("node:child_process");
 
     const settings = await context.newPage();
     await settings.goto(`chrome-extension://${id}/options.html#Screenshots`);
-    const position = settings.getByLabel("Position", { exact: true });
-    assert.equal(await position.inputValue(), "bottom-right");
-    await position.selectOption("top-left");
+    const position = settings.getByRole("combobox", {
+      name: "Position",
+      exact: true,
+    });
+    await position.getByText("Bottom right", { exact: true }).waitFor();
+    await position.click();
+    await settings
+      .getByRole("listbox")
+      .getByRole("option", { name: "Top left", exact: true })
+      .click();
     await settings
       .getByLabel("Background color", { exact: true })
       .fill("#123456");

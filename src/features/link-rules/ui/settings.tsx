@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { Checkbox } from "../../../ui/checkbox";
+import { Input } from "../../../ui/input";
+import { Select } from "../../../ui/select";
 import { linkRulesOptions as port } from "../adapters/options";
 import {
   modes,
@@ -186,7 +189,7 @@ export function LinkRulesSettings() {
               <h3>{editor.id ? "Edit rule" : "Add a rule"}</h3>
               <label className="field">
                 Destination domain
-                <input
+                <Input
                   autoFocus
                   required
                   maxLength={253}
@@ -199,19 +202,18 @@ export function LinkRulesSettings() {
                 />
               </label>
               <label className="check">
-                <input
-                  type="checkbox"
+                <Checkbox
                   disabled={pending}
                   checked={editor.draft.subdomains}
-                  onChange={(event) => {
-                    update({ subdomains: event.currentTarget.checked });
+                  onCheckedChange={(checked) => {
+                    update({ subdomains: checked === true });
                   }}
                 />
                 Include destination subdomains
               </label>
               <label className="field">
                 Clicked from
-                <input
+                <Input
                   maxLength={512}
                   disabled={pending}
                   placeholder="Any website"
@@ -228,21 +230,17 @@ export function LinkRulesSettings() {
               </label>
               <label className="field">
                 Open in
-                <select
+                <Select
+                  aria-label="Open in"
                   disabled={pending}
                   value={editor.draft.mode}
-                  onChange={(event) => {
+                  options={Object.entries(modes)}
+                  onValueChange={(value) => {
                     update({
-                      mode: event.currentTarget.value as LinkRuleDraft["mode"],
+                      mode: value as LinkRuleDraft["mode"],
                     });
                   }}
-                >
-                  {Object.entries(modes).map(([id, label]) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
+                />
               </label>
               <div className="settings-actions">
                 <button disabled={pending}>Save rule</button>

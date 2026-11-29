@@ -14,7 +14,7 @@ The [initial comparison is complete](performance/ui-runtime-2026-11-16.md). **Th
 
 WXT 0.21.5 owns the production build and manifest generation. Its Vite build aliases React imports to Redact and uses the existing component and packaged-browser checks. The project checks its own TypeScript in strict mode and skips checking dependency declarations because WXT's browser types redeclare HAR types that Chrome's declarations also supply. Esbuild remains in the test harness. See the [development workflow](development.md) and [packaged popup measurements](performance.md).
 
-The workspace uses the shadcn Input source pattern and local CSS. The Options sidebar uses disclosure buttons and links. The toolbar picker uses native select and button controls, and the former popup row menu and its Radix dependency have been removed. [Input source](https://ui.shadcn.com/r/styles/new-york-v4/input.json)
+Extension-page forms share the shadcn Input, Checkbox and Select adaptations in `src/ui/`. Checkbox and Select use the pinned Radix primitives `@radix-ui/react-checkbox` 1.4.1 and `@radix-ui/react-select` 2.4.1 with the existing CSS theme. Use these components for settings fields and test the exact keyboard, labels, form events and focus behavior under Redact. The Options sidebar uses disclosure buttons and links. The new primitives load with Options. [Input source](https://ui.shadcn.com/r/styles/new-york-v4/input.json), [Checkbox source](https://ui.shadcn.com/r/styles/new-york-v4/checkbox.json), [Select source](https://ui.shadcn.com/r/styles/new-york-v4/select.json).
 
 ## Next implementation: runtime validation with Zod
 

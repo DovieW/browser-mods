@@ -62,6 +62,12 @@ With no rules the package registers no page scripts. Adding a source makes one q
 
 The standard 15-open popup benchmark with no rules stayed below the review thresholds. On the same Chrome build, first open was 135.6 → 135.5 ms, warm p50 was 79.8 → 89.3 ms, and warm p95 was 106.0 → 124.4 ms in one before/after pair.
 
+## Shadcn form controls
+
+Three alternating runs on the Kubuntu IdeaPad with Chromium 153.0.8010.12 opened the Link opening rules pane 15 times per build. A test-only browser timing mark recorded when **Add rule** appeared. Medians were 112.4 → 142.4 ms for the first open, 74.4 → 77.5 ms for warm p50, and 101.7 → 106.8 ms for warm p95. One warmed run had a 197 ms p95. The first-open median exceeded the review threshold. The added cost was concentrated in the first open, and the new controls passed the keyboard, focus, selection and save checks without startup placeholders.
+
+The gzipped Options entrypoint grew from 8.1 to 40.2 kB. The new Radix code is scoped to that entrypoint. The standard 15-open popup comparison measured first open 116.2 → 123.4 ms, warm p50 78.2 → 83.0 ms, and warm p95 95.4 → 100.7 ms. The update adds no background listeners, host access or recurring page work. Dropdown focus and positioning run while the list is open.
+
 ## Automated protections and limits
 
 - Lifecycle tests verify zero recurring tab queries/writes/injections during idle quiescence and removal of runtime listeners on disposal.

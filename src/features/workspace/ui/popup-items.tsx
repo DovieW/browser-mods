@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Select } from "../../../ui/select";
 import { popupTools } from "../domain/preferences";
 import type { Result } from "./model";
 
@@ -49,20 +50,14 @@ export function PopupItems({
       >
         <label className="field">
           Add an item
-          <select
+          <Select
+            aria-label="Add an item"
             value={selection}
-            onChange={(event) => {
-              setSelected(event.target.value);
-            }}
+            onValueChange={setSelected}
+            placeholder="Choose an item"
+            options={available}
             disabled={pending || !available.length}
-          >
-            <option value="">Choose an item</option>
-            {available.map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
+          />
         </label>
         <button disabled={pending || !selection}>Add</button>
       </form>

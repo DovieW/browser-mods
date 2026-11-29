@@ -41,6 +41,8 @@
     "wxt": "0.21.5"
   },
   "dependencies": {
+    "@radix-ui/react-checkbox": "1.4.1",
+    "@radix-ui/react-select": "2.4.1",
     "@tanstack/redact": "0.3.1"
   }
 }

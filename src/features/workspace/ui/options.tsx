@@ -1,7 +1,9 @@
 import { TabSettingsPanel } from "../../tabs/public-options";
 import { LinkRulesSettings } from "../../link-rules/public-options";
 import { PopupItems } from "./popup-items";
-import { Input } from "./input";
+import { Input } from "../../../ui/input";
+import { Checkbox } from "../../../ui/checkbox";
+import { Select } from "../../../ui/select";
 import { RdpCard } from "../../rdp-download/public-ui";
 import { ScreenshotLabelSettings } from "../../clipboard/public-ui";
 export type OptionsProps = {
@@ -156,21 +158,16 @@ export function Options({
   ) => (
     <label className="field">
       {label}
-      <select
+      <Select
         aria-label={label}
         id={key}
         value={prefs[key]}
-        onChange={(e) => {
-          const p = parsePreferences({ [key]: e.target.value });
+        options={choices}
+        onValueChange={(value) => {
+          const p = parsePreferences({ [key]: value });
           void save(key, p[key]);
         }}
-      >
-        {choices.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
+      />
     </label>
   );
   const feature = Object.entries(featureRoutes).find(
@@ -308,12 +305,11 @@ export function Options({
                     ["commands", "Commands only"],
                   ])}
                   <label className="check">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       id="includeDisabled"
                       checked={prefs.includeDisabled}
-                      onChange={(e) => {
-                        void save("includeDisabled", e.target.checked);
+                      onCheckedChange={(checked) => {
+                        void save("includeDisabled", checked === true);
                       }}
                     />
                     Include disabled features in search
@@ -418,14 +414,13 @@ export function Options({
               )}
               {feature && feature[0] !== "RDP" && (
                 <label className="check">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={!prefs.disabled.includes(feature[0])}
-                    onChange={(event) => {
+                    onCheckedChange={(checked) => {
                       const key = feature[0];
                       void save(
                         "disabled",
-                        event.target.checked
+                        checked === true
                           ? prefs.disabled.filter((value) => value !== key)
                           : [...prefs.disabled, key],
                       );

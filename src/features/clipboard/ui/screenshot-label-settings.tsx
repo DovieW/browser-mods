@@ -4,6 +4,8 @@ import {
   screenshotLabelLimits,
   type ScreenshotLabelStyle,
 } from "../../../core/clipboard/screenshot-label";
+import { Input } from "../../../ui/input";
+import { Select } from "../../../ui/select";
 
 type Props = {
   style: ScreenshotLabelStyle;
@@ -38,31 +40,29 @@ export function ScreenshotLabelSettings({ style, save }: Props) {
       <div className="screenshot-label-controls">
         <div className="screenshot-label-control">
           <label htmlFor="screenshotLabelCorner">Position</label>
-          <select
+          <Select
             id="screenshotLabelCorner"
             value={corner}
-            onChange={(event) => {
+            options={screenshotCorners.map((position) => [
+              position,
+              position.charAt(0).toUpperCase() +
+                position.slice(1).replace("-", " "),
+            ])}
+            onValueChange={(value) => {
               const candidate = parseScreenshotLabel({
-                screenshotLabelCorner: event.target.value,
+                screenshotLabelCorner: value,
               });
               void save(
                 "screenshotLabelCorner",
                 candidate.screenshotLabelCorner,
               );
             }}
-          >
-            {screenshotCorners.map((position) => (
-              <option key={position} value={position}>
-                {position.charAt(0).toUpperCase() +
-                  position.slice(1).replace("-", " ")}
-              </option>
-            ))}
-          </select>
+          />
         </div>
         {colors.map(([key, label]) => (
           <label key={key}>
             {label}
-            <input
+            <Input
               id={key}
               type="color"
               value={style[key]}
@@ -75,7 +75,7 @@ export function ScreenshotLabelSettings({ style, save }: Props) {
         {numbers.map(([key, label]) => (
           <label key={key}>
             {label}
-            <input
+            <Input
               id={key}
               type="number"
               key={style[key]}

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Checkbox } from "../../../ui/checkbox";
+import { Input } from "../../../ui/input";
 import {
   configurePortal,
   enableRdp,
@@ -94,27 +96,25 @@ export function RdpCard({
     run?.phase === "waiting" && address && isMicrosoftSignIn(address);
   return (
     <section className="card">
-      <label>
-        <input
-          type="checkbox"
+      <label className="check">
+        <Checkbox
           checked={prefs?.enabled ?? true}
           disabled={!prefs || busy}
-          onChange={(event) => {
-            const enabled = event.target.checked;
-            void save(() => enableRdp(enabled));
+          onCheckedChange={(checked) => {
+            void save(() => enableRdp(checked === true));
           }}
         />
         RDP download helper
       </label>
       {prefs?.enabled && policyOrigin && (
-        <label>
-          <input
-            type="checkbox"
+        <label className="check">
+          <Checkbox
             checked={prefs.policyOrigin === policyOrigin}
             disabled={busy}
-            onChange={(event) => {
-              const enabled = event.target.checked;
-              void save(() => setPolicyAcceptance(policyOrigin, enabled));
+            onCheckedChange={(checked) => {
+              void save(() =>
+                setPolicyAcceptance(policyOrigin, checked === true),
+              );
             }}
           />
           Automatically accept the F5 monitoring notice
@@ -124,13 +124,11 @@ export function RdpCard({
         prefs.policyOrigin &&
         prefs.policyOrigin === prefs.portal?.origin && (
           <label className="check">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={prefs.autoSubmitF5 === true}
               disabled={busy}
-              onChange={(event) => {
-                const enabled = event.target.checked;
-                void save(() => setAutoSubmitF5(enabled));
+              onCheckedChange={(checked) => {
+                void save(() => setAutoSubmitF5(checked === true));
               }}
             />
             Submit the filled F5 login form
@@ -145,13 +143,11 @@ export function RdpCard({
       )}
       {prefs?.enabled && prefs.portal?.account && (
         <label className="check">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={prefs.nativeAutofill === true}
             disabled={busy}
-            onChange={(event) => {
-              const enabled = event.target.checked;
-              void save(() => setNativeAutofill(enabled));
+            onCheckedChange={(checked) => {
+              void save(() => setNativeAutofill(checked === true));
             }}
           />
           Use the desktop helper for Bitwarden autofill
@@ -169,9 +165,9 @@ export function RdpCard({
             if (portal) void save(() => configurePortal(portal));
           }}
         >
-          <label>
+          <label className="field">
             Desktop link text
-            <input
+            <Input
               type="text"
               value={label}
               placeholder={prefs.portal?.desktop}
@@ -181,9 +177,9 @@ export function RdpCard({
               }}
             />
           </label>
-          <label>
+          <label className="field">
             Microsoft work email (optional)
-            <input
+            <Input
               type="email"
               value={account}
               maxLength={254}

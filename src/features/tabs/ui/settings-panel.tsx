@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Checkbox } from "../../../ui/checkbox";
+import { Input } from "../../../ui/input";
 import type { TabSettings } from "../../../contracts/browser";
 import { tabSettingsClient } from "../adapters/settings";
 import { TAB_SETTINGS_DEFAULTS, TAB_SETTINGS_PREFIX } from "../domain/settings";
@@ -83,18 +85,18 @@ export function TabSettingsPanel() {
         <>
           <fieldset className="inline-tab-settings" disabled={pending}>
             <label className="check">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={settings.resetAfterPause}
-                onChange={(event) =>
-                  void save({ resetAfterPause: event.target.checked })
+                disabled={pending}
+                onCheckedChange={(checked) =>
+                  void save({ resetAfterPause: checked === true })
                 }
               />
               Start a fresh switch after a pause
             </label>
             <label className="field">
               Pause before a fresh switch (seconds)
-              <input
+              <Input
                 type="number"
                 min="0.25"
                 max="10"
@@ -127,11 +129,11 @@ export function TabSettingsPanel() {
             />
             {Object.entries(switches).map(([key, label]) => (
               <label className="check" key={key}>
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={settings[key as keyof typeof switches]}
-                  onChange={(event) =>
-                    void save({ [key]: event.target.checked })
+                  disabled={pending}
+                  onCheckedChange={(checked) =>
+                    void save({ [key]: checked === true })
                   }
                 />
                 {label}

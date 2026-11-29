@@ -76,10 +76,16 @@ const { performance } = require("node:perf_hooks");
     };
     const sourceName = (sourceText) =>
       options.getByRole("listitem").filter({ hasText: sourceText });
+    const modeSelect = options.getByRole("combobox", {
+      name: "Open in",
+      exact: true,
+    });
+    const choices = options.getByRole("listbox");
     const fill = async ({ origin, mode }) => {
       await options.getByLabel("Destination domain").fill("localhost");
       await options.getByLabel("Clicked from").fill(origin);
-      await options.getByLabel("Open in").selectOption(mode);
+      await modeSelect.click();
+      await choices.getByRole("option", { name: mode, exact: true }).click();
       await options.getByRole("button", { name: "Save rule" }).click();
       await options
         .getByRole("button", { name: "Add rule", exact: true })
@@ -111,7 +117,38 @@ const { performance } = require("node:perf_hooks");
       return tab;
     };
 
-    await create({ origin: "127.0.0.1/inbox", mode: "background" });
+    await options
+      .getByRole("button", { name: "Add rule", exact: true })
+      .click();
+    const subdomains = options.getByRole("checkbox", {
+      name: "Include destination subdomains",
+    });
+    await subdomains.press("Space");
+    assert.equal(await subdomains.isChecked(), true);
+    await options
+      .getByText("Include destination subdomains", { exact: true })
+      .click();
+    assert.equal(await subdomains.isChecked(), false);
+    assert.equal(
+      await options.getByRole("heading", { name: "Add a rule" }).count(),
+      1,
+    );
+    await modeSelect.press("Enter");
+    await choices.waitFor();
+    await options.waitForFunction(
+      () => document.activeElement?.textContent === "New tab in the background",
+    );
+    await options.keyboard.press("ArrowDown");
+    await options.waitForFunction(
+      () => document.activeElement?.textContent === "Current tab",
+    );
+    await options.keyboard.press("Enter");
+    await choices.waitFor({ state: "hidden" });
+    await modeSelect.getByText("Current tab", { exact: true }).waitFor();
+    await fill({
+      origin: "127.0.0.1/inbox",
+      mode: "New tab in the background",
+    });
     const scoped = sourceName("127.0.0.1/inbox");
     await scoped.getByText("New tab in the background").waitFor();
     await until(registration, ["*://127.0.0.1/*"]);
@@ -162,7 +199,7 @@ const { performance } = require("node:perf_hooks");
       );
     }
 
-    await create({ origin: "", mode: "foreground" });
+    await create({ origin: "", mode: "New tab and switch to it" });
     const global = sourceName("From any website");
     await global.getByText("New tab and switch to it").waitFor();
     await until(registration, ["*://*/*"]);
@@ -180,7 +217,7 @@ const { performance } = require("node:perf_hooks");
     await scoped
       .getByRole("button", { name: "Edit rule for localhost" })
       .click();
-    await fill({ origin: "127.0.0.1/inbox", mode: "current" });
+    await fill({ origin: "127.0.0.1/inbox", mode: "Current tab" });
     await scoped.getByText("Current tab", { exact: true }).waitFor();
     await source.goto(inbox);
     const native = await newTab(siteNewTab, { modifiers: ["Control"] });
