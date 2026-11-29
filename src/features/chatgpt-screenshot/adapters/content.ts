@@ -25,7 +25,12 @@ function composer(id: string) {
     ?.querySelector(markerSelector)
     ?.getAttribute("data-above-composer-conversation-id");
   const attachments = form?.querySelector(attachmentSelector);
-  if (editor && form && attachments && (!renderedId || renderedId === id))
+  if (
+    editor &&
+    form &&
+    attachments &&
+    (!renderedId || renderedId === id || renderedId === `chatgpt:${id}`)
+  )
     return { editor, form, attachments };
 }
 

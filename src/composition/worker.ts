@@ -12,6 +12,7 @@ import { MEDIA_ORIGINS } from "../contracts/media";
 import { parseWorkerMessage } from "../contracts/action-messages";
 import type { BrowserPort } from "../platform/chrome/browser";
 import type { CommandHandler } from "../contracts/browser";
+import { createActionLog } from "../platform/chrome/action-log";
 import { createContextService } from "../platform/chrome/context";
 import { commandError, commandErrorCode } from "../core/actions/errors";
 import { createPerformance } from "../features/performance/public";
@@ -55,10 +56,12 @@ export function createWorker(chrome: BrowserPort) {
     readScreenshotLabelStyle,
     tabs.activateWithoutHistory,
   );
+  const log = createActionLog(chrome.storage.local);
   const chatgptScreenshot = createChatgptScreenshot(
     chrome,
     clipboard,
     readPreferences,
+    (code) => log({ action: "chatgpt-browser", level: "error", code }),
   );
   const { muteAllTabs, pauseAllTabs, pauseTab } = createMedia(chrome);
   let commandQueue: Promise<unknown> = Promise.resolve();
@@ -173,16 +176,32 @@ export function createWorker(chrome: BrowserPort) {
       throw commandError("action_failed");
     const mute = command === "mute-all-tabs";
     const context = await commandContext(!mute);
-    if (mute && invokedTab && invokedTab.incognito !== context.window.incognito)
-      throw commandError("invalid_target");
-    // Copying, pinning, and other commands that leave the selected tab alone do
-    // not reset a walk. Last-active switching deliberately starts a fresh switch.
-    if (command === "switch-to-last-tab")
-      await enqueueHistory(() => finishTabWalk());
-    if (!["move-tabs-to-front", "move-tabs-to-back"].includes(command))
-      await chrome.storage.session.remove("lastAction");
-    await registry.execute(command, context, granted, invokedTab);
-    await clearError();
+    try {
+      if (
+        mute &&
+        invokedTab &&
+        invokedTab.incognito !== context.window.incognito
+      )
+        throw commandError("invalid_target");
+      // Copying, pinning, and other commands that leave the selected tab alone do
+      // not reset a walk. Last-active switching deliberately starts a fresh switch.
+      if (command === "switch-to-last-tab")
+        await enqueueHistory(() => finishTabWalk());
+      if (!["move-tabs-to-front", "move-tabs-to-back"].includes(command))
+        await chrome.storage.session.remove("lastAction");
+      await registry.execute(command, context, granted, invokedTab);
+      await clearError();
+      if (command === CHATGPT_ATTACHMENT_COMMAND && !context.window.incognito)
+        await log({ action: command, level: "info" });
+    } catch (error) {
+      if (!context.window.incognito && invokedTab?.incognito !== true)
+        await log({
+          action: command,
+          level: "error",
+          code: commandErrorCode(error),
+        });
+      throw error;
+    }
   }
   function register() {
     tabs.register();
@@ -244,6 +263,7 @@ export function createWorker(chrome: BrowserPort) {
             ? Promise.resolve(sender.tab)
             : captureDiscardSource()
           : undefined;
+      let regularWindow = false;
       enqueueCommand(async () => {
         if (!(await authorizeLauncher(sender)))
           throw commandError("invalid_target");
@@ -264,6 +284,7 @@ export function createWorker(chrome: BrowserPort) {
           if ((await readPreferences()).disabled.includes("Bookmarks"))
             throw commandError("action_failed");
           const window = await resolveWindow();
+          regularWindow = !window.incognito && sender.tab?.incognito !== true;
           await performBookmark(chrome, message.request, sender, window.id);
           await clearError().catch(() => {});
           respond({ ok: true });
@@ -302,6 +323,7 @@ export function createWorker(chrome: BrowserPort) {
           } else throw commandError("invalid_target");
           if ((await readPreferences()).disabled.includes("Tabs"))
             throw commandError("action_failed");
+          regularWindow = !incognito;
           const result = await tabs.discardBatch(plan, incognito);
           respond({ ok: true, result });
           return;
@@ -327,6 +349,7 @@ export function createWorker(chrome: BrowserPort) {
             window.incognito !== context.window.incognito
           )
             throw commandError("invalid_target");
+          regularWindow = !window.incognito && sender.tab?.incognito !== true;
           if (message.type === "focus-tab") {
             if (tab.groupId !== NONE)
               await chrome.tabGroups.update(tab.groupId, { collapsed: false });
@@ -352,6 +375,12 @@ export function createWorker(chrome: BrowserPort) {
         }
         respond({ ok: true });
       }).catch(async (error: unknown) => {
+        if (regularWindow)
+          await log({
+            action: message.type,
+            level: "error",
+            code: commandErrorCode(error),
+          });
         await reportError(
           message.type === "run-command" ? message.command : message.type,
           error,

@@ -27,7 +27,11 @@ async function until(read, predicate, reason) {
   let context;
   try {
     const extension = path.join(root, "extension");
-    await fs.cp(".output/chrome-mv3", extension, { recursive: true });
+    await fs.cp(
+      process.env.SHORTCUTS_TEST_EXTENSION || ".output/chrome-mv3",
+      extension,
+      { recursive: true },
+    );
     const manifestFile = path.join(extension, "manifest.json");
     const manifest = JSON.parse(await fs.readFile(manifestFile, "utf8"));
     manifest.host_permissions = ["<all_urls>"];
@@ -75,8 +79,9 @@ async function until(read, predicate, reason) {
       return route.fulfill({
         contentType: "text/html",
         body: `<form>
-          <div data-above-composer-conversation-id="${id}"></div>
+          <div data-above-composer-conversation-id="${id === "alpha" ? "chatgpt:" + id : id}"></div>
           <div data-composer-attachments><div data-filename="existing.png"></div></div>
+
           <div data-composer-input><div contenteditable="true" role="textbox">Unsent text</div></div>
           <button type="submit">Send</button>
           </form>
@@ -223,6 +228,20 @@ async function until(read, predicate, reason) {
     assert.deepEqual(await run(), { ok: false, code: "chatgpt_recent" });
     assert.ok((await paste()).pixels.length > 100);
 
+    const marker = first.locator("[data-above-composer-conversation-id]");
+    await marker.evaluate((node) => {
+      node.setAttribute(
+        "data-above-composer-conversation-id",
+        "chatgpt:stale-alpha",
+      );
+    });
+    await first.bringToFront();
+    await first.getByRole("textbox").click();
+    assert.deepEqual(await run(), { ok: false, code: "chatgpt_recent" });
+    assert.deepEqual(await first.evaluate(() => window.received), []);
+    await marker.evaluate((node) => {
+      node.setAttribute("data-above-composer-conversation-id", "chatgpt:alpha");
+    });
     await interact(first, "alpha");
     assert.deepEqual(await run(), { ok: true });
     assert.equal(
@@ -385,6 +404,65 @@ async function until(read, predicate, reason) {
           : "chatgpt_desktop_access",
     });
     assert.ok((await paste()).pixels.length > 100);
+    const logs = await context.newPage();
+    await logs.goto(extensionUrl + "/options.html");
+    await logs
+      .getByRole("button", { name: "Maintenance", exact: true })
+      .click();
+    await logs.getByRole("link", { name: "Logs", exact: true }).click();
+    await logs.getByRole("heading", { name: "Logs", exact: true }).waitFor();
+    const rows = logs.locator(".action-log li");
+    await rows
+      .getByText("ChatGPT browser attachment", { exact: true })
+      .first()
+      .waitFor();
+    await rows.getByText("Screenshot command completed.").first().waitFor();
+    await logs.getByRole("combobox", { name: "Level" }).click();
+    await logs.getByRole("option", { name: "Errors only" }).click();
+    assert.equal(
+      await rows.getByText("Screenshot command completed.").count(),
+      0,
+    );
+    await rows
+      .getByText(
+        process.platform === "linux"
+          ? "chatgpt_desktop_host"
+          : "chatgpt_desktop_access",
+        { exact: true },
+      )
+      .first()
+      .waitFor();
+    await worker.evaluate(async () => {
+      const key = "mods.actionLog.v1";
+      const value = (await chrome.storage.local.get(key))[key];
+      await chrome.storage.local.set({
+        [key]: [
+          {
+            at: Date.now() - 8 * 86400000,
+            action: "copy-url",
+            level: "error",
+            code: "clipboard_failed",
+          },
+          {
+            at: Date.now(),
+            action: "https://test.invalid",
+            level: "error",
+            code: "clipboard_failed",
+          },
+          ...value,
+        ],
+      });
+    });
+    await logs.reload();
+    await logs
+      .getByText("ChatGPT browser attachment", { exact: true })
+      .first()
+      .waitFor();
+    assert.equal(
+      await logs.getByText("clipboard_failed", { exact: true }).count(),
+      0,
+    );
+    await logs.close();
     if (process.platform === "linux") {
       const requests = path.join(root, "native-requests.jsonl");
       const helper = path.join(root, "native-helper");

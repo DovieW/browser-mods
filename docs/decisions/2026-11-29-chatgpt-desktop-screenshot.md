@@ -49,3 +49,9 @@ On the IdeaPad (Core Ultra 9 285H, Chromium 153.0.8010.12), two paired
 before and 36.1–37.8 ms after. The standalone helper's status, tracking,
 expired-request, and cleanup smoke test took 330 ms in total. It sent
 no input.
+
+In 0.8.5, inspection of a live web composer found that its conversation marker
+uses `chatgpt:<id>`. The content script accepts either the exact route ID or
+that exact prefixed ID. A differing marker still blocks activity tracking and
+attachment. The packaged fixture verifies both formats and that an eligible
+web composer with the prefixed marker can win against the desktop destination.

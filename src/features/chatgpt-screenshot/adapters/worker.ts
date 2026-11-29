@@ -60,6 +60,7 @@ export function createChatgptScreenshot(
   chrome: BrowserPort,
   clipboard: Clipboard,
   settings: () => Promise<ChatgptScreenshotSettings & { disabled: string[] }>,
+  logBrowserError: (code: string) => Promise<void>,
 ) {
   let queue = Promise.resolve();
   function enqueue(task: () => Promise<void>) {
@@ -362,6 +363,8 @@ export function createChatgptScreenshot(
     if (!attached) {
       if (!copied) copied = await copy();
       if (!copied) throw commandError("chatgpt_both_failed");
+      if (!context.window.incognito && desktop?.error && "error" in selected)
+        await logBrowserError(selected.error);
       throw commandError(
         target
           ? "chatgpt_uncertain"

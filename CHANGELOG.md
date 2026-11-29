@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.8.5 — 2026-11-29
+
+- Recognize the current ChatGPT web composer’s conversation ID so recent browser activity can win over desktop activity.
+- Add Maintenance → Logs with an error filter and seven days of local command history. Keep separate browser diagnostics when both ChatGPT screenshot destinations are unavailable.
+
 ## 0.8.4 — 2026-11-29
 
 - Pick between enabled ChatGPT tab and desktop destinations by most recent activity. Use a bounded native connection and surface desktop helper errors separately. Desktop paste requires helper 0.4.1.

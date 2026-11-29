@@ -2,6 +2,7 @@ import { TabDiscardPanel, TabSettingsPanel } from "../../tabs/public-options";
 import { MiddleClickSearchSettings } from "../../middle-click-search/public-options";
 import { LinkRulesSettings } from "../../link-rules/public-options";
 import { DomainWarningSettings } from "../../domain-warning/public-options";
+import { Logs } from "./logs";
 import { PopupItems } from "./popup-items";
 import { WorkspaceBrand } from "./workspace-brand";
 import { PERFORMANCE_PAGE } from "../../../contracts/performance";
@@ -280,6 +281,7 @@ export function Options({
                     "Quick Bookmark": "quick-bookmark-settings",
                     "Tab Discarder": "tab-discarder-settings",
                     "Site access": "site-settings",
+                    Logs: "action-logs",
                     "Middle-click search": "middle-click-search",
                     "Unicode domain warning": "domain-warning-settings",
                   }[page]
@@ -603,6 +605,7 @@ export function Options({
                   />
                 </div>
               )}
+              {page === "Logs" && <Logs port={port} />}
               {page === "Site access" && (
                 <>
                   <p>

@@ -40,7 +40,7 @@ export const optionsSections = {
   ],
   Shortcuts: ["Keyboard shortcuts", "Assignment history"],
   "Appearance & controls": ["Toolbar popup", "Command palette"],
-  Maintenance: ["Backups", "Site access"],
+  Maintenance: ["Backups", "Site access", "Logs"],
 } as const;
 export const defaultOptionsPage = featureRoutes.Tabs[1];
 
@@ -176,6 +176,11 @@ export const settings = [
     label: "Site permissions and access",
     page: "Site access",
     control: "site-settings",
+  },
+  {
+    label: "Logs and errors",
+    page: "Logs",
+    control: "action-logs",
   },
   {
     label: "Sync, import and export",

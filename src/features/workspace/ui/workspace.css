@@ -1073,3 +1073,28 @@ button.popup-editor-add:hover {
     justify-self: end;
   }
 }
+
+.action-log {
+  list-style: none;
+  padding: 0;
+}
+
+.action-log li {
+  border-top: 1px solid var(--workspace-hover);
+  padding: 10px 0;
+}
+
+.action-log li > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.action-log time {
+  margin-inline-start: auto;
+}
+
+.action-log p {
+  margin: 4px 0;
+}

@@ -1,6 +1,11 @@
 import type { BookmarkRequest } from "../../../contracts/quick-bookmark";
 import { SPLIT_SCREENSHOT_ORIGINS } from "../../../contracts/clipboard";
 import { succeeded } from "../../../contracts/action-messages";
+import {
+  actionLogKey,
+  readActionLog,
+  type ActionLogEntry,
+} from "../../../core/actions/logs";
 import { commandErrorMessage } from "../../../core/actions/errors";
 import { MEDIA_ORIGINS } from "../../../contracts/media";
 import { readBrowserCommands } from "../../../platform/chrome/commands";
@@ -20,6 +25,32 @@ export function workspaceBrowser() {
     importPreferences,
     restorePreferences,
     watchPreferences,
+    watchLogs(update: (entries: ActionLogEntry[]) => void, fail: () => void) {
+      let active = true;
+      let changed = false;
+      function onChange(
+        changes: Record<string, chrome.storage.StorageChange>,
+        area: string,
+      ) {
+        if (area !== "local" || !(actionLogKey in changes)) return;
+        changed = true;
+        update(readActionLog(changes[actionLogKey].newValue, Date.now()));
+      }
+      chrome.storage.onChanged.addListener(onChange);
+      void chrome.storage.local.get(actionLogKey).then(
+        (stored) => {
+          if (active && !changed)
+            update(readActionLog(stored[actionLogKey], Date.now()));
+        },
+        () => {
+          if (active && !changed) fail();
+        },
+      );
+      return () => {
+        active = false;
+        chrome.storage.onChanged.removeListener(onChange);
+      };
+    },
     commands: () => readBrowserCommands(chrome.commands),
     async run(command: string) {
       if (
