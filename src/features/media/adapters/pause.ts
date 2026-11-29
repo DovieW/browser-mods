@@ -55,5 +55,27 @@ export function createMedia(
     });
     if (failed) throw commandError("media_partial");
   }
-  return { pauseAllTabs, pauseTab };
+  async function muteAllTabs({ window }: CommandContext) {
+    const targets = (
+      await chrome.tabs.query({ windowType: "normal", muted: false })
+    ).filter((tab) => tab.incognito === window.incognito);
+    let failed = false;
+    for (let index = 0; index < targets.length; index += 8) {
+      const results = await Promise.allSettled(
+        targets
+          .slice(index, index + 8)
+          .map(({ id }) => chrome.tabs.update(id, { muted: true })),
+      );
+      if (
+        results.some(
+          (result) =>
+            result.status === "rejected" || !result.value.mutedInfo?.muted,
+        )
+      )
+        failed = true;
+    }
+    if (failed) throw commandError("mute_partial");
+  }
+
+  return { muteAllTabs, pauseAllTabs, pauseTab };
 }

@@ -60,7 +60,7 @@ export function createWorker(chrome: BrowserPort) {
     clipboard,
     readPreferences,
   );
-  const { pauseAllTabs, pauseTab } = createMedia(chrome);
+  const { muteAllTabs, pauseAllTabs, pauseTab } = createMedia(chrome);
   let commandQueue: Promise<unknown> = Promise.resolve();
   function enqueueCommand<T>(task: () => Promise<T>): Promise<T> {
     const result = commandQueue.then(task);
@@ -154,6 +154,7 @@ export function createWorker(chrome: BrowserPort) {
       });
     },
     "cycle-tab-groups": cycleGroups,
+    "mute-all-tabs": muteAllTabs,
     "pause-all-tabs": pauseAllTabs,
   };
 
@@ -170,7 +171,10 @@ export function createWorker(chrome: BrowserPort) {
       (await readPreferences()).disabled.includes(actionSection(command))
     )
       throw commandError("action_failed");
-    const context = await commandContext();
+    const mute = command === "mute-all-tabs";
+    const context = await commandContext(!mute);
+    if (mute && invokedTab && invokedTab.incognito !== context.window.incognito)
+      throw commandError("invalid_target");
     // Copying, pinning, and other commands that leave the selected tab alone do
     // not reset a walk. Last-active switching deliberately starts a fresh switch.
     if (command === "switch-to-last-tab")
@@ -306,7 +310,11 @@ export function createWorker(chrome: BrowserPort) {
             message.command === "pause-all-tabs"
               ? await chrome.permissions.contains({ origins: MEDIA_ORIGINS })
               : undefined;
-          const source = domainSource ? await domainSource : undefined;
+          const source = domainSource
+            ? await domainSource
+            : message.command === "mute-all-tabs"
+              ? sender.tab
+              : undefined;
           if (domainSource && !source) throw commandError("no_tab");
           await runCommand(message.command, granted, source);
         } else {

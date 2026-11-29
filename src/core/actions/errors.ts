@@ -28,6 +28,8 @@ const COMMAND_ERROR_MESSAGES = {
     "Select a web page first. This action needs an HTTP or HTTPS address.",
   permission_denied:
     "Site access was declined. Try Pause again and allow access.",
+  mute_partial:
+    "Chrome could not mute some tabs. They may have closed or be in use.",
   media_partial:
     "Some pages could not be paused. They may block access or have closed.",
   discard_partial:

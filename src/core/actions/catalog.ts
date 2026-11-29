@@ -131,6 +131,10 @@ export const commands = {
     shortcutGroup: "GROUPS",
     description: "Move highlighted tabs to the next group",
   },
+  "mute-all-tabs": {
+    shortcutGroup: "MEDIA",
+    description: "Mute all tabs in this browsing mode",
+  },
   "pause-all-tabs": {
     shortcutGroup: "MEDIA",
     description: "Pause media in all normal browser tabs",

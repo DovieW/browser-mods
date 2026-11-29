@@ -59,6 +59,11 @@ export function workflow(action: Result) {
 
 export const settings = [
   {
+    label: "Mute all tabs",
+    page: "Media controls",
+    control: "mute-all-tabs",
+  },
+  {
     label: "Performance dashboard, desktop alerts and tab profiler",
     page: "Performance",
     control: "performance-dashboard",

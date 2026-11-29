@@ -121,7 +121,7 @@ export function actionSection(id: string): Section {
   if (id === "save-bookmark" || id === "open-bookmark") return "Bookmarks";
   return id.startsWith("copy-")
     ? "Clipboard"
-    : id === "pause-all-tabs"
+    : id === "pause-all-tabs" || id === "mute-all-tabs"
       ? "Media"
       : "Tabs";
 }

@@ -22,6 +22,12 @@ const path = require("node:path");
       context.serviceWorkers()[0] ||
       (await context.waitForEvent("serviceworker"));
     const id = new URL(worker.url()).host;
+    const commandCount = await worker.evaluate(
+      () =>
+        Object.keys(chrome.runtime.getManifest().commands).filter(
+          (name) => !name.startsWith("_"),
+        ).length,
+    );
     const base = `chrome-extension://${id}/`;
     const errors = [];
     const page = async (url) => {
@@ -100,7 +106,7 @@ const path = require("node:path");
       /media-tools-help/,
     );
     await options
-      .getByText(/Pause playback across tabs and use YouTube playlist duration/)
+      .getByRole("button", { name: "Mute all tabs", exact: true })
       .waitFor();
     await open("Features", "Tab switching");
     const pause = options.getByLabel("Pause before a fresh switch (seconds)");
@@ -148,7 +154,10 @@ const path = require("node:path");
       'iframe[title="Shortcut setup and history"]',
     );
     await assignmentFrame.locator("#shortcuts tr").first().waitFor();
-    assert.equal(await assignmentFrame.locator("#shortcuts tr").count(), 32);
+    assert.equal(
+      await assignmentFrame.locator("#shortcuts tr").count(),
+      commandCount,
+    );
     await options.goto(base + "options.html#Shortcuts%7Cshortcut-history");
     await heading("Assignment history").waitFor();
     const maintenance = nav.getByRole("button", { name: "Maintenance" });

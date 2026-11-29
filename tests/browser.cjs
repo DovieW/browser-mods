@@ -53,6 +53,12 @@ const http = require("node:http");
       (await context.waitForEvent("serviceworker"));
     const id = worker.url().split("/")[2];
     const evaluate = (fn, argument) => worker.evaluate(fn, argument);
+    const commandCount = await evaluate(
+      () =>
+        Object.keys(chrome.runtime.getManifest().commands).filter(
+          (name) => !name.startsWith("_"),
+        ).length,
+    );
     const run = (command) =>
       evaluate((command) => enqueueCommand(() => runCommand(command)), command);
     async function waitForUrl(id, part) {
@@ -857,7 +863,7 @@ const http = require("node:http");
       popup.on("pageerror", (error) => errors.push(error.message));
       await popup.goto(`chrome-extension://${id}/legacy.html`);
       await popup.locator(".shortcut-item").first().waitFor();
-      assert.equal(await popup.locator(".shortcut-item").count(), 32);
+      assert.equal(await popup.locator(".shortcut-item").count(), commandCount);
       assert.equal(await popup.locator("#backupTools").isVisible(), false);
       assert.equal(await popup.locator("#audioSection").isVisible(), false);
       assert.equal(
@@ -933,7 +939,7 @@ const http = require("node:http");
           async (key) => (await chrome.storage.sync.get(key))[key],
           key,
         );
-        assert.equal(Object.keys(original.bindings).length, 32);
+        assert.equal(Object.keys(original.bindings).length, commandCount);
         await popup.reload();
         await popup
           .locator("#memorySummary")

@@ -48,6 +48,7 @@ export function Options({
   const [route, setRoute] = useState(() => optionsRoute(location.hash));
   const { page, control } = route;
   const [shortcutQuery, setShortcutQuery] = useState("");
+  const [muting, setMuting] = useState(false);
   const sectionFor = (target: string) =>
     Object.entries(optionsSections).find(([, leaves]) =>
       leaves.some((leaf) => leaf === target),
@@ -468,10 +469,32 @@ export function Options({
                   </label>
                 )}
               {page === "Media controls" && (
-                <p className="muted" id="media-tools-help">
-                  Pause playback across tabs and use YouTube playlist duration
-                  when it’s added to the toolbar popup.
-                </p>
+                <>
+                  <p className="muted" id="media-tools-help">
+                    Mute tabs, pause playback, and check YouTube playlist
+                    duration.
+                  </p>
+                  <button
+                    type="button"
+                    id="mute-all-tabs"
+                    disabled={muting || prefs.disabled.includes("Media")}
+                    onClick={() => {
+                      setMuting(true);
+                      setNotice("");
+                      void port
+                        .run("mute-all-tabs")
+                        .then(() => {
+                          setNotice("All tabs muted.");
+                        })
+                        .catch(fail)
+                        .finally(() => {
+                          setMuting(false);
+                        });
+                    }}
+                  >
+                    {muting ? "Muting tabs…" : "Mute all tabs"}
+                  </button>
+                </>
               )}
               {page === "Quick Bookmark" && (
                 <>

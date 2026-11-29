@@ -67,11 +67,13 @@ const http = require("node:http");
       path.join(root, "profile"),
       {
         channel: "chromium",
+        viewport: null,
         headless: true,
         args: [
           `--disable-extensions-except=${fixture}`,
           `--load-extension=${fixture}`,
           "--autoplay-policy=no-user-gesture-required",
+          "--enable-features=AllowDevtoolsConnectedDiscard",
         ],
       },
     );
@@ -158,6 +160,77 @@ const http = require("node:http");
     await toolbar.getByRole("button", { name: "Pause Audio fixture" }).click();
     await page.waitForFunction(() => document.querySelector("audio").paused);
     console.log("PASS a muted playing tab can be paused from the toolbar");
+    const settings = await context.newPage();
+    await settings.goto(
+      `chrome-extension://${id}/options.html#Media%20controls`,
+    );
+    const muted = (tabId) =>
+      worker.evaluate(async (tabId) => {
+        const tab = await chrome.tabs.get(tabId);
+        return tab.mutedInfo.muted;
+      }, tabId);
+    const fixtures = await worker.evaluate(async (id) => {
+      await chrome.tabs.update(id, { muted: false });
+      const other = await chrome.windows.create({
+        url: "about:blank",
+        focused: false,
+      });
+      const tab = await chrome.tabs.create({
+        windowId: other.id,
+        url: "about:blank",
+        active: false,
+      });
+      const discarded = await chrome.tabs.discard(tab.id);
+      return { quiet: other.tabs[0].id, discarded: discarded.id };
+    }, mediaTab.id);
+    await page.evaluate(() => document.querySelector("audio").play());
+    await settings.bringToFront();
+    const button = settings.getByRole("button", {
+      name: "Mute all tabs",
+      exact: true,
+    });
+    await button.click();
+    await settings.getByText("All tabs muted.", { exact: true }).waitFor();
+    assert.equal(await muted(mediaTab.id), true);
+    assert.equal(await muted(fixtures.quiet), true);
+    const discarded = await worker.evaluate(
+      (id) => chrome.tabs.get(id),
+      fixtures.discarded,
+    );
+    assert.equal(discarded.discarded, true);
+    assert.equal(discarded.mutedInfo.muted, true);
+    assert.equal(
+      await page.evaluate(() => document.querySelector("audio").paused),
+      false,
+    );
+
+    await worker.evaluate(() =>
+      chrome.storage.sync.set({ "mods.ui.v1.popupItems": [] }),
+    );
+    await settings.goto(
+      `chrome-extension://${id}/options.html#Toolbar%20popup`,
+    );
+    await settings.getByRole("button", { name: "Add an item" }).click();
+    await settings
+      .getByRole("combobox", { name: "Search popup items" })
+      .fill("Mute all tabs");
+    await settings
+      .getByRole("option", { name: "Mute all tabs", exact: true })
+      .click();
+    await worker.evaluate(
+      (id) => chrome.tabs.update(id, { muted: false }),
+      mediaTab.id,
+    );
+    await toolbar.goto(`chrome-extension://${id}/popup.html`);
+    await toolbar
+      .getByRole("button", { name: "Mute all tabs", exact: true })
+      .click();
+    for (let i = 0; i < 100 && !(await muted(mediaTab.id)); i++)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(await muted(mediaTab.id), true);
+    console.log(
+      "PASS Options and addable toolbar mute across normal windows without waking discarded tabs or pausing playback",
+    );
   } finally {
     if (context) await context.close();
     server.close();

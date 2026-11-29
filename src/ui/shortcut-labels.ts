@@ -19,7 +19,7 @@ export function commandCategory(name: string) {
   if (name.startsWith("copy-") || name === "go-home") return "Navigation";
   if (name === "open-performance" || name === "profile-current-tab")
     return "Performance";
-  if (name === "pause-all-tabs") return "Media";
+  if (name === "pause-all-tabs" || name === "mute-all-tabs") return "Media";
   if (name.includes("window")) return "Windows";
   if (name.includes("group")) return "Groups";
   return "Tabs";
@@ -61,6 +61,7 @@ export function shortCommandLabel(command: Command) {
     "move-all-groups": "Groups to front / back",
     "go-home": "Site home",
     "cycle-tab-groups": "Move to next group",
+    "mute-all-tabs": "Mute all tabs",
     "pause-all-tabs": "Pause all media",
   };
   return labels[command.name] || command.description;

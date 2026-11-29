@@ -26,9 +26,9 @@ export function createContextService(
     return window;
   }
 
-  async function commandContext() {
+  async function commandContext(focus = true) {
     const window = await resolveWindow();
-    await chrome.windows.update(window.id, { focused: true });
+    if (focus) await chrome.windows.update(window.id, { focused: true });
     const tabs = await chrome.tabs.query({ windowId: window.id });
     tabs.sort((a, b) => a.index - b.index);
     return {

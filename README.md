@@ -141,7 +141,7 @@ Chrome extensions cannot focus the existing address bar or remap F6. Use Ctrl+L 
 
 ## Media and permissions
 
-The popup lists audible and muted tabs across normal windows in the current privacy context. Click a title to focus that tab, or use **Mute / Unmute**. Muting is independent of pausing.
+The popup lists audible and muted tabs across normal windows in the current privacy context. Click a title to focus that tab, or use **Mute / Unmute**. **Mute all tabs**, available in Media controls and as an addable toolbar action, silences every open tab in that browsing mode without pausing playback.
 
 **Pause all** and the pause shortcut request optional HTTP/HTTPS site access on first use. If declined, no scripts run. When granted, the extension pauses HTML `<audio>` and `<video>` elements in accessible frames and open shadow roots across normal browser windows in the current privacy context. Access can be revoked with **Revoke media** under **Backup** in the popup.
 

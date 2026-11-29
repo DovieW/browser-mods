@@ -188,7 +188,12 @@ export function PopupMiniView({
           </>
         );
       case "media-controls":
-        return action("Pause all media", () => run("pause-all-tabs"));
+        return (
+          <>
+            {action("Mute all tabs", () => run("mute-all-tabs"))}
+            {action("Pause all media", () => run("pause-all-tabs"))}
+          </>
+        );
       case "tab-discarder":
         return <>{action("Open Tab Discarder", () => open())}</>;
       case "performance-monitor":
