@@ -28,6 +28,7 @@ export const optionsSections = {
   Features: [
     ...Object.values(featureRoutes).map(([, page]) => page),
     "Link opening rules",
+    "Middle-click search",
   ],
   Shortcuts: ["Keyboard shortcuts", "Assignment history"],
   "Appearance & controls": ["Toolbar popup", "Command palette"],
@@ -48,6 +49,11 @@ export function workflow(action: Result) {
 }
 
 export const settings = [
+  {
+    label: "Middle-click search and search engines",
+    page: "Middle-click search",
+    control: "middle-click-search",
+  },
   {
     label: "Open command palette",
     page: "Command palette",

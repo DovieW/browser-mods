@@ -24,7 +24,7 @@ Plan the popup, options page, any in-page UI, and the command palette before imp
 2. Keep the extracted modules within enforced boundaries as functionality grows.
 3. Evaluate package fit, then port updated Quick Bookmark including ranking and playlist intent tests; configure OAuth for the retained extension identity and reconnect locally.
 4. Evaluate package fit, then port tab discarding with protection/race checks and coordinated badge ownership.
-5. Evaluate package fit, then port middle-click search with frame targeting, handoff authorization and cancellation tests.
+5. Continue the Middle-click search migration if needed with site rules, clipboard, native link focus overrides, and AI destinations. Provider handoffs require authorization and cancellation tests. Browser Mods already includes the selected-text web search and direct URL workflow.
 6. Evaluate package fit, then port Omnivore with local-only credentials, consent, resumable operations and no duplicate destructive retries.
 7. Evaluate package fit, then port media arbitration/visibility behavior and formal models, replacing broad observation only after profiling.
 8. Complete module enablement/permissions, contextual palette views, validated migrations, docs/store assets and benchmark gates.
