@@ -18,6 +18,23 @@ import {
   watchPreferences,
 } from "./preferences";
 export function workspaceBrowser() {
+  async function openNearSource(
+    getUrl: (sourceId: number | undefined) => string,
+    sourceTabId?: number,
+  ) {
+    const requested =
+      sourceTabId === undefined
+        ? undefined
+        : await chrome.tabs.get(sourceTabId).catch(() => undefined);
+    const source =
+      requested ??
+      (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+    await chrome.tabs.create({
+      url: getUrl(source?.id),
+      windowId: source?.windowId,
+      index: source ? source.index + 1 : undefined,
+    });
+  }
   return {
     readPreferences,
     savePreference,
@@ -140,23 +157,20 @@ export function workspaceBrowser() {
     requestBookmarks: () =>
       chrome.permissions.request({ permissions: ["bookmarks"] }),
     open: (url: string) => chrome.tabs.create({ url }),
-    async openOptions(hash: string, sourceTabId?: number) {
-      const requested =
-        sourceTabId === undefined
-          ? undefined
-          : await chrome.tabs.get(sourceTabId).catch(() => undefined);
-      const source =
-        requested ??
-        (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
-      const url = new URL(chrome.runtime.getURL("options.html"));
-      if (source?.id !== undefined)
-        url.searchParams.set("sourceTab", String(source.id));
-      url.hash = hash;
-      await chrome.tabs.create({
-        url: url.href,
-        windowId: source?.windowId,
-        index: source ? source.index + 1 : undefined,
-      });
+    openOptions(hash: string, sourceTabId?: number) {
+      return openNearSource((sourceId) => {
+        const url = new URL(chrome.runtime.getURL("options.html"));
+        if (sourceId !== undefined)
+          url.searchParams.set("sourceTab", String(sourceId));
+        url.hash = hash;
+        return url.href;
+      }, sourceTabId);
+    },
+    openChromeDetails(sourceTabId?: number) {
+      return openNearSource(
+        () => `chrome://extensions/?id=${chrome.runtime.id}`,
+        sourceTabId,
+      );
     },
     editKeys: () =>
       chrome.tabs.create({ url: "chrome://extensions/shortcuts" }),

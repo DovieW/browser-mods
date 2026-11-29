@@ -80,7 +80,7 @@ async function until(read, predicate, reason) {
         contentType: "text/html",
         body: `<form>
           <div data-above-composer-conversation-id="${id === "alpha" ? "chatgpt:" + id : id}"></div>
-          ${id === "alpha" ? '<div data-composer-attachments><div data-filename="existing.png"></div></div>' : ""}
+          ${id === "before-alpha" ? '<div data-composer-attachments><div data-filename="existing.png"></div></div>' : ""}
 
           <div data-composer-input><div contenteditable="true" role="textbox">Unsent text</div></div>
           <button type="submit">Send</button>
@@ -146,7 +146,7 @@ async function until(read, predicate, reason) {
     const source = context.pages()[0];
     await source.goto(sourceUrl);
     const first = await context.newPage();
-    await first.goto("https://chatgpt.com/c/alpha");
+    await first.goto("https://chatgpt.com/c/before-alpha");
     await options
       .getByRole("button", { name: "Enable ChatGPT tab attachment" })
       .click();
@@ -238,6 +238,7 @@ async function until(read, predicate, reason) {
     assert.deepEqual(await run(), { ok: false, code: "chatgpt_recent" });
     assert.ok((await paste()).pixels.length > 100);
 
+    await first.evaluate(() => history.pushState({}, "", "/c/alpha"));
     const marker = first.locator("[data-above-composer-conversation-id]");
     await marker.evaluate((node) => {
       node.setAttribute(

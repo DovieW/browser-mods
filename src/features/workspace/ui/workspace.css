@@ -1098,3 +1098,20 @@ button.popup-editor-add:hover {
 .action-log p {
   margin: 4px 0;
 }
+
+button.workspace-icon-button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 6px;
+}
+.workspace-icon-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

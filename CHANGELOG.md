@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.8.7 — 2026-11-29
+
+- Add a gear for Browser Mods Options and a wrench for Chrome’s extension details, using the running extension’s ID.
+- Record ChatGPT web activity after switching conversations in an already-open tab.
+
 ## 0.8.6 — 2026-11-29
 
 - Open Options from the toolbar or command palette immediately after the source tab.

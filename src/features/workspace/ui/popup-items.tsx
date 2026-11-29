@@ -14,6 +14,7 @@ import type { Preferences } from "../domain/preferences";
 import { workflow, workflows, type Result } from "./model";
 import { PopupMiniView } from "./popup-mini-view";
 import { popupExamples } from "./popup-preview-data";
+import { SettingsButtons } from "./settings-buttons";
 import { WorkspaceBrand } from "./workspace-brand";
 
 const modes = [
@@ -389,9 +390,9 @@ export function PopupItems({
                 <WorkspaceBrand />
                 <div className="popup-header-actions">
                   <button>Command palette</button>
-                  <button>
-                    {items.length ? "Options" : "Customize popup"}
-                  </button>
+                  <SettingsButtons
+                    optionsLabel={items.length ? "Options" : "Customize popup"}
+                  />
                 </div>
               </header>
               <div className="action-pane curated-popup">

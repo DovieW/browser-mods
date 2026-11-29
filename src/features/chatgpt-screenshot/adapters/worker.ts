@@ -184,7 +184,6 @@ export function createChatgptScreenshot(
         !sender.documentId ||
         !("conversation" in raw) ||
         typeof raw.conversation !== "string" ||
-        conversationId(sender.url ?? "") !== raw.conversation ||
         !("at" in raw) ||
         typeof raw.at !== "number" ||
         !Number.isSafeInteger(raw.at) ||
@@ -199,7 +198,22 @@ export function createChatgptScreenshot(
         at: raw.at,
         incognito: sender.tab.incognito,
       };
-      enqueue(() => saveActivity(entry));
+      const changedRoute =
+        conversationId(sender.url ?? "") !== entry.conversation;
+      enqueue(async () => {
+        // Chrome can keep the original document URL in MessageSender after
+        // ChatGPT navigates with the History API.
+        if (changedRoute) {
+          const tab = await chrome.tabs.get(entry.tab);
+          if (
+            tab.pendingUrl ||
+            tab.incognito !== entry.incognito ||
+            conversationId(tab.url) !== entry.conversation
+          )
+            return;
+        }
+        await saveActivity(entry);
+      });
       return false;
     });
   }

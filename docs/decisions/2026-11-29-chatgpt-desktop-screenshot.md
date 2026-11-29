@@ -69,3 +69,15 @@ A paired IdeaPad run on Chromium 153.0.8010.12 with 15 shortcut-only popup opens
 per package measured a first open of 169.3 ms on 0.8.5 and 120.5 ms on 0.8.6,
 with warm p95 at 108.4 and 108.9 ms. These are popup measurements and exclude
 the ChatGPT composer workload.
+
+In 0.8.7, the browser regression exercises a conversation switch through the
+History API with the original document still loaded. The worker checks the
+tab’s current URL when Chrome’s message sender URL still points to the original
+conversation. That adds one tab lookup per flushed interaction in the
+changed-route case. The existing document and conversation checks still run
+before attachment. No idle work or permissions were added.
+
+A paired IdeaPad run used Chromium 153.0.8010.12 with 15 shortcut-only popup
+opens per package. The first open measured 165.0 ms on 0.8.6 and 128.8 ms on
+0.8.7, with warm p95 at 111.6 and 107.3 ms. The popup benchmark does not
+measure the changed-route activity lookup.

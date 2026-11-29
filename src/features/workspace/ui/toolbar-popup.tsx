@@ -14,6 +14,7 @@ import {
 import type { WorkspacePort } from "../adapters/browser";
 import { actionSection, type Preferences } from "../domain/preferences";
 import { defaultOptionsPage, optionsHash } from "./model";
+import { SettingsButtons } from "./settings-buttons";
 import { WorkspaceBrand } from "./workspace-brand";
 import { commandErrorMessage } from "../../../core/actions/errors";
 
@@ -239,15 +240,22 @@ export function ToolbarPopup({
             Command palette
           </button>
           {ready && (hasVisibleItem || !contextPending) && (
-            <button
-              onClick={() =>
+            <SettingsButtons
+              optionsLabel={items.length ? "Options" : "Customize popup"}
+              openOptions={() => {
                 void openOptions(
                   items.length ? defaultOptionsPage : "Toolbar popup",
-                ).catch(help)
-              }
-            >
-              {items.length ? "Options" : "Customize popup"}
-            </button>
+                ).catch(help);
+              }}
+              openChromeDetails={() => {
+                void port
+                  .openChromeDetails(source?.id)
+                  .then(() => {
+                    window.close();
+                  })
+                  .catch(help);
+              }}
+            />
           )}
         </div>
       </header>

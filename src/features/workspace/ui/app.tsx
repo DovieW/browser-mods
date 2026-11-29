@@ -11,6 +11,7 @@ import {
 import { Input } from "../../../ui/input";
 import { shortCommandLabel } from "../../../ui/shortcut-labels";
 import { commandErrorMessage } from "../../../core/actions/errors";
+import { SettingsButtons } from "./settings-buttons";
 import type { OptionsProps } from "./options";
 import type { ComponentType } from "react";
 import {
@@ -511,16 +512,20 @@ function App({
               }}
             />
             {mode === "popup" && (
-              <button
-                onClick={() => {
+              <SettingsButtons
+                openOptions={() => {
                   const page = bookmarkScope
                     ? featureRoutes.Bookmarks[1]
                     : defaultOptionsPage;
                   void openOptions(page).catch(fail);
                 }}
-              >
-                Options
-              </button>
+                openChromeDetails={() => {
+                  void port
+                    .openChromeDetails(current.id)
+                    .then(close)
+                    .catch(fail);
+                }}
+              />
             )}
           </header>
           {bookmarkScope && bookmarksEnabled && (

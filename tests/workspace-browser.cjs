@@ -42,6 +42,15 @@ const path = require("node:path");
       }),
     );
     let popup = await page(base + "popup.html");
+    const detailsButton = popup.getByRole("button", {
+      name: "Chrome extension details",
+    });
+    const detailsOpened = context.waitForEvent("page");
+    await detailsButton.click();
+    const details = await detailsOpened;
+    await details.waitForURL(`chrome://extensions/?id=${id}`);
+    await details.close();
+    popup = await page(base + "popup.html");
     const customize = popup.getByRole("button", { name: "Customize popup" });
     await customize.waitFor();
     assert.equal(await popup.locator(".result, kbd, nav, input").count(), 0);
