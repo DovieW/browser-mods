@@ -7,6 +7,7 @@ use std::{
 };
 
 mod backend;
+mod chatgpt;
 mod performance;
 mod rdp;
 
@@ -55,6 +56,11 @@ fn handle(
         Ok(value) if value == json!({"action":"rdp-session-status"}) => match rdp_active() {
             Ok(active) => json!({"ok":true,"active":active}),
             Err(_) => json!({"ok":false,"code":"rdp_status_unavailable"}),
+        },
+        Ok(value) => match chatgpt::request(&value) {
+            Some(Ok(())) => json!({"ok":true}),
+            Some(Err(code)) => json!({"ok":false,"code":code}),
+            None => json!({"ok":false,"code":"invalid_request"}),
         },
         _ => json!({"ok":false,"code":"invalid_request"}),
     }

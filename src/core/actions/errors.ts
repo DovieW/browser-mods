@@ -50,7 +50,19 @@ const COMMAND_ERROR_MESSAGES = {
   chatgpt_access:
     "Screenshot copied. Enable ChatGPT attachment in Screenshots settings to attach it to a draft.",
   chatgpt_recent:
-    "Screenshot copied. No eligible ChatGPT chat was used within your activity window.",
+    "Screenshot copied. No ChatGPT conversation in Chrome was used within your activity window.",
+  chatgpt_desktop_private:
+    "Screenshot copied. Desktop paste is unavailable from an incognito window.",
+  chatgpt_desktop_access:
+    "Screenshot copied. Allow desktop helper access in Screenshots settings to paste into the app.",
+  chatgpt_desktop_source:
+    "Screenshot copied. The source Chrome window lost focus before desktop paste.",
+  chatgpt_desktop_recent:
+    "Screenshot copied. No ChatGPT desktop window qualified within your activity window.",
+  chatgpt_desktop_unavailable:
+    "Screenshot copied. The desktop helper could not send a paste command.",
+  chatgpt_desktop_target:
+    "Screenshot copied. Desktop paste could not be confirmed. Check the draft before pasting.",
   chatgpt_uncertain:
     "Screenshot copied. ChatGPT attachment could not be confirmed. Check the draft before pasting.",
   chatgpt_both_failed:

@@ -1,0 +1,42 @@
+# ChatGPT desktop screenshot paste
+
+The existing screenshot shortcut keeps its command ID. Screenshots settings can
+select the desktop app on an individual Kubuntu device. The browser destination
+continues to use its existing attachment flow. Desktop mode copies the image and
+asks the native helper for one paste from a regular Chrome window. It requires
+the user to leave the ChatGPT composer ready before switching back to Chrome.
+
+Reuse the optional native messaging permission, KWin 6 scripting, the local
+session journal and ydotool. No new package dependency or browser host access is
+required. The native protocol accepts a fixed action, a bounded activity window
+and a short deadline. The helper verifies the ChatGPT binary, exact compositor
+window and originating Chrome window. KWin checks the focus after raising the
+target. Sending Ctrl+V confirms input delivery to the compositor. The desktop
+app manages the resulting draft and there is no attachment confirmation from
+the app. Unknown targets, stale requests and failures leave the image available
+on the clipboard. There is no automatic retry or send.
+
+The checkbox is off by default. On opt-in, a KWin listener holds one recent
+window identifier in memory and reacts to focus changes. It starts on opt-in
+and on Chrome startup. The helper process exits after each request and there
+are no browser timers, keepalives or tab injections for desktop mode. The
+KWin script never reads window captions or conversation contents. On a request,
+KWin prints the window identifiers and time to the local journal for the helper.
+The script is unloaded when the checkbox or Clipboard feature is turned off
+with helper permission. Revoking the shared native messaging permission prevents
+Chrome from contacting the helper immediately. The in-memory KWin listener can
+then stay loaded through that Plasma session, with no logging or keystrokes
+until requested. Ending the Plasma session clears it.
+
+Verified the installed ChatGPT window class and executable, scoped KWin
+registration and unload, and expired and malformed requests. Packaged tests
+cover browser attachment, clipboard fallback, and the native messaging
+handoff with a disposable host.
+The actual paste into a user conversation is a manual acceptance check.
+
+On the IdeaPad (Core Ultra 9 285H, Chromium 153.0.8010.12), two paired
+15-open shortcut-only runs against `c03d388` measured first opens at
+52.2–55.2 ms before and 54.0–58.1 ms after. Warm p95 ranged from 33.8–35.6 ms
+before and 36.1–37.8 ms after. The standalone helper's status, tracking,
+expired-request, and cleanup smoke test took 330 ms in total. It sent
+no input.

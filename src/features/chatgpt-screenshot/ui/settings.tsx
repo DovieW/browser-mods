@@ -6,7 +6,12 @@ import {
   chatgptActivitySeconds,
   type ChatgptScreenshotSettings,
 } from "../../../contracts/chatgpt-screenshot";
-import { canAttach, setChatgptAccess } from "../adapters/access";
+import {
+  canAttach,
+  desktopSelected,
+  selectDesktop,
+  setChatgptAccess,
+} from "../adapters/access";
 
 export function ChatgptScreenshotOptions({
   settings,
@@ -21,6 +26,7 @@ export function ChatgptScreenshotOptions({
   fail: (reason: unknown) => void;
 }) {
   const [allowed, setAllowed] = useState<boolean>();
+  const [desktop, setDesktop] = useState(false);
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(
     String(settings.chatgptActivitySeconds),
@@ -28,9 +34,12 @@ export function ChatgptScreenshotOptions({
 
   useEffect(() => {
     let alive = true;
-    void canAttach()
-      .then((value) => {
-        if (alive) setAllowed(value);
+    void Promise.all([canAttach(), desktopSelected()])
+      .then(([allowed, desktop]) => {
+        if (alive) {
+          setAllowed(allowed);
+          setDesktop(desktop);
+        }
       })
       .catch(fail);
     return () => {
@@ -47,6 +56,18 @@ export function ChatgptScreenshotOptions({
     try {
       await setChatgptAccess(enabled);
       setAllowed(enabled);
+    } catch (reason) {
+      fail(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateDestination(enabled: boolean) {
+    setBusy(true);
+    try {
+      await selectDesktop(enabled);
+      setDesktop(enabled);
     } catch (reason) {
       fail(reason);
     } finally {
@@ -75,26 +96,44 @@ export function ChatgptScreenshotOptions({
         Attaching a screenshot can upload it to ChatGPT before you send the
         draft.
       </p>
-      {allowed !== undefined && (
+      <label className="check">
+        <Checkbox
+          checked={desktop}
+          disabled={busy || allowed === undefined}
+          onCheckedChange={(checked) =>
+            void updateDestination(checked === true)
+          }
+        />
+        Paste into the ChatGPT desktop app on Kubuntu
+      </label>
+      {desktop && (
+        <p className="muted">
+          Leave the composer ready before switching back to Chrome. Desktop
+          paste uses the clipboard.
+        </p>
+      )}
+      {!desktop && allowed !== undefined && (
         <button
           type="button"
           disabled={busy}
           onClick={() => void updateAccess(!allowed)}
         >
           {allowed
-            ? "Turn off ChatGPT attachment"
-            : "Enable ChatGPT attachment"}
+            ? "Turn off ChatGPT tab attachment"
+            : "Enable ChatGPT tab attachment"}
         </button>
       )}
-      <label className="check">
-        <Checkbox
-          checked={settings.chatgptCopyClipboard}
-          onCheckedChange={(checked) => {
-            void save("chatgptCopyClipboard", checked === true);
-          }}
-        />
-        Also copy to clipboard
-      </label>
+      {!desktop && (
+        <label className="check">
+          <Checkbox
+            checked={settings.chatgptCopyClipboard}
+            onCheckedChange={(checked) => {
+              void save("chatgptCopyClipboard", checked === true);
+            }}
+          />
+          Also copy to clipboard
+        </label>
+      )}
       <p className="muted">
         If attachment cannot be confirmed, the shortcut copies the screenshot to
         the clipboard.

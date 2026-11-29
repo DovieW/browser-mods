@@ -37,6 +37,21 @@ Pause keeps autostart configured while suspending collection. Stop removes the r
 - Kubuntu: `systemctl --user disable --now browser-mods-performance.service`.
 - Windows: In Task Scheduler, stop and delete **Dovie Browser Mods Performance**.
 
+## Paste screenshots into ChatGPT on Kubuntu
+
+Install helper 0.4.0 or newer. In Browser Mods, open **Features → Screenshots**
+and select **Paste into the ChatGPT desktop app on Kubuntu**. This uses Plasma 6,
+its session journal, the existing keyboard input service, and the ChatGPT package
+whose executable is at `/usr/lib/chatgpt/ChatGPT`. Leave the chat composer
+ready, return to a regular Chrome window, then use **Attach screenshot to
+ChatGPT** within the configured activity window.
+
+Desktop mode copies the PNG to the clipboard before requesting a single paste.
+The helper verifies the selected window before sending Ctrl+V. Check the draft
+and send it yourself. If Chrome is no longer focused, the destination has
+changed, or the helper cannot send the keystroke, use the clipboard manually.
+Turn off the checkbox to return to ChatGPT tab attachment.
+
 ## Build and release
 
 Run `cargo test --locked` and `cargo build --release --locked` in this directory. A `helper-v*` tag matching `Cargo.toml` builds both platform archives and publishes their SHA-256 checksums. The extension keeps its own version and release tags.

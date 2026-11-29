@@ -9,7 +9,15 @@ import {
 } from "../../../contracts/chatgpt-screenshot";
 import { commandError } from "../../../core/actions/errors";
 import type { createClipboard } from "../../clipboard/public";
-import { activityKey, canAttach, enabledKey, scopeKey } from "./access";
+import {
+  activityKey,
+  canAttach,
+  desktopKey,
+  desktopSelected,
+  enabledKey,
+  scopeKey,
+} from "./access";
+import { desktopCommand, desktopPermission } from "./desktop";
 
 const scriptId = "browser-mods-chatgpt-screenshot";
 const script = "chatgpt-screenshot.js";
@@ -59,8 +67,11 @@ export function createChatgptScreenshot(
   }
 
   async function reconcile(inject = false) {
+    const desktop = await desktopSelected();
     const enabled =
-      (await canAttach()) && !(await settings()).disabled.includes("Clipboard");
+      !desktop &&
+      (await canAttach()) &&
+      !(await settings()).disabled.includes("Clipboard");
     const [registered] = await chrome.scripting.getRegisteredContentScripts({
       ids: [scriptId],
     });
@@ -124,25 +135,44 @@ export function createChatgptScreenshot(
     });
   }
 
+  async function reconcileDesktop(selectionChanged = false) {
+    const selected = await desktopSelected();
+    if (!selected && !selectionChanged) return;
+    if (!(await chrome.permissions.contains(desktopPermission))) return;
+    const enabled =
+      selected && !(await settings()).disabled.includes("Clipboard");
+    await desktopCommand({
+      action: enabled ? "chatgpt-track" : "chatgpt-untrack",
+    });
+  }
+
   function register(scope: ReturnType<typeof listenerScope>) {
     scope.listen(chrome.runtime.onInstalled, () => {
       enqueue(() => reconcile(true));
+      enqueue(reconcileDesktop);
     });
     scope.listen(chrome.runtime.onStartup, () => {
       enqueue(reconcile);
+      enqueue(reconcileDesktop);
     });
-    scope.listen(chrome.permissions.onAdded, () => {
+    scope.listen(chrome.permissions.onAdded, ({ permissions }) => {
       enqueue(reconcile);
+      if (permissions?.includes("nativeMessaging")) enqueue(reconcileDesktop);
     });
     scope.listen(chrome.permissions.onRemoved, () => {
       enqueue(reconcile);
     });
     scope.listen(chrome.storage.onChanged, (changes, area) => {
       if (
-        (area === "local" && enabledKey in changes) ||
+        (area === "local" &&
+          (enabledKey in changes || desktopKey in changes)) ||
         (area === "sync" && disabledFeaturesKey in changes)
       )
         enqueue(reconcile);
+      if (area === "local" && desktopKey in changes)
+        enqueue(() => reconcileDesktop(true));
+      else if (area === "sync" && disabledFeaturesKey in changes)
+        enqueue(reconcileDesktop);
     });
     scope.listen(chrome.runtime.onMessage, (raw: unknown, sender) => {
       if (
@@ -261,6 +291,34 @@ export function createChatgptScreenshot(
   const screenshot: CommandHandler = async (context, _granted, invokedTab) => {
     const at = Date.now();
     const prefs = await settings();
+    if (await desktopSelected()) {
+      await queue;
+      const capture = await clipboard.takeScreenshot(context, true, invokedTab);
+      try {
+        await clipboard.copyImage(capture);
+      } catch {
+        throw commandError("clipboard_failed");
+      }
+      if (context.window.incognito)
+        throw commandError("chatgpt_desktop_private");
+      if (
+        !(await desktopSelected()) ||
+        !(await chrome.permissions.contains(desktopPermission))
+      )
+        throw commandError("chatgpt_desktop_access");
+      const sourceFocused = await chrome.windows.get(context.window.id).then(
+        (window) => window.focused,
+        () => false,
+      );
+      if (!sourceFocused) throw commandError("chatgpt_desktop_source");
+      const result = await desktopCommand({
+        action: "chatgpt-paste",
+        seconds: prefs.chatgptActivitySeconds,
+        expiresAt: Date.now() + 5000,
+      });
+      if (result !== "ok") throw commandError(result);
+      return;
+    }
     const [capture, selected] = await Promise.all([
       clipboard.takeScreenshot(context, true, invokedTab),
       destination(

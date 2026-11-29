@@ -45,6 +45,16 @@ pub fn ready() -> bool {
 
 #[cfg(target_os = "linux")]
 pub fn send() -> Result<(), &'static str> {
+    send_keys(&["29:1", "42:1", "25:1", "25:0", "42:0", "29:0"])
+}
+
+#[cfg(target_os = "linux")]
+pub fn paste() -> Result<(), &'static str> {
+    send_keys(&["29:1", "47:1", "47:0", "29:0"])
+}
+
+#[cfg(target_os = "linux")]
+fn send_keys(keys: &[&str]) -> Result<(), &'static str> {
     use std::{
         process::Stdio,
         thread,
@@ -53,7 +63,8 @@ pub fn send() -> Result<(), &'static str> {
     let socket = socket().ok_or("input_unavailable")?;
     let mut child = Command::new("/usr/bin/ydotool")
         .env("YDOTOOL_SOCKET", socket)
-        .args(["key", "29:1", "42:1", "25:1", "25:0", "42:0", "29:0"])
+        .arg("key")
+        .args(keys)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

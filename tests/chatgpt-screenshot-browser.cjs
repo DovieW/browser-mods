@@ -31,6 +31,13 @@ async function until(read, predicate, reason) {
     const manifestFile = path.join(extension, "manifest.json");
     const manifest = JSON.parse(await fs.readFile(manifestFile, "utf8"));
     manifest.host_permissions = ["<all_urls>"];
+    if (process.platform === "linux") {
+      // The disposable profile cannot accept a native messaging prompt.
+      manifest.permissions.push("nativeMessaging");
+      manifest.optional_permissions = manifest.optional_permissions.filter(
+        (permission) => permission !== "nativeMessaging",
+      );
+    }
     await fs.writeFile(manifestFile, JSON.stringify(manifest));
 
     context = await chromium.launchPersistentContext(
@@ -110,6 +117,12 @@ async function until(read, predicate, reason) {
     });
     await copySwitch.waitFor();
     assert.equal(await copySwitch.isChecked(), true);
+    assert.equal(
+      await options
+        .getByRole("checkbox", { name: /Paste into the ChatGPT desktop app/ })
+        .isChecked(),
+      false,
+    );
     assert.equal(await windowField.inputValue(), "60");
     assert.equal(
       (
@@ -124,10 +137,10 @@ async function until(read, predicate, reason) {
     const first = await context.newPage();
     await first.goto("https://chatgpt.com/c/alpha");
     await options
-      .getByRole("button", { name: "Enable ChatGPT attachment" })
+      .getByRole("button", { name: "Enable ChatGPT tab attachment" })
       .click();
     await options
-      .getByRole("button", { name: "Turn off ChatGPT attachment" })
+      .getByRole("button", { name: "Turn off ChatGPT tab attachment" })
       .waitFor();
     await until(
       () =>
@@ -347,7 +360,7 @@ async function until(read, predicate, reason) {
 
     await options.bringToFront();
     await options
-      .getByRole("button", { name: "Turn off ChatGPT attachment" })
+      .getByRole("button", { name: "Turn off ChatGPT tab attachment" })
       .click();
     await until(
       registration,
@@ -361,8 +374,115 @@ async function until(read, predicate, reason) {
     );
     assert.deepEqual(await run(), { ok: false, code: "chatgpt_access" });
     assert.ok((await paste()).pixels.length > 100);
+    await worker.evaluate(() =>
+      chrome.storage.local.set({ "mods.chatgptScreenshot.desktop": true }),
+    );
+    assert.deepEqual(await run(), {
+      ok: false,
+      code:
+        process.platform === "linux"
+          ? "chatgpt_desktop_unavailable"
+          : "chatgpt_desktop_access",
+    });
+    assert.ok((await paste()).pixels.length > 100);
+    if (process.platform === "linux") {
+      const requests = path.join(root, "native-requests.jsonl");
+      const helper = path.join(root, "native-helper");
+      await fs.writeFile(
+        helper,
+        `#!${process.execPath}
+const fs = require("node:fs");
+let chunks = [];
+process.stdin.on("data", chunk => {
+  chunks.push(chunk);
+  const data = Buffer.concat(chunks);
+  if (data.length < 4 || data.length < 4 + data.readUInt32LE()) return;
+  const request = JSON.parse(data.subarray(4).toString());
+  fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify(request) + "\\n");
+  const body = Buffer.from('{"ok":true}');
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(body.length);
+  process.stdout.write(Buffer.concat([size, body]), () => process.exit(0));
+});`,
+        { mode: 0o700 },
+      );
+      const hosts = path.join(root, "profile", "NativeMessagingHosts");
+      await fs.mkdir(hosts, { recursive: true });
+      await fs.writeFile(
+        path.join(hosts, "com.doview.browser_mods.json"),
+        JSON.stringify({
+          name: "com.doview.browser_mods",
+          description: "Screenshot test host",
+          path: helper,
+          type: "stdio",
+          allowed_origins: [extensionUrl + "/"],
+        }),
+      );
+      await worker.evaluate(() =>
+        chrome.storage.local.remove("mods.chatgptScreenshot.desktop"),
+      );
+      const readRequests = async () =>
+        (await fs.readFile(requests, "utf8").catch(() => ""))
+          .trim()
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line));
+      await until(
+        readRequests,
+        (messages) => messages[0]?.action === "chatgpt-untrack",
+        "Clearing the desktop destination did not stop tracking.",
+      );
+      await options.bringToFront();
+      const desktopSwitch = options.getByRole("checkbox", {
+        name: /Paste into the ChatGPT desktop app/,
+      });
+      await desktopSwitch.click();
+      await until(
+        () => desktopSwitch.isChecked(),
+        Boolean,
+        "Desktop helper did not enable from Screenshots settings.",
+      );
+      await windowField.fill("42");
+      await windowField.press("Enter");
+      await until(
+        () =>
+          worker.evaluate(async () => {
+            const key = "mods.ui.v1.chatgptActivitySeconds";
+            return (await chrome.storage.sync.get(key))[key];
+          }),
+        (value) => value === 42,
+        "Desktop activity window did not save.",
+      );
+      assert.deepEqual(await run(), { ok: true });
+      assert.ok((await paste()).pixels.length > 100);
+      await options.bringToFront();
+      await desktopSwitch.click();
+      await until(
+        () => desktopSwitch.isChecked(),
+        (checked) => !checked,
+        "Desktop helper did not disable from Screenshots settings.",
+      );
+      const messages = await until(
+        readRequests,
+        (messages) => messages.length >= 5,
+        "The desktop tracking lifecycle did not finish.",
+      );
+      assert.deepEqual(
+        messages.map(({ action }) => action),
+        [
+          "chatgpt-untrack",
+          "chatgpt-status",
+          "chatgpt-track",
+          "chatgpt-paste",
+          "chatgpt-untrack",
+        ],
+      );
+      const { expiresAt, ...request } = messages[3];
+      assert.ok(Number.isSafeInteger(expiresAt));
+      assert.deepEqual(request, { action: "chatgpt-paste", seconds: 42 });
+    }
     console.log(
-      "PASS ChatGPT screenshot attachment, trusted activity, clipboard settings and fallback, draft preservation, and site opt-out",
+      "PASS ChatGPT screenshot browser attachment, clipboard fallback, and desktop helper handoff",
     );
   } finally {
     await context?.close();
