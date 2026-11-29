@@ -18,6 +18,7 @@ export const workflows = [
   "Clipboard & capture",
   "Media",
   "Web tools",
+  "Performance",
 ] as const;
 
 export const featureRoutes = {
@@ -26,6 +27,7 @@ export const featureRoutes = {
   Bookmarks: ["Bookmarks & reading", "Quick Bookmark"],
   Media: ["Media", "Media controls"],
   RDP: ["Web tools", "RDP download helper"],
+  Performance: ["Performance", "Performance"],
 } as const;
 
 export const optionsSections = {
@@ -56,6 +58,11 @@ export function workflow(action: Result) {
 }
 
 export const settings = [
+  {
+    label: "Performance dashboard, desktop alerts and tab profiler",
+    page: "Performance",
+    control: "performance-dashboard",
+  },
   {
     label: "Unicode domain warning, allowed hostnames, and ignored characters",
     page: "Unicode domain warning",

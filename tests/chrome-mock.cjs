@@ -80,6 +80,7 @@ function createHarness(options = {}) {
       async setBadgeBackgroundColor() {},
     },
     storage: {
+      onChanged: event(),
       session: storage(session),
       local: storage(local),
       sync: storage(sync),
@@ -135,6 +136,7 @@ function createHarness(options = {}) {
     },
     tabs: {
       onActivated: event(),
+      onUpdated: event(),
       onRemoved: event(),
       onReplaced: event(),
       async query(query = {}) {

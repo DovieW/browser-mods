@@ -3,6 +3,14 @@ export const commands = {
     shortcutGroup: "MODS",
     description: "Open Browser Mods command palette",
   },
+  "open-performance": {
+    shortcutGroup: "PERFORMANCE",
+    description: "Open the performance dashboard",
+  },
+  "profile-current-tab": {
+    shortcutGroup: "PERFORMANCE",
+    description: "Profile the current tab",
+  },
   "save-bookmark": {
     shortcutGroup: "BOOKMARKS",
     description: "Save the current page in a bookmark folder",

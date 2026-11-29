@@ -14,6 +14,7 @@ import type { BrowserPort } from "../platform/chrome/browser";
 import type { CommandHandler } from "../contracts/browser";
 import { createContextService } from "../platform/chrome/context";
 import { commandError, commandErrorCode } from "../core/actions/errors";
+import { createPerformance } from "../features/performance/public";
 import { createTabs } from "../features/tabs/public";
 import { createClipboard } from "../features/clipboard/public";
 import { createMedia } from "../features/media/public";
@@ -28,7 +29,10 @@ export function createWorker(chrome: BrowserPort) {
   const scope = listenerScope();
   const NONE = -1;
   const { commandContext, resolveWindow } = createContextService(chrome);
-  const tabs = createTabs(chrome);
+  const performance = createPerformance(chrome);
+  const tabs = createTabs(chrome, (count, incognito) => {
+    performance.confirmed(count, incognito);
+  });
   const {
     enqueueHistory,
     finishTabWalk,
@@ -80,6 +84,13 @@ export function createWorker(chrome: BrowserPort) {
   }
   const handlers: Record<CommandId, CommandHandler> = {
     "open-palette": () => openPalette(chrome),
+    "open-performance": ({ window }) =>
+      performance.open(window.id, window.incognito),
+    "profile-current-tab": ({ active }, _granted, source) => {
+      if (source && (source.id !== active?.id || source.url !== active?.url))
+        throw commandError("invalid_target");
+      return performance.profile(source ?? active);
+    },
     "save-bookmark": () => openPalette(chrome, "folders"),
     "open-bookmark": () => openPalette(chrome, "bookmarks"),
     "duplicate-tab": duplicateTabs,
@@ -169,7 +180,9 @@ export function createWorker(chrome: BrowserPort) {
     scope.listen(chrome.commands.onCommand, (browserId, tab) => {
       const command = internalCommandId(browserId);
       const capture =
-        domainDiscardCommands.includes(command) && !tab
+        (domainDiscardCommands.includes(command) ||
+          command === "profile-current-tab") &&
+        !tab
           ? captureDiscardSource()
           : undefined;
       // Request in the user gesture, before awaiting context or the command queue.
@@ -211,7 +224,8 @@ export function createWorker(chrome: BrowserPort) {
       );
       const domainSource =
         message.type === "run-command" &&
-        domainDiscardCommands.includes(message.command)
+        (domainDiscardCommands.includes(message.command) ||
+          message.command === "profile-current-tab")
           ? isLauncher
             ? Promise.resolve(sender.tab)
             : captureDiscardSource()
@@ -292,6 +306,7 @@ export function createWorker(chrome: BrowserPort) {
       });
       return true;
     });
+    performance.register(scope);
   }
   return {
     ...tabs,

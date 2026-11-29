@@ -65,6 +65,14 @@ Chrome cannot discard an active tab, so the command first focuses an unselected 
 
 Save unsent messages and form edits first: unloading can lose unsaved page state. Chrome refusals are reported in the popup and badge while the command still attempts the other selected tabs. This stops tab page code; separate apps, service workers, and server-side tasks can continue.
 
+## Browser performance
+
+Search for **Open the performance dashboard** in the command palette, or use **Options → Features → Performance**. The dashboard shows open tab states and can track discard and reload-after-discard counts. **Open Tab Discarder** takes you to the tab management controls.
+
+To record system CPU, Chrome CPU and memory, available RAM, swap or pagefile, Chrome I/O and Linux pressure, install [desktop helper 0.3.0](https://github.com/DovieW/browser-mods/releases/tag/helper-v0.3.0). Connect it from the dashboard and choose **Start desktop recorder**. It keeps a local history and can show sustained-pressure alerts with Chrome closed. Use the dashboard to pause, stop, mute alerts, or export and clear history.
+
+For a short page capture, open the toolbar popup on the page you want to measure, choose **Command palette**, and search for **Profile the current tab**. You can also assign that action a shortcut. Keep using the page during the capture, then open the dashboard to see the result. The tab inventory and profiler are available without the desktop helper.
+
 ## Copy links and screenshots
 
 The existing **Copy links** command copies all highlighted tabs in tab-strip order, one URL per line. With one tab selected it still copies just that URL. Its command name is unchanged, so existing shortcut assignments carry over. It includes pinned/grouped tabs, keeps duplicate URLs, and ignores selections in other windows. If a selected tab has no available URL, it reports that instead of silently omitting the tab.
@@ -145,7 +153,7 @@ Required permissions:
 - `tabGroups`: group navigation and rearrangement.
 - `storage`: session tab history/command status and synced shortcut snapshots.
 - `offscreen` and `clipboardWrite`: copy tab URLs and screenshot images through a hidden clipboard helper, without injecting clipboard code into websites.
-- `activeTab`: temporary access to capture the visible tab when an extension shortcut is invoked.
+- `activeTab`: temporary access to capture or profile the current tab after you invoke an extension action.
 - `scripting`: pause media when optional site access has been granted.
 
 There are no permanent required host permissions, remote scripts, analytics, or runtime dependencies. Command errors display an `!` badge and an actionable popup message. The session stores only a command name, a fixed error code, and a timestamp; raw browser errors, URLs, and titles are not retained. Messages distinguish closed tabs/windows, missing destinations, denied site/capture access, partial media failures, and clipboard failures.

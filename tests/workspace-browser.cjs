@@ -148,7 +148,7 @@ const path = require("node:path");
       'iframe[title="Shortcut setup and history"]',
     );
     await assignmentFrame.locator("#shortcuts tr").first().waitFor();
-    assert.equal(await assignmentFrame.locator("#shortcuts tr").count(), 29);
+    assert.equal(await assignmentFrame.locator("#shortcuts tr").count(), 31);
     await options.goto(base + "options.html#Shortcuts%7Cshortcut-history");
     await heading("Assignment history").waitFor();
     const maintenance = nav.getByRole("button", { name: "Maintenance" });

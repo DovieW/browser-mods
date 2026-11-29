@@ -10,7 +10,13 @@ export const popupTools = {
   "rdp-tools": "RDP download helper",
 } as const;
 
-const sections = ["Tabs", "Clipboard", "Media", "Bookmarks"] as const;
+const sections = [
+  "Tabs",
+  "Clipboard",
+  "Media",
+  "Bookmarks",
+  "Performance",
+] as const;
 export type Section = (typeof sections)[number];
 export const preferenceDefaults = {
   layout: "favorites" as const,
@@ -83,6 +89,8 @@ export function parsePreferences(value: unknown): Preferences {
   return p;
 }
 export function actionSection(id: string): Section {
+  if (id === "open-performance" || id === "profile-current-tab")
+    return "Performance";
   if (id === "save-bookmark" || id === "open-bookmark") return "Bookmarks";
   return id.startsWith("copy-")
     ? "Clipboard"

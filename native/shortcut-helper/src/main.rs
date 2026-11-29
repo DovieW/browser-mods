@@ -7,6 +7,7 @@ use std::{
 };
 
 mod backend;
+mod performance;
 mod rdp;
 
 const HOST: &str = "com.doview.browser_mods";
@@ -20,7 +21,7 @@ fn read_request(mut input: impl Read) -> io::Result<Value> {
     let mut size = [0; 4];
     input.read_exact(&mut size)?;
     let size = u32::from_ne_bytes(size) as usize;
-    if !(1..=128).contains(&size) {
+    if !(1..=1024).contains(&size) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "Invalid message size",
@@ -39,11 +40,11 @@ fn respond(mut output: impl Write, message: &Value) -> io::Result<()> {
 }
 
 fn handle(
-    input: impl Read,
+    request: io::Result<Value>,
     send: fn() -> Result<(), &'static str>,
     rdp_active: fn() -> io::Result<bool>,
 ) -> Value {
-    match read_request(input) {
+    match request {
         Ok(value) if value == json!({"action":"status"}) => {
             json!({"ok":true,"version":VERSION,"ready":backend::ready()})
         }
@@ -130,8 +131,37 @@ fn main() -> ExitCode {
             println!("Browser Mods helper {VERSION}");
             ExitCode::SUCCESS
         }
+        #[cfg(windows)]
+        [command] if command == "performance-open" => match performance::open() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        },
+        [command] if command == "performance-record" => match performance::record() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        },
         [caller, ..] if configured_caller(caller) => {
-            let message = handle(io::stdin().lock(), backend::send, rdp::active);
+            let mut input = io::stdin().lock();
+            let request = read_request(&mut input);
+            if request
+                .as_ref()
+                .is_ok_and(|value| *value == json!({"action":"performance","protocol":1}))
+            {
+                return match performance::serve(input) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(error) => {
+                        eprintln!("{error}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
+            let message = handle(request, backend::send, rdp::active);
             if respond(io::stdout().lock(), &message).is_ok() {
                 ExitCode::SUCCESS
             } else {
@@ -162,7 +192,7 @@ mod tests {
         let mut frame = Vec::new();
         respond(&mut frame, &json!({"action":"bitwarden-autofill"})).unwrap();
         assert_eq!(
-            handle(frame.as_slice(), sent, || Ok(false)),
+            handle(read_request(frame.as_slice()), sent, || Ok(false)),
             json!({"ok":true})
         );
         frame.clear();
@@ -172,11 +202,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            handle(frame.as_slice(), unexpected, || Ok(false))["code"],
+            handle(read_request(frame.as_slice()), unexpected, || Ok(false))["code"],
             "invalid_request"
         );
         assert_eq!(
-            handle([255u8; 4].as_slice(), unexpected, || Ok(false))["code"],
+            handle(read_request([255u8; 4].as_slice()), unexpected, || Ok(
+                false
+            ))["code"],
             "invalid_request"
         );
         frame.clear();
@@ -188,7 +220,7 @@ mod tests {
                 || Ok(false)
             };
             assert_eq!(
-                handle(frame.as_slice(), unexpected, detect),
+                handle(read_request(frame.as_slice()), unexpected, detect),
                 json!({"ok": true, "active": active})
             );
         }

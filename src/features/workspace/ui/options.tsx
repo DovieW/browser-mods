@@ -4,6 +4,7 @@ import { LinkRulesSettings } from "../../link-rules/public-options";
 import { DomainWarningSettings } from "../../domain-warning/public-options";
 import { PopupItems } from "./popup-items";
 import { WorkspaceBrand } from "./workspace-brand";
+import { PERFORMANCE_PAGE } from "../../../contracts/performance";
 import { Input } from "../../../ui/input";
 import { Checkbox } from "../../../ui/checkbox";
 import { Select } from "../../../ui/select";
@@ -439,27 +440,31 @@ export function Options({
                   src="history.html?view=options"
                 />
               )}
-              {feature && feature[0] !== "RDP" && (
-                <label className="check">
-                  <Checkbox
-                    aria-describedby={
-                      page === "Media controls" ? "media-tools-help" : undefined
-                    }
-                    checked={!prefs.disabled.includes(feature[0])}
-                    onCheckedChange={(checked) => {
-                      const key = feature[0];
-                      void save(
-                        "disabled",
-                        checked === true
-                          ? prefs.disabled.filter((value) => value !== key)
-                          : [...prefs.disabled, key],
-                      );
-                    }}
-                  />
-                  Enable{" "}
-                  {feature[0] === "Media" ? "media tools" : feature[1][0]}
-                </label>
-              )}
+              {feature &&
+                feature[0] !== "RDP" &&
+                feature[0] !== "Performance" && (
+                  <label className="check">
+                    <Checkbox
+                      aria-describedby={
+                        page === "Media controls"
+                          ? "media-tools-help"
+                          : undefined
+                      }
+                      checked={!prefs.disabled.includes(feature[0])}
+                      onCheckedChange={(checked) => {
+                        const key = feature[0];
+                        void save(
+                          "disabled",
+                          checked === true
+                            ? prefs.disabled.filter((value) => value !== key)
+                            : [...prefs.disabled, key],
+                        );
+                      }}
+                    />
+                    Enable{" "}
+                    {feature[0] === "Media" ? "media tools" : feature[1][0]}
+                  </label>
+                )}
               {page === "Media controls" && (
                 <p className="muted" id="media-tools-help">
                   Pause playback across tabs and use YouTube playlist duration
@@ -522,6 +527,17 @@ export function Options({
                 </>
               )}
               {page === "Tab switching" && <TabSettingsPanel />}
+              {page === "Performance" && (
+                <>
+                  <p>
+                    View browser and system activity, configure desktop alerts,
+                    and review tab profiles.
+                  </p>
+                  <a id="performance-dashboard" href={PERFORMANCE_PAGE}>
+                    Open performance dashboard
+                  </a>
+                </>
+              )}
               {page === "Tab Discarder" &&
                 (prefs.disabled.includes("Tabs") ? (
                   <p>

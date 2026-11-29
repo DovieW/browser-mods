@@ -39,7 +39,10 @@ export async function parkActiveTab(
     });
 }
 
-export function createBatchDiscard(chrome: Port) {
+export function createBatchDiscard(
+  chrome: Port,
+  confirmed?: (count: number, incognito: boolean) => void,
+) {
   const { normalWindows, safeGetTab } = createContextService(chrome);
 
   async function execute(
@@ -152,6 +155,7 @@ export function createBatchDiscard(chrome: Port) {
       const changed = accepted.size - discarded;
       if (changed) skipped["Reloaded, changed, or closed"] = changed;
     }
+    confirmed?.(discarded, incognito);
     return { discarded, skipped };
   }
 

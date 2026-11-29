@@ -9,6 +9,7 @@ import { createContextService } from "../../../platform/chrome/context";
 
 export function createTabOperations(
   chrome: Pick<BrowserPort, "tabs" | "windows" | "tabGroups" | "storage">,
+  confirmed?: (count: number, incognito: boolean) => void,
 ) {
   const NONE = -1;
   const { normalWindows, safeGetTab } = createContextService(chrome);
@@ -92,6 +93,7 @@ export function createTabOperations(
     const ids = new Set(context.selected.map((tab) => tab.id));
     const tabs = await chrome.tabs.query({ windowId: context.window.id });
     let failed = false;
+    let count = 0;
     if (tabs.some((tab) => tab.active && ids.has(tab.id))) {
       try {
         await parkActiveTab(chrome, context.window.id, tabs, ids);
@@ -112,12 +114,14 @@ export function createTabOperations(
         if (tab.discarded) continue;
         const discarded = await chrome.tabs.discard(id);
         if (!discarded?.discarded) throw commandError("discard_partial");
+        count++;
       } catch (error) {
         // Closed targets need no unloading. Other failures must be visible, and
         // must not prevent the rest of a multi-tab selection from being tried.
         if (commandErrorCode(error) !== "no_tab") failed = true;
       }
     }
+    confirmed?.(count, context.window.incognito);
     if (failed) throw commandError("discard_partial");
   }
 

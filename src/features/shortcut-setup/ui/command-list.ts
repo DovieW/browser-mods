@@ -36,6 +36,7 @@ export function commandList(
       "Windows",
       "Navigation",
       "Media",
+      "Performance",
     ]) {
       const items = filtered.filter(
         (command) => commandCategory(command.name) === category,

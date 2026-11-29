@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add a performance dashboard with live tab state, charts for local system and Chrome metrics, and a short on-demand tab profiler.
+- Desktop helper 0.3.0 adds optional recording through browser shutdowns and configurable desktop alerts for sustained CPU or memory pressure on Kubuntu and Windows.
+
 ## 0.7.0 — 2026-11-13
 
 - Finish recent-tab switching after a configurable pause (1.5 seconds by default), so the next Older recent tab press returns to your last-used tab. Quick Older/Newer presses continue through the same stable list.

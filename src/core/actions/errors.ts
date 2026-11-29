@@ -5,6 +5,13 @@ const COMMAND_ERROR_MESSAGES = {
     "The active tab changed. Reopen Quick Bookmark and try again.",
   bookmark_unavailable:
     "This bookmark or folder is unavailable, managed by Chrome, or uses an unsupported address.",
+  performance_private:
+    "Open Browser Mods Performance in a regular Chrome window.",
+  profile_busy:
+    "A tab profile is already running. Finish it before starting another.",
+  profile_web_tab: "Select a regular HTTP or HTTPS page to profile.",
+  profile_permission:
+    "Chrome could not grant temporary access. Use the toolbar icon or the assigned shortcut on the page you want to profile.",
   no_window: "Open a regular Chrome window, then try again.",
   no_tab: "The tab or window closed. Choose an open tab and try again.",
   no_previous_tab: "No previous tab is available yet. Switch tabs first.",

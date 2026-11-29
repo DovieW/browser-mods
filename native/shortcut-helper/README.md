@@ -1,6 +1,6 @@
 # Browser Mods desktop helper
 
-The helper supports Google Chrome on **Kubuntu x64** and **Windows x64**. It checks for an existing Remote Desktop session and sends **Ctrl+Shift+P** to Bitwarden when enabled in Browser Mods. It runs on demand through Chrome Native Messaging.
+The helper supports Google Chrome on **Kubuntu x64** and **Windows x64**. It checks for an existing Remote Desktop session and sends **Ctrl+Shift+P** to Bitwarden when enabled in Browser Mods. It runs on demand through Chrome Native Messaging and can also run an optional browser performance recorder independently of Chrome.
 
 ## Install a release
 
@@ -25,6 +25,17 @@ The installer registers the Chrome host for the current user. In the RDP downloa
 With desktop helper 0.2.0 or newer, Browser Mods checks the focused portal tab before downloading and again when you return to that tab. An established TCP connection owned by Remmina on Kubuntu or Remote Desktop Connection (`mstsc.exe`) on Windows counts as active. The check uses standard RDP (3389) and RD Gateway (443) ports. It suits a single desktop workflow and does not identify the destination. The check reports only whether a connection is active. An unavailable or older helper leaves the existing download and duplicate protection behavior in effect.
 
 The RDP helper runs the shortcut only in a tracked work sign-in tab that is active in the focused Chrome window. If Bitwarden is locked, focus is elsewhere, or the form differs, take over manually. MFA always uses the user's chosen method. The native helper receives no usernames, passwords or URLs.
+
+## Performance recorder
+
+Install helper 0.3.0 or newer with the extension ID as above. From Browser Mods, open **Performance**, grant desktop helper access, and select **Start desktop recorder**. Kubuntu uses a user systemd service linked to the graphical session. Windows uses a per-user scheduled task that starts at sign-in. Windows notifications use the current user's Start menu shortcut. Kubuntu notifications use the desktop's `notify-send` command. The dashboard has a **Send test notification** button.
+
+The helper keeps numeric system-wide and Chrome-process metrics in its per-user install directory under `performance/`. Recording samples every 15 seconds. Chrome can be closed, frozen, or restarted while the recorder runs. Private windows contribute to the aggregate OS metrics. The helper saves no tab information and uses no network, elevated privileges, or instrumentation inside Chrome.
+
+Pause keeps autostart configured while suspending collection. Stop removes the recorder's autostart registration. Rolling history is limited to the last seven days and 50 MB, with retention applied during recording or when the helper opens history. Use **Stop and turn off at login** before upgrading a running Windows recorder or uninstalling Browser Mods. If Chrome is unavailable, stop it and disable autostart from the OS.
+
+- Kubuntu: `systemctl --user disable --now browser-mods-performance.service`.
+- Windows: In Task Scheduler, stop and delete **Dovie Browser Mods Performance**.
 
 ## Build and release
 
