@@ -315,13 +315,8 @@ function App({
   }
   return (
     <div
-      className={`workspace ${mode === "options" ? "options" : "palette-workspace"}`}
+      className={`workspace ${mode === "options" ? "options-workspace" : "palette-workspace"}`}
     >
-      {mode === "options" && (
-        <header>
-          <h1>Browser Mods</h1>
-        </header>
-      )}
       {error && (
         <div role="alert" className="error">
           {error}

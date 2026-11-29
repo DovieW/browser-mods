@@ -9,6 +9,7 @@ import { hasRdpToolbarTool } from "../../rdp-download/public-ui";
 import type { WorkspacePort } from "../adapters/browser";
 import { actionSection, type Preferences } from "../domain/preferences";
 import { defaultOptionsPage, optionsHash } from "./model";
+import { WorkspaceBrand } from "./workspace-brand";
 
 type SourceTab = Awaited<ReturnType<WorkspacePort["currentTab"]>>;
 
@@ -105,10 +106,7 @@ export function ToolbarPopup({ port }: { port: WorkspacePort }) {
   return (
     <div className="popup-workspace">
       <header className="workspace-toolbar popup-toolbar">
-        <h1>
-          <img src="logo48.png" alt="" width={28} height={28} />
-          Dovie’s Browser Mods
-        </h1>
+        <WorkspaceBrand />
         {ready && (
           <button
             onClick={() =>

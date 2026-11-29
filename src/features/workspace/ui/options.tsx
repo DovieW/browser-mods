@@ -1,6 +1,7 @@
 import { TabSettingsPanel } from "../../tabs/public-options";
 import { LinkRulesSettings } from "../../link-rules/public-options";
 import { PopupItems } from "./popup-items";
+import { WorkspaceBrand } from "./workspace-brand";
 import { Input } from "../../../ui/input";
 import { Checkbox } from "../../../ui/checkbox";
 import { Select } from "../../../ui/select";
@@ -175,6 +176,19 @@ export function Options({
   );
   return (
     <>
+      <header className="settings-header">
+        <WorkspaceBrand />
+        <Input
+          className="settings-search"
+          type="search"
+          aria-label="Search settings"
+          placeholder="Search settings…"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
+        />
+      </header>
       <div className="settings-layout">
         <nav aria-label="Options sections" className="navigation">
           {Object.entries(optionsSections).map(([section, children], index) => {
@@ -232,17 +246,6 @@ export function Options({
           })}
         </nav>
         <main>
-          <label className="field">
-            Search settings
-            <Input
-              type="search"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-              }}
-              placeholder="Search features, shortcuts, permissions…"
-            />
-          </label>
           {query.trim() ? (
             <section aria-label="Settings results">
               {settings

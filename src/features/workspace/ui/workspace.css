@@ -116,15 +116,17 @@ a {
 .popup-toolbar {
   justify-content: space-between;
 }
-.popup-toolbar h1 {
+.workspace-brand {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 16px;
 }
-.popup-toolbar h1 img {
+.workspace-brand img {
   flex: none;
+}
+.popup-toolbar .workspace-brand {
+  font-size: 16px;
 }
 .curated-popup {
   flex: 1;
@@ -251,30 +253,37 @@ kbd {
   border-radius: 6px;
   margin: 8px 12px;
 }
-.options {
+/* Radix adjusts the body margins when it locks scrolling. Center the inner shell. */
+.options-workspace {
+  --settings-header-height: 60px;
   max-width: 1220px;
-  padding: 0 20px;
+  padding-inline: 40px;
   margin: auto;
 }
-.options > header {
+.settings-header {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 16px 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: var(--settings-header-height);
+  padding-block: 12px;
   background: var(--workspace-bg);
   border-bottom: 1px solid var(--workspace-border);
 }
-.options > header h1 {
-  margin: 0;
+.settings-search {
+  flex: 0 1 20rem;
 }
 .settings-layout {
   grid-template-columns: 222px minmax(0, 1fr);
 }
 .settings-layout nav {
   position: sticky;
-  top: 54px;
+  top: var(--settings-header-height);
   align-self: start;
-  max-height: calc(100dvh - 54px);
+  max-height: calc(100dvh - var(--settings-header-height));
   background: var(--workspace-bg);
 }
 .settings-layout main {
@@ -282,7 +291,7 @@ kbd {
   padding: 0 18px 18px;
 }
 .settings-layout [id] {
-  scroll-margin-top: 68px;
+  scroll-margin-top: calc(var(--settings-header-height) + 14px);
 }
 .settings-layout h2 {
   margin-top: 10px;
@@ -390,8 +399,21 @@ kbd {
   .settings-layout main {
     padding-inline: 0;
   }
-  .options {
-    padding-inline: 12px;
+  .options-workspace {
+    padding-inline: 24px;
+  }
+}
+
+@media (max-width: 420px) {
+  .options-workspace {
+    --settings-header-height: 96px;
+  }
+  .settings-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .settings-search {
+    flex-basis: 100%;
   }
 }
 

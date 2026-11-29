@@ -11,6 +11,7 @@ const path = require("node:path");
   const context = await chromium.launchPersistentContext(profile, {
     channel: "chromium",
     headless: true,
+    ignoreDefaultArgs: ["--hide-scrollbars"],
     args: [
       `--disable-extensions-except=${extension}`,
       `--load-extension=${extension}`,
@@ -67,6 +68,23 @@ const path = require("node:path");
       await heading(leaf).waitFor();
     };
     await heading("Tab switching").waitFor();
+    const settingsHeader = options.getByRole("banner");
+    const brand = settingsHeader.getByRole("heading", {
+      name: "Dovie’s Browser Mods",
+    });
+    const searchSettings = settingsHeader.getByRole("searchbox", {
+      name: "Search settings",
+    });
+    assert.equal(
+      await brand.locator("img").evaluate(async (icon) => {
+        await icon.decode();
+        return icon.naturalWidth;
+      }),
+      48,
+    );
+    assert.ok(
+      (await brand.boundingBox()).x < (await searchSettings.boundingBox()).x,
+    );
     const pause = options.getByLabel("Pause before a fresh switch (seconds)");
     await pause.fill("2.75");
     await pause.press("Tab");
@@ -196,6 +214,36 @@ const path = require("node:path");
       ),
     );
     await open("Appearance & controls", "Command palette");
+    const paletteSearch = options.getByRole("combobox", {
+      name: "Palette search",
+      exact: true,
+    });
+    const horizontalLayout = () =>
+      options
+        .locator(".workspace > header, .settings-layout nav, main")
+        .evaluateAll((elements) =>
+          elements.map((element) => {
+            const { x, width } = element.getBoundingClientRect();
+            return { x, width };
+          }),
+        );
+    const originalViewport = options.viewportSize();
+    for (const width of [1440, 520]) {
+      await options.setViewportSize({ width, height: 700 });
+      await paletteSearch.scrollIntoViewIfNeeded();
+      const closed = await horizontalLayout();
+      await paletteSearch.press("Enter");
+      await list.waitFor();
+      await options.locator("body[data-scroll-locked]").waitFor();
+      assert.deepEqual(await horizontalLayout(), closed);
+      await options.keyboard.press("Escape");
+      await list.waitFor({ state: "hidden" });
+      await options
+        .locator("body[data-scroll-locked]")
+        .waitFor({ state: "detached" });
+      assert.deepEqual(await horizontalLayout(), closed);
+    }
+    await options.setViewportSize(originalViewport);
     const visibility = options
       .locator(".custom-row")
       .filter({ hasText: "Copy screenshot with URL" });
