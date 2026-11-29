@@ -7,10 +7,23 @@ import type { Tab } from "../../../contracts/browser";
 export function discardHostname(url: string) {
   try {
     const parsed = new URL(url);
-    return /^https?:$/.test(parsed.protocol) ? parsed.hostname : "";
+    return /^https?:$/.test(parsed.protocol)
+      ? parsed.hostname.replace(/\.$/, "")
+      : "";
   } catch {
     return "";
   }
+}
+
+export function matchesDiscardHostname(
+  hostname: string,
+  domain: string,
+  includeSubdomains: boolean,
+) {
+  return (
+    hostname === domain ||
+    (includeSubdomains && hostname.endsWith(`.${domain}`))
+  );
 }
 
 export function discardProtection(tab: Tab, options: DiscardOptions) {

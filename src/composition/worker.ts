@@ -18,6 +18,12 @@ import { createTabs } from "../features/tabs/public";
 import { createClipboard } from "../features/clipboard/public";
 import { createMedia } from "../features/media/public";
 import { internalCommandId, type CommandId } from "../core/actions/catalog";
+
+const domainDiscardCommands = [
+  "discard-domain-tabs",
+  "discard-domain-and-subdomain-tabs",
+];
+
 export function createWorker(chrome: BrowserPort) {
   const scope = listenerScope();
   const NONE = -1;
@@ -64,12 +70,24 @@ export function createWorker(chrome: BrowserPort) {
     await chrome.storage.session.remove("lastError");
     await chrome.action.setBadgeText({ text: "" });
   }
+  function captureDiscardSource() {
+    return chrome.tabs
+      .query({ active: true, lastFocusedWindow: true, windowType: "normal" })
+      .then(
+        ([tab]) => tab,
+        () => undefined,
+      );
+  }
   const handlers: Record<CommandId, CommandHandler> = {
     "open-palette": () => openPalette(chrome),
     "save-bookmark": () => openPalette(chrome, "folders"),
     "open-bookmark": () => openPalette(chrome, "bookmarks"),
     "duplicate-tab": duplicateTabs,
     "discard-tabs": discardTabs,
+    "discard-domain-tabs": (context, _granted, tab) =>
+      tabs.discardDomain(context, false, tab),
+    "discard-domain-and-subdomain-tabs": (context, _granted, tab) =>
+      tabs.discardDomain(context, true, tab),
     "pin-tab": (context) =>
       setPinned(context.selected, !context.selected.every((tab) => tab.pinned)),
     "go-incognito": async (context) => {
@@ -150,6 +168,10 @@ export function createWorker(chrome: BrowserPort) {
     });
     scope.listen(chrome.commands.onCommand, (browserId, tab) => {
       const command = internalCommandId(browserId);
+      const capture =
+        domainDiscardCommands.includes(command) && !tab
+          ? captureDiscardSource()
+          : undefined;
       // Request in the user gesture, before awaiting context or the command queue.
       const permission =
         command === "pause-all-tabs"
@@ -157,9 +179,11 @@ export function createWorker(chrome: BrowserPort) {
               .request({ origins: MEDIA_ORIGINS })
               .catch(() => false)
           : Promise.resolve(undefined);
-      enqueueCommand(async () =>
-        runCommand(command, await permission, tab),
-      ).catch((error: unknown) => reportError(command, error).catch(() => {}));
+      enqueueCommand(async () => {
+        const source = capture ? await capture : tab;
+        if (capture && !source) throw commandError("no_tab");
+        await runCommand(command, await permission, source);
+      }).catch((error: unknown) => reportError(command, error).catch(() => {}));
     });
 
     scope.listen(chrome.runtime.onMessage, (raw: unknown, sender, respond) => {
@@ -182,21 +206,25 @@ export function createWorker(chrome: BrowserPort) {
         !sender.url?.startsWith(chrome.runtime.getURL(""))
       )
         return;
+      const isLauncher = sender.url.startsWith(
+        chrome.runtime.getURL("launcher.html"),
+      );
+      const domainSource =
+        message.type === "run-command" &&
+        domainDiscardCommands.includes(message.command)
+          ? isLauncher
+            ? Promise.resolve(sender.tab)
+            : captureDiscardSource()
+          : undefined;
       enqueueCommand(async () => {
         if (!(await authorizeLauncher(sender)))
           throw commandError("invalid_target");
-        if (
-          sender.tab &&
-          sender.url?.startsWith(chrome.runtime.getURL("launcher.html"))
-        ) {
+        if (sender.tab && isLauncher) {
           const context = await commandContext();
           if (context.active?.id !== sender.tab.id)
             throw commandError("invalid_target");
         }
         if (message.type === "bookmark") {
-          const isLauncher = sender.url?.startsWith(
-            chrome.runtime.getURL("launcher.html"),
-          );
           if (
             !isLauncher &&
             sender.url?.split(/[?#]/, 1)[0] !==
@@ -233,7 +261,9 @@ export function createWorker(chrome: BrowserPort) {
             message.command === "pause-all-tabs"
               ? await chrome.permissions.contains({ origins: MEDIA_ORIGINS })
               : undefined;
-          await runCommand(message.command, granted);
+          const source = domainSource ? await domainSource : undefined;
+          if (domainSource && !source) throw commandError("no_tab");
+          await runCommand(message.command, granted, source);
         } else {
           const context = await commandContext();
           const tab = await chrome.tabs.get(message.tabId);

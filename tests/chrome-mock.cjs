@@ -140,11 +140,15 @@ function createHarness(options = {}) {
       async query(query = {}) {
         return clone(
           tabs.filter((tab) =>
-            Object.entries(query).every(([key, value]) =>
-              key === "currentWindow"
-                ? tab.windowId === lastFocused
-                : tab[key] === value,
-            ),
+            Object.entries(query).every(([key, value]) => {
+              if (key === "currentWindow" || key === "lastFocusedWindow")
+                return (tab.windowId === lastFocused) === value;
+              if (key === "windowType")
+                return (
+                  windows.find(({ id }) => id === tab.windowId)?.type === value
+                );
+              return tab[key] === value;
+            }),
           ),
         );
       },

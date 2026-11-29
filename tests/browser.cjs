@@ -857,7 +857,7 @@ const http = require("node:http");
       popup.on("pageerror", (error) => errors.push(error.message));
       await popup.goto(`chrome-extension://${id}/legacy.html`);
       await popup.locator(".shortcut-item").first().waitFor();
-      assert.equal(await popup.locator(".shortcut-item").count(), 27);
+      assert.equal(await popup.locator(".shortcut-item").count(), 29);
       assert.equal(await popup.locator("#backupTools").isVisible(), false);
       assert.equal(await popup.locator("#audioSection").isVisible(), false);
       assert.equal(
@@ -927,7 +927,7 @@ const http = require("node:http");
           async (key) => (await chrome.storage.sync.get(key))[key],
           key,
         );
-        assert.equal(Object.keys(original.bindings).length, 27);
+        assert.equal(Object.keys(original.bindings).length, 29);
         await popup.reload();
         await popup
           .locator("#memorySummary")

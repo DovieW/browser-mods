@@ -20,6 +20,15 @@ export const commands = {
     shortcutGroup: "TABS",
     description: "Unload highlighted tab(s), keeping them open",
   },
+  "discard-domain-tabs": {
+    shortcutGroup: "TABS",
+    description: "Unload every eligible tab on the current hostname",
+  },
+  "discard-domain-and-subdomain-tabs": {
+    shortcutGroup: "TABS",
+    description:
+      "Unload every eligible tab on the current hostname and its subdomains",
+  },
   "pin-tab": {
     shortcutGroup: "TABS",
     suggested_key: "Alt+Shift+P",

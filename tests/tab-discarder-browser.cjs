@@ -24,6 +24,8 @@ const path = require("node:path");
       channel: "chromium",
       viewport: null,
       args: [
+        "--no-proxy-server",
+        "--host-resolver-rules=MAP *.test 127.0.0.1",
         "--enable-features=AllowDevtoolsConnectedDiscard",
         `--disable-extensions-except=${extension}`,
         `--load-extension=${extension}`,
@@ -171,6 +173,93 @@ const path = require("node:path");
     );
     console.log(
       "PASS Tab Discarder filters, custom selection, foreground and pinned unload, and navigation recheck",
+    );
+
+    const domainTabs = await worker.evaluate(async (port) => {
+      const primary = `http://work.test:${port}`;
+      const first = await chrome.windows.create({ url: primary + "/source" });
+      const [source] = await chrome.tabs.query({ windowId: first.id });
+      const subdomain = await chrome.tabs.create({
+        windowId: first.id,
+        active: false,
+        url: `http://docs.work.test:${port}/nested`,
+      });
+      const second = await chrome.windows.create({ url: primary + "/second" });
+      const [matching] = await chrome.tabs.query({ windowId: second.id });
+      await chrome.windows.update(first.id, { focused: true });
+      return {
+        source: source.id,
+        matching: matching.id,
+        subdomain: subdomain.id,
+      };
+    }, port);
+    const waitLoaded = (ids) =>
+      page.waitForFunction(async (ids) => {
+        const tabs = await Promise.all(ids.map((id) => chrome.tabs.get(id)));
+        return tabs.every(
+          (tab) =>
+            tab.status === "complete" && !tab.discarded && !tab.pendingUrl,
+        );
+      }, ids);
+    await waitLoaded([
+      domainTabs.source,
+      domainTabs.matching,
+      domainTabs.subdomain,
+    ]);
+    const run = (command) =>
+      page.evaluate(
+        (command) =>
+          chrome.runtime.sendMessage({
+            target: "background",
+            type: "run-command",
+            command,
+          }),
+        command,
+      );
+    const sourceUrl = `http://work.test:${port}/source`;
+    const matchingUrl = `http://work.test:${port}/second`;
+    const subdomainUrl = `http://docs.work.test:${port}/nested`;
+    const waitForCurrent = (url) =>
+      page.waitForFunction(
+        async (url) => {
+          const [active] = await chrome.tabs.query({
+            active: true,
+            lastFocusedWindow: true,
+            windowType: "normal",
+          });
+          return (
+            active?.url === url &&
+            active.status === "complete" &&
+            !active.pendingUrl
+          );
+        },
+        url,
+        { timeout: 8000 },
+      );
+    const tabAt = (url) =>
+      worker.evaluate(async (url) => {
+        const tabs = await chrome.tabs.query({ windowType: "normal" });
+        return tabs.find((tab) => tab.url === url);
+      }, url);
+    await waitForCurrent(sourceUrl);
+    assert.deepEqual(await run("discard-domain-tabs"), { ok: true });
+    const sourceTab = await tabAt(sourceUrl);
+    assert.equal(sourceTab.discarded, true);
+    assert.equal((await tabAt(matchingUrl)).discarded, true);
+    assert.equal((await tabAt(subdomainUrl)).discarded, false);
+    const newSourceUrl = `http://work.test:${port}/new-source`;
+    await worker.evaluate(
+      (url) => chrome.windows.create({ url, focused: true }),
+      newSourceUrl,
+    );
+    await waitForCurrent(newSourceUrl);
+    assert.deepEqual(await run("discard-domain-and-subdomain-tabs"), {
+      ok: true,
+    });
+    assert.equal((await tabAt(newSourceUrl)).discarded, true);
+    assert.equal((await tabAt(subdomainUrl)).discarded, true);
+    console.log(
+      "PASS domain unload actions across windows with explicit subdomain matching",
     );
   } finally {
     await context?.close();

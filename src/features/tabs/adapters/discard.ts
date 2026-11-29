@@ -1,11 +1,16 @@
-import type { Tab } from "../../../contracts/browser";
+import type { CommandContext, Tab } from "../../../contracts/browser";
 import type {
   DiscardPlan,
   DiscardSummary,
 } from "../../../contracts/tab-discard";
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import { createContextService } from "../../../platform/chrome/context";
-import { discardProtection } from "../domain/discard";
+import { commandError } from "../../../core/actions/errors";
+import {
+  discardHostname,
+  discardProtection,
+  matchesDiscardHostname,
+} from "../domain/discard";
 
 type Port = Pick<BrowserPort, "tabs" | "windows" | "tabGroups">;
 
@@ -37,17 +42,15 @@ export async function parkActiveTab(
 export function createBatchDiscard(chrome: Port) {
   const { normalWindows, safeGetTab } = createContextService(chrome);
 
-  return async (
-    plan: DiscardPlan,
+  async function execute(
     incognito: boolean,
-  ): Promise<DiscardSummary> => {
+    planFor: (tabs: ReadonlyMap<number, Tab[]>) => DiscardPlan,
+  ): Promise<DiscardSummary> {
     const allowed = new Set(
       (await normalWindows())
         .filter((window) => window.incognito === incognito)
         .map((window) => window.id),
     );
-    const requested = new Map(plan.tabs.map((tab) => [tab.id, tab]));
-    const targets = new Set(requested.keys());
     const skipped: Record<string, number> = {};
     const skip = (reason: string) => {
       skipped[reason] = (skipped[reason] ?? 0) + 1;
@@ -59,6 +62,9 @@ export function createBatchDiscard(chrome: Port) {
       group.push(tab);
       byWindow.set(tab.windowId, group);
     }
+    const plan = planFor(byWindow);
+    const requested = new Map(plan.tabs.map((tab) => [tab.id, tab]));
+    const targets = new Set(requested.keys());
 
     const accepted = new Map<number, { windowId: number; url: string }>();
     for (const [windowId, tabs] of byWindow) {
@@ -147,5 +153,62 @@ export function createBatchDiscard(chrome: Port) {
       if (changed) skipped["Reloaded, changed, or closed"] = changed;
     }
     return { discarded, skipped };
+  }
+
+  async function discardDomain(
+    context: CommandContext,
+    includeSubdomains: boolean,
+    invokedTab?: chrome.tabs.Tab,
+  ) {
+    const { active, window } = context;
+    if (!active) throw commandError("no_tab");
+    const source = invokedTab ?? active;
+    const domain = discardHostname(source.url ?? "");
+    if (!domain) throw commandError("no_web_url");
+    if (
+      source.id !== active.id ||
+      source.url !== active.url ||
+      source.windowId !== window.id ||
+      active.pendingUrl
+    )
+      throw commandError("discard_source_changed");
+    const result = await execute(window.incognito, (windows) => {
+      const current = windows.get(window.id)?.find((tab) => tab.active);
+      if (
+        current?.id !== active.id ||
+        current.url !== active.url ||
+        current.pendingUrl
+      )
+        throw commandError("discard_source_changed");
+
+      const tabs = [];
+      for (const windowTabs of windows.values()) {
+        for (const { id, windowId, url, discarded } of windowTabs) {
+          if (
+            !discarded &&
+            matchesDiscardHostname(
+              discardHostname(url),
+              domain,
+              includeSubdomains,
+            )
+          )
+            tabs.push({ id, windowId, url });
+        }
+      }
+      return {
+        tabs,
+        includeActive: true,
+        includePinned: true,
+        includeAudible: true,
+      };
+    });
+    if (Object.keys(result.skipped).length)
+      throw commandError("discard_partial");
+  }
+
+  return {
+    discardBatch: (plan: DiscardPlan, incognito: boolean) =>
+      execute(incognito, () => plan),
+    discardDomain,
   };
 }

@@ -8,6 +8,6 @@ export function createTabs(
   return {
     ...createTabHistory(chrome),
     ...createTabOperations(chrome),
-    discardBatch: createBatchDiscard(chrome),
+    ...createBatchDiscard(chrome),
   };
 }

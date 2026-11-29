@@ -25,6 +25,8 @@ const COMMAND_ERROR_MESSAGES = {
     "Some pages could not be paused. They may block access or have closed.",
   discard_partial:
     "Some selected tabs could not be unloaded. Chrome may block unloading, or the tabs may have changed. Check the selection and try again.",
+  discard_source_changed:
+    "The current tab changed. Return to the domain you want to unload and try again.",
   clipboard_failed: "Could not copy to the clipboard. Try the shortcut again.",
   screenshot_permission:
     "Chrome has not granted capture access to this tab. Focus the page and press the screenshot shortcut again.",

@@ -16,6 +16,64 @@ const metadata = (tabs) =>
     groupId,
   }));
 
+test("unload the current hostname across regular windows with an explicit subdomain variant", async () => {
+  for (const [command, expected] of [
+    ["discard-domain-tabs", [1, 2, 5]],
+    ["discard-domain-and-subdomain-tabs", [1, 2, 3, 5]],
+  ]) {
+    const h = createHarness({
+      windows: [
+        { id: 1, type: "normal", focused: true, incognito: false },
+        { id: 2, type: "normal", incognito: false },
+        { id: 3, type: "normal", incognito: true },
+      ],
+      tabs: [
+        {
+          id: 1,
+          active: true,
+          pinned: true,
+          url: "https://example.test/start",
+        },
+        { id: 2, audible: true, url: "http://example.test:8080/audio" },
+        { id: 3, url: "https://docs.example.test/" },
+        { id: 4, url: "https://unrelated.test/?url=example.test" },
+        {
+          id: 5,
+          windowId: 2,
+          active: true,
+          url: "https://example.test./second",
+        },
+        { id: 6, windowId: 2, url: "https://notexample.test/" },
+        {
+          id: 7,
+          windowId: 3,
+          active: true,
+          incognito: true,
+          url: "https://example.test/private",
+        },
+      ].map((tab) => ({ autoDiscardable: true, ...tab })),
+    });
+    const original = metadata(h.tabs);
+    await h.run(command);
+    assert.deepEqual(unloaded(h), expected);
+    assert.deepEqual(metadata(h.tabs), original);
+    assert.equal(h.tabs.find((tab) => tab.id === 6).active, true);
+  }
+});
+
+test("reject a domain command when the invoking tab changed", async () => {
+  const h = createHarness({
+    tabs: [{ id: 1, active: true, url: "https://different.test/" }],
+  });
+  await assert.rejects(
+    h.evaluate(
+      "runCommand('discard-domain-tabs',undefined,{id:1,windowId:1,url:'https://example.test/'})",
+    ),
+    { code: "discard_source_changed" },
+  );
+  assert.deepEqual(discardedCalls(h), []);
+});
+
 test("unload a sole active tab by opening a new tab, preserving its URL, pin and group", async () => {
   for (const properties of [{}, { pinned: true }, { groupId: 0 }]) {
     const h = createHarness({

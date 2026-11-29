@@ -12,7 +12,11 @@ import {
   loadDiscardTabs,
   showDiscardTab,
 } from "../adapters/discard-options";
-import { discardHostname, discardProtection } from "../domain/discard";
+import {
+  discardHostname,
+  discardProtection,
+  matchesDiscardHostname,
+} from "../domain/discard";
 
 const pageSize = 40;
 const initialFilters = {
@@ -96,8 +100,7 @@ export function TabDiscardPanel({
       const hostname = discardHostname(tab.url);
       if (
         domain &&
-        hostname !== domain &&
-        !(filters.subdomains && hostname.endsWith(`.${domain}`))
+        !matchesDiscardHostname(hostname, domain, filters.subdomains)
       )
         return [];
       if (
