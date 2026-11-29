@@ -25,7 +25,10 @@ export const featureRoutes = {
 } as const;
 
 export const optionsSections = {
-  Features: Object.values(featureRoutes).map(([, page]) => page),
+  Features: [
+    ...Object.values(featureRoutes).map(([, page]) => page),
+    "Link opening rules",
+  ],
   Shortcuts: ["Keyboard shortcuts", "Assignment history"],
   "Appearance & controls": ["Toolbar popup", "Command palette"],
   "Site access": [],
@@ -104,6 +107,11 @@ export const settings = [
     label: "Tab-switching behavior",
     page: "Tab switching",
     control: "tab-switching",
+  },
+  {
+    label: "Choose where links open by domain and source page",
+    page: "Link opening rules",
+    control: "link-opening-rules",
   },
   {
     label: "Desktop helper and RDP settings",

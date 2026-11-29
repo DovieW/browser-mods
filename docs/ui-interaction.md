@@ -24,6 +24,8 @@ Options opens on Tab switching. Its expandable sidebar keeps the selected leaf a
 
 Tab switching uses the existing synced settings and shows its controls directly. Keyboard shortcuts shows actual assignments and links to Chrome's shortcut editor. Assignment history and Shortcut backup are separate sidebar destinations that display the existing maintenance controls immediately. Assignment history records actual and desired keys with device revisions. Choosing to adopt this device's assignment creates a newer revision. Chrome owns actual assignment.
 
+**Features → Link opening rules** lets you add, edit, and remove rules. Enter a destination domain and optionally include its subdomains. Enter a source site or URL prefix to scope the rule. Leaving the source blank requests optional access to all HTTP and HTTPS websites. A denied or revoked grant leaves the rule saved and inactive with an **Allow site access** control. Rules stay on this device. The longest matching source path takes precedence, and an explicit source takes precedence over a rule for any website. Choose a foreground new tab, a background new tab, or the existing tab. Manual modifier clicks and middle-click retain Chrome's behavior.
+
 Interface backups use a versioned, strictly validated JSON envelope, a 64 KiB input limit, one sync write, and a local pre-import recovery snapshot. Import does not assign browser keys or grant permissions. Shortcut backups retain their existing separate format and safeguards. Optional site grants can be revoked from options.
 
 ## Engineering and verification

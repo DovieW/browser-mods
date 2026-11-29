@@ -428,3 +428,30 @@ kbd {
   font-family: monospace;
   font-weight: bold;
 }
+
+.link-rule-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+.link-rule-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  overflow-wrap: anywhere;
+}
+.link-rule-actions {
+  margin: 0;
+  justify-content: flex-end;
+}
+.link-rule-editor {
+  max-width: 540px;
+  margin-top: 16px;
+}
+@media (max-width: 540px) {
+  .link-rule-row {
+    grid-template-columns: 1fr;
+  }
+  .link-rule-actions {
+    justify-content: flex-start;
+  }
+}

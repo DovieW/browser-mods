@@ -1,4 +1,5 @@
 import { TabSettingsPanel } from "../../tabs/public-options";
+import { LinkRulesSettings } from "../../link-rules/public-options";
 import { PopupItems } from "./popup-items";
 import { Input } from "./input";
 import { RdpCard } from "../../rdp-download/public-ui";
@@ -468,6 +469,7 @@ export function Options({
                 </>
               )}
               {page === "Tab switching" && <TabSettingsPanel />}
+              {page === "Link opening rules" && <LinkRulesSettings />}
               {page === "RDP download helper" && (
                 <div id="rdp-settings" tabIndex={-1}>
                   <RdpCard url={rdpTab?.url ?? ""} tabId={rdpTab?.id} />

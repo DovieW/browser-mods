@@ -16,6 +16,8 @@ See [architecture](docs/architecture.md), [feature admission and performance pol
 
 Open **Options → Shortcuts → Keyboard shortcuts → Edit in Chrome**, or visit `chrome://extensions/shortcuts`, to assign keys. **Assignment history** shows differences from your saved setup. Assign **Open Browser Mods command palette** separately, then choose its placement in **Options → Appearance & controls → Command palette**.
 
+Use **Options → Features → Link opening rules** to choose where links to a domain open. Each rule can apply to a source website, a URL path prefix, or any website. Choose the current tab, a foreground tab, or a background tab.
+
 This README describes the current source. See [the changelog](CHANGELOG.md) for released and unreleased changes. To install a [GitHub release](https://github.com/DovieW/browser-mods/releases), extract its extension ZIP, enable **Developer mode** at `chrome://extensions`, choose **Load unpacked**, and select the extracted directory. Keep that directory at the same path when updating to preserve the unpacked extension ID and its settings. An unpacked copy can have different shortcut assignments from the installed Web Store version. GitHub releases and Chrome Web Store publication are separate.
 
 For a local unpacked build, run `npm run build -- --shortcut-labels /path/to/shortcuts-backup.json` to append your saved keys to their descriptions in Chrome’s shortcut settings. Commands with an empty or missing saved key show only the category and description. Chrome still controls the actual assignments.

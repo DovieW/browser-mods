@@ -54,6 +54,14 @@ Three alternating before/after runs on the Kubuntu IdeaPad compared `8301f5d` wi
 
 The popup reads its ordered sync preference and only looks up the active tab when a contextual item is enabled. Its storage listener detaches when the popup closes. Inline tab-switching settings listen for changes only while their pane is open. The redesign adds no permissions, polling, or persistent page code. The benchmark measures popup rendering and does not cover contextual tool latency or idle memory.
 
+## Link opening rules
+
+On the Kubuntu IdeaPad with Chromium 153.0.8010.12, 15 alternating clicks to the same local destination measured 69.5 ms p50 and 92.6 ms p95 for Chrome's native Ctrl-click. A plain click routed to a background tab measured 71.6 ms p50 and 86.1 ms p95. Both timings include Playwright dispatch and destination navigation. An earlier build measured a slower routed p95. The revised handler reads the current tab and rule storage concurrently. Repeat the local comparison with `MODS_LINK_RULES_PERF=1 node tests/link-rules-browser.cjs` after a build. These runs cover warm background-tab clicks and leave cold wake and large browser sessions unmeasured.
+
+With no rules the package registers no page scripts. Adding a source makes one query for matching open tabs and injects in batches of 16 while skipping tabs Chrome reports as frozen or discarded. Eligible tabs attach one click listener and a storage change listener without page scans or timers. A matching click that needs an override checks the live source and uses one Chrome tab operation. Removing the last eligible source unregisters the script and detaches existing listeners. The packaged fixture verifies registration scope and teardown, and an unchanged-manifest smoke test confirms a saved all-websites rule has no effect without a grant.
+
+The standard 15-open popup benchmark with no rules stayed below the review thresholds. On the same Chrome build, first open was 135.6 → 135.5 ms, warm p50 was 79.8 → 89.3 ms, and warm p95 was 106.0 → 124.4 ms in one before/after pair.
+
 ## Automated protections and limits
 
 - Lifecycle tests verify zero recurring tab queries/writes/injections during idle quiescence and removal of runtime listeners on disposal.
