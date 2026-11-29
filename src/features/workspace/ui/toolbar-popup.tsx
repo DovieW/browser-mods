@@ -104,8 +104,12 @@ export function ToolbarPopup({ port }: { port: WorkspacePort }) {
 
   return (
     <div className="popup-workspace">
-      {ready && (
-        <header className="workspace-toolbar popup-toolbar">
+      <header className="workspace-toolbar popup-toolbar">
+        <h1>
+          <img src="logo48.png" alt="" width={28} height={28} />
+          Dovie’s Browser Mods
+        </h1>
+        {ready && (
           <button
             onClick={() =>
               void openOptions(
@@ -115,8 +119,8 @@ export function ToolbarPopup({ port }: { port: WorkspacePort }) {
           >
             {items.length ? "Options" : "Customize popup"}
           </button>
-        </header>
-      )}
+        )}
+      </header>
       {error && (
         <p role="alert" className="error">
           {error}

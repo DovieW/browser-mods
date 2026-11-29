@@ -114,7 +114,17 @@ a {
   padding: 8px 12px;
 }
 .popup-toolbar {
-  justify-content: flex-end;
+  justify-content: space-between;
+}
+.popup-toolbar h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+}
+.popup-toolbar h1 img {
+  flex: none;
 }
 .curated-popup {
   flex: 1;
