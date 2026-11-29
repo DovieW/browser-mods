@@ -4,11 +4,7 @@ import {
 } from "../../../core/clipboard/screenshot-label";
 import { commands } from "../../../core/actions/catalog";
 
-export const popupTools = {
-  "tab-discarder": "Tab Discarder",
-  "playlist-duration": "YouTube playlist duration",
-  "rdp-tools": "RDP download helper",
-} as const;
+import { isPopupTool, type PopupModes } from "./popup-tools";
 
 const sections = [
   "Tabs",
@@ -27,6 +23,7 @@ export const preferenceDefaults = {
   ...screenshotLabelDefaults,
   pins: ["copy-url", "copy-screenshot", "switch-to-last-tab", "pause-all-tabs"],
   popupItems: [] as string[],
+  popupModes: {} as PopupModes,
   hidden: [] as string[],
   order: [] as string[],
   sections: [...sections] as string[],
@@ -81,9 +78,24 @@ export function parsePreferences(value: unknown): Preferences {
         p[key] = [...new Set(v as string[])].filter(
           (id) =>
             key !== "popupItems" ||
-            Object.hasOwn(popupTools, id) ||
+            isPopupTool(id) ||
             (id !== "open-palette" && Object.hasOwn(commands, id)),
         );
+    }
+  }
+  if (
+    "popupModes" in value &&
+    value.popupModes &&
+    typeof value.popupModes === "object" &&
+    !Array.isArray(value.popupModes)
+  ) {
+    p.popupModes = {};
+    for (const [id, mode] of Object.entries(value.popupModes) as [
+      string,
+      unknown,
+    ][]) {
+      if (isPopupTool(id) && (mode === "compact" || mode === "expanded"))
+        p.popupModes[id] = mode;
     }
   }
   return p;
@@ -105,6 +117,7 @@ export function validatePreferences(value: unknown): boolean {
     Object.keys(normalized).every(
       (k) =>
         ((k === "popupItems" ||
+          k === "popupModes" ||
           k === "bookmarkSearchUrls" ||
           Object.hasOwn(screenshotLabelDefaults, k)) &&
           !Object.hasOwn(value, k)) ||

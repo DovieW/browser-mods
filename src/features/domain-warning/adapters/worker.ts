@@ -6,13 +6,14 @@ import {
 } from "../domain/hosts";
 import {
   allowedOrigins,
+  dismissedHosts,
+  dismissedKey,
+  pendingKey,
   readDomainWarningSettings,
   settingsKey,
 } from "./storage";
 
 const channel = "domain-warning";
-const dismissedKey = "mods.domainWarning.dismissed";
-const pendingKey = "mods.domainWarning.pending";
 const maxPending = 64;
 const warningStorageBudget = 9 * 1024 * 1024;
 
@@ -67,13 +68,6 @@ export function registerDomainWarning() {
     await chrome.storage.session.set({ [pendingKey]: next });
     cachedWarnings = next;
     return next;
-  }
-
-  async function dismissedHosts() {
-    const stored: unknown = (await chrome.storage.session.get(dismissedKey))[
-      dismissedKey
-    ];
-    return Array.isArray(stored) ? (stored as string[]) : [];
   }
 
   async function warn(tabId: number, url: string, incognito: boolean) {

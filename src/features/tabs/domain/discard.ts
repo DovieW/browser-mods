@@ -1,6 +1,8 @@
 import {
   maxDiscardUrlLength,
   type DiscardOptions,
+  type DiscardTarget,
+  type PopupDiscardSource,
 } from "../../../contracts/tab-discard";
 import type { Tab } from "../../../contracts/browser";
 
@@ -40,4 +42,13 @@ export function discardProtection(tab: Tab, options: DiscardOptions) {
   if (tab.pinned && !options.includePinned) return "Pinned";
   if (tab.audible && !options.includeAudible) return "Playing audio";
   return "";
+}
+
+export function matchesPopupDiscardScope(
+  tab: DiscardTarget,
+  source: PopupDiscardSource,
+) {
+  if (source.scope === "window") return tab.windowId === source.windowId;
+  const domain = discardHostname(source.url);
+  return !!domain && discardHostname(tab.url) === domain;
 }

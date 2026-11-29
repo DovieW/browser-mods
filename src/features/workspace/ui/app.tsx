@@ -37,11 +37,13 @@ function App({
   mode,
   Settings,
   initialScope,
+  backToToolbar,
 }: {
   port: WorkspacePort;
   mode: "popup" | "options" | "launcher";
   Settings: ComponentType<OptionsProps> | undefined;
   initialScope: "" | BookmarkScope;
+  backToToolbar: (() => void) | undefined;
 }) {
   const [prefs, setPrefs] = useState<Preferences>({ ...preferenceDefaults });
   const [ready, setReady] = useState(false),
@@ -449,12 +451,15 @@ function App({
       ) : (
         <>
           <header className="workspace-toolbar">
-            {scope && (
+            {(scope || backToToolbar) && (
               <button
                 onClick={() => {
-                  setScope("");
-                  setQuery("");
-                  input.current?.focus();
+                  if (backToToolbar) backToToolbar();
+                  else {
+                    setScope("");
+                    setQuery("");
+                    input.current?.focus();
+                  }
                 }}
               >
                 Back
@@ -502,6 +507,7 @@ function App({
                 if (e.key === "Escape") {
                   e.preventDefault();
                   if (query) setQuery("");
+                  else if (backToToolbar) backToToolbar();
                   else if (scope) setScope("");
                   else close();
                 }
@@ -606,10 +612,12 @@ export function mountWorkspace({
   mode,
   Settings,
   initialScope = "",
+  backToToolbar,
 }: {
   mode: "popup" | "options" | "launcher";
   Settings?: ComponentType<OptionsProps>;
   initialScope?: "" | BookmarkScope;
+  backToToolbar?: () => void;
 }) {
   const port = workspaceBrowser();
   const container = document.getElementById("app");
@@ -622,13 +630,13 @@ export function mountWorkspace({
       mode={mode}
       Settings={Settings}
       initialScope={initialScope}
+      backToToolbar={backToToolbar}
     />,
   );
-  window.addEventListener(
-    "pagehide",
-    () => {
-      root.unmount();
-    },
-    { once: true },
-  );
+  const dispose = () => {
+    window.removeEventListener("pagehide", dispose);
+    root.unmount();
+  };
+  window.addEventListener("pagehide", dispose, { once: true });
+  return dispose;
 }

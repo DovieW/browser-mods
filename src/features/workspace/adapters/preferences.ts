@@ -29,6 +29,16 @@ export async function savePreference<K extends keyof Preferences>(
     [prefix + key]: parsePreferences({ [key]: value })[key],
   });
 }
+export async function savePopupLayout(
+  items: string[],
+  modes: Preferences["popupModes"],
+) {
+  const next = parsePreferences({ popupItems: items, popupModes: modes });
+  await chrome.storage.sync.set({
+    [prefix + "popupItems"]: next.popupItems,
+    [prefix + "popupModes"]: next.popupModes,
+  });
+}
 export function watchPreferences(callback: () => void) {
   const listener = (
     changes: Record<string, chrome.storage.StorageChange>,

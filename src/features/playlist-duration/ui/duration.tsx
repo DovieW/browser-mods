@@ -10,17 +10,28 @@ export function PlaylistDurationCard({
   target,
   tabId,
   openPlaylist,
+  expanded = true,
+  example = false,
+  showTitle = true,
 }: {
   target: PlaylistTab;
   tabId: number;
   openPlaylist: (url: string) => Promise<unknown>;
+  expanded?: boolean;
+  example?: boolean;
+  showTitle?: boolean;
 }) {
-  const [result, setResult] = useState<PlaylistDuration | null>(null);
+  const [result, setResult] = useState<PlaylistDuration | null>(
+    example
+      ? { seconds: 5055, entries: 13, counted: 12, complete: false, more: true }
+      : null,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loadMore, setLoadMore] = useState(false);
   const [request, setRequest] = useState(0);
   useEffect(() => {
+    if (example) return;
     let alive = true;
     setBusy(true);
     setError("");
@@ -43,18 +54,19 @@ export function PlaylistDurationCard({
     return () => {
       alive = false;
     };
-  }, [tabId, target.list, target.page, loadMore, request]);
+  }, [tabId, target.list, target.page, loadMore, request, example]);
   function recalculate(more: boolean) {
     setLoadMore(more);
     setRequest((value) => value + 1);
   }
   const showPlaylist = target.page === "watch" && !result?.complete;
+  const Frame = showTitle ? "section" : "div";
   return (
-    <section
+    <Frame
       className="context playlist-duration"
-      aria-label="YouTube playlist duration"
+      aria-label={showTitle ? "YouTube playlist duration" : undefined}
     >
-      <h2>Playlist duration</h2>
+      {showTitle && <h2>Playlist duration</h2>}
       <div role="status" aria-atomic="true">
         {busy ? (
           <p>{loadMore ? "Loading more videos…" : "Reading playlist…"}</p>
@@ -72,7 +84,7 @@ export function PlaylistDurationCard({
                 {result.counted > 0 &&
                   ` · ${result.complete ? "Total" : "Subtotal"} · ${result.counted} ${result.counted === 1 ? "video" : "videos"}`}
               </p>
-              {result.entries > result.counted && (
+              {expanded && result.entries > result.counted && (
                 <p className="muted">
                   {result.entries - result.counted} loaded{" "}
                   {result.entries - result.counted === 1
@@ -81,7 +93,8 @@ export function PlaylistDurationCard({
                   no readable duration.
                 </p>
               )}
-              {!result.complete &&
+              {expanded &&
+                !result.complete &&
                 !result.more &&
                 !showPlaylist &&
                 result.entries === result.counted && (
@@ -89,7 +102,7 @@ export function PlaylistDurationCard({
                     The loaded entries don’t match YouTube’s playlist count.
                   </p>
                 )}
-              {(result.more || showPlaylist) && (
+              {expanded && (result.more || showPlaylist) && (
                 <p className="muted">
                   {showPlaylist
                     ? "The watch sidebar may only show part of the playlist."
@@ -103,7 +116,7 @@ export function PlaylistDurationCard({
         )}
       </div>
       {!busy &&
-        (result?.more && target.page === "playlist" ? (
+        (expanded && result?.more && target.page === "playlist" ? (
           <button
             type="button"
             onClick={() => {
@@ -122,7 +135,7 @@ export function PlaylistDurationCard({
             Recalculate
           </button>
         ))}
-      {!busy && showPlaylist && (
+      {expanded && !busy && showPlaylist && (
         <button
           type="button"
           onClick={() => {
@@ -136,6 +149,6 @@ export function PlaylistDurationCard({
           Open playlist page
         </button>
       )}
-    </section>
+    </Frame>
   );
 }

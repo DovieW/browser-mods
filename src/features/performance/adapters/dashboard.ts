@@ -260,3 +260,33 @@ export const dashboardPort = {
 export type InventoryTab = Awaited<
   ReturnType<typeof dashboardPort.tabs>
 >[number];
+
+export async function recorderSnapshot(
+  signal: AbortSignal,
+): Promise<Recorder | undefined> {
+  if (!(await dashboardPort.allowed()) || signal.aborted) return;
+  return new Promise((resolve) => {
+    const controller = openRecorder({
+      ready: (value) => {
+        finish(value);
+      },
+      state: () => {},
+      disconnected: () => {
+        finish();
+      },
+    });
+    const timer = setTimeout(() => {
+      finish();
+    }, 1200);
+    const abort = () => {
+      finish();
+    };
+    function finish(value?: Recorder) {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      resolve(value);
+      controller.disconnect();
+    }
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}

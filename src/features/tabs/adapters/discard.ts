@@ -212,7 +212,21 @@ export function createBatchDiscard(
 
   return {
     discardBatch: (plan: DiscardPlan, incognito: boolean) =>
-      execute(incognito, () => plan),
+      execute(incognito, (windows) => {
+        const source = plan.popupSource;
+        if (source) {
+          const current = windows
+            .get(source.windowId)
+            ?.find((tab) => tab.active);
+          if (
+            current?.id !== source.id ||
+            current.url !== source.url ||
+            current.pendingUrl
+          )
+            throw commandError("discard_source_changed");
+        }
+        return plan;
+      }),
     discardDomain,
   };
 }

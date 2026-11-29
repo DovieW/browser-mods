@@ -10,7 +10,11 @@ export type DiscardOptions = {
 
 export type DiscardTarget = { id: number; windowId: number; url: string };
 
-export type DiscardPlan = DiscardOptions & { tabs: DiscardTarget[] };
+export type PopupDiscardSource = DiscardTarget & { scope: "window" | "domain" };
+export type DiscardPlan = DiscardOptions & {
+  tabs: DiscardTarget[];
+  popupSource?: PopupDiscardSource;
+};
 
 export type DiscardSummary = {
   discarded: number;
@@ -34,6 +38,21 @@ export function parseDiscardPlan(value: unknown): DiscardPlan | undefined {
     plan.tabs.length > maxDiscardBatch
   )
     return;
+  let popupSource: PopupDiscardSource | undefined;
+  if (plan.popupSource !== undefined) {
+    const source = plan.popupSource;
+    if (!source || typeof source !== "object") return;
+    const { id, windowId, url, scope } = source as Partial<PopupDiscardSource>;
+    if (
+      !validId(id) ||
+      !validId(windowId) ||
+      typeof url !== "string" ||
+      url.length > maxDiscardUrlLength ||
+      (scope !== "window" && scope !== "domain")
+    )
+      return;
+    popupSource = { id, windowId, url, scope };
+  }
   const tabs = new Map<number, DiscardTarget>();
   for (const raw of plan.tabs as unknown[]) {
     if (!raw || typeof raw !== "object") return;
@@ -57,5 +76,6 @@ export function parseDiscardPlan(value: unknown): DiscardPlan | undefined {
       ? {}
       : { sourceTabId: plan.sourceTabId }),
     tabs: [...tabs.values()],
+    ...(popupSource ? { popupSource } : {}),
   };
 }

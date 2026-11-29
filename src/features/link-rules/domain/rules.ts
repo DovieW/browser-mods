@@ -208,19 +208,27 @@ export function rulesForPage(
     });
 }
 
+export function matchesSourcePath(
+  site: ReturnType<typeof sourceSite>,
+  source: URL,
+) {
+  const defaultPort = source.protocol === "https:" ? "443" : "80";
+  return (
+    !site ||
+    ((site.port === "" || site.port === (source.port || defaultPort)) &&
+      source.pathname.startsWith(site.path))
+  );
+}
+
 export function selectRule(
   choices: ReturnType<typeof rulesForPage>,
   source: URL,
   target: URL,
 ) {
-  return choices.find(({ rule, site }) => {
-    const defaultPort = source.protocol === "https:" ? "443" : "80";
-    return (
-      (!site ||
-        ((site.port === "" || site.port === (source.port || defaultPort)) &&
-          source.pathname.startsWith(site.path))) &&
+  return choices.find(
+    ({ rule, site }) =>
+      matchesSourcePath(site, source) &&
       (target.hostname === rule.destination ||
-        (rule.subdomains && target.hostname.endsWith("." + rule.destination)))
-    );
-  })?.rule;
+        (rule.subdomains && target.hostname.endsWith("." + rule.destination))),
+  )?.rule;
 }

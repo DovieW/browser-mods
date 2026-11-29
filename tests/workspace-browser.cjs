@@ -205,7 +205,7 @@ const path = require("node:path");
     await field.press("Enter");
     await list.waitFor();
     await list.getByRole("group", { name: "Tabs & windows" }).waitFor();
-    await list.getByRole("group", { name: "Contextual tools" }).waitFor();
+    await list.getByRole("group", { name: "Mini views" }).waitFor();
     await itemSearch.fill("zz-no-such-item");
     await list.getByText("No matching items.").waitFor();
     await options.keyboard.press("Escape");
@@ -215,6 +215,10 @@ const path = require("node:path");
       await field.click();
       await itemSearch.fill(label);
       await list.getByRole("option", { name: label, exact: true }).click();
+      if (label === "RDP download helper")
+        await options
+          .getByRole("button", { name: "Add mini view", exact: true })
+          .click();
       await list.waitFor({ state: "hidden" });
     };
     const curatedKey = "mods.ui.v1.popupItems";

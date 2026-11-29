@@ -24,10 +24,29 @@ test("UI preferences reject invalid enums and bound untrusted arrays", () => {
   assert.equal(c.validatePreferences(c.parsePreferences(null)), true);
   const olderBackup = c.parsePreferences(null);
   delete olderBackup.popupItems;
+  delete olderBackup.popupModes;
   for (const key of Object.keys(olderBackup))
     if (key.startsWith("screenshotLabel")) delete olderBackup[key];
   olderBackup.showScreenshotUrl = false;
   assert.equal(c.validatePreferences(olderBackup), true);
+  const miniBackup = {
+    ...c.parsePreferences(null),
+    popupItems: ["media-controls"],
+    popupModes: { "media-controls": "expanded" },
+  };
+  assert.equal(c.validatePreferences(miniBackup), true);
+  assert.equal(
+    c.parsePreferences(miniBackup).popupModes["media-controls"],
+    "expanded",
+  );
+  assert.equal(
+    c.validatePreferences({
+      ...miniBackup,
+      popupModes: { "copy-url": "expanded" },
+    }),
+    false,
+  );
+
   assert.deepEqual(Array.from(c.parsePreferences(olderBackup).popupItems), []);
   assert.deepEqual(
     Array.from(

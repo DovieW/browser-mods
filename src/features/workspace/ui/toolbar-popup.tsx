@@ -2,17 +2,23 @@ import type { BookmarkScope } from "../../../contracts/quick-bookmark";
 import { useEffect, useState } from "react";
 import { commands, type CommandId } from "../../../core/actions/catalog";
 import { shortCommandLabel } from "../../../ui/shortcut-labels";
+import type { Tab } from "../../../contracts/browser";
+import type { PopupData } from "../adapters/popup-data";
 import {
-  PlaylistDurationCard,
-  playlistTab,
-} from "../../playlist-duration/public-ui";
-import { hasRdpToolbarTool } from "../../rdp-download/public-ui";
+  isPopupTool,
+  isContextualTool,
+  popupPresentation,
+  popupToolSection,
+  type PopupTool,
+} from "../domain/popup-tools";
 import type { WorkspacePort } from "../adapters/browser";
 import { actionSection, type Preferences } from "../domain/preferences";
 import { defaultOptionsPage, optionsHash } from "./model";
 import { WorkspaceBrand } from "./workspace-brand";
 
-type SourceTab = Awaited<ReturnType<WorkspacePort["currentTab"]>>;
+type LiveModule = typeof import("../adapters/popup-data");
+type MiniViewModule = typeof import("./popup-mini-view");
+const emptyViews: PopupTool[] = [];
 
 export function ToolbarPopup({
   port,
@@ -22,7 +28,15 @@ export function ToolbarPopup({
   showPalette: (scope?: BookmarkScope) => void;
 }) {
   const [prefs, setPrefs] = useState<Preferences>();
-  const [context, setContext] = useState<{ tab: SourceTab; rdp: boolean }>();
+  const [context, setContext] = useState<{ source: Tab | undefined }>();
+  const source = context?.source;
+  const [module, setModule] = useState<LiveModule>();
+  const [miniView, setMiniView] = useState<MiniViewModule>();
+  const MiniView = miniView?.PopupMiniView;
+  const [views, setViews] = useState<
+    Partial<Record<PopupTool, PopupData | null>>
+  >({});
+  const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const help = (error: unknown) => {
@@ -52,47 +66,117 @@ export function ToolbarPopup({
     };
   }, [port]);
 
-  const showPlaylist =
-    prefs?.popupItems.includes("playlist-duration") === true &&
-    !prefs.disabled.includes("Media");
-  const showRdp = prefs?.popupItems.includes("rdp-tools") === true;
+  const activeViews =
+    prefs?.popupItems
+      .filter(isPopupTool)
+      .filter((id) => !prefs.disabled.includes(popupToolSection(id) ?? "")) ??
+    emptyViews;
+  const signature = activeViews.join(",");
+  const hasViews = Boolean(signature);
+  const contextReady = Boolean(context);
   useEffect(() => {
-    if (!showPlaylist && !showRdp) return;
+    if (!hasViews) {
+      setContext(undefined);
+      return;
+    }
     let active = true;
-    setContext(undefined);
-    void port
-      .currentTab()
-      .then(async (tab) => ({
-        tab,
-        rdp: showRdp && (await hasRdpToolbarTool(tab).catch(() => false)),
-      }))
-      .then((value) => {
-        if (active) setContext(value);
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          setContext({ tab: { id: undefined, url: "" }, rdp: false });
-          help(error);
-        }
-      });
+    let dispose: (() => void) | undefined;
+    async function connect() {
+      const [client, view] = await Promise.all([
+        import("../adapters/popup-data"),
+        import("./popup-mini-view"),
+      ]);
+      if (!active) return;
+      setModule(client);
+      setMiniView(view);
+      let generation = 0;
+      const read = () => {
+        const current = ++generation;
+        void client
+          .popupSource()
+          .then((tab) => {
+            if (active && current === generation) setContext({ source: tab });
+          })
+          .catch(() => {
+            if (active && current === generation)
+              setContext({ source: undefined });
+          });
+      };
+      dispose = client.watchPopupSource(read);
+      read();
+    }
+    void connect().catch((error: unknown) => {
+      if (active) help(error);
+    });
     return () => {
       active = false;
+      dispose?.();
     };
-  }, [port, showPlaylist, showRdp]);
+  }, [hasViews]);
+  const sourceKey = source
+    ? JSON.stringify([
+        source.id,
+        source.windowId,
+        source.url,
+        source.pendingUrl ?? "",
+      ])
+    : "";
+  useEffect(() => {
+    if (!module || !signature || !contextReady) {
+      setViews({});
+      return;
+    }
+    const controller = new AbortController();
+    setViews({});
+    const ids = signature.split(",").filter(isPopupTool);
+    const load = (id: PopupTool) => {
+      void module
+        .loadPopupData(id, source, controller.signal)
+        .then((view) => {
+          if (!controller.signal.aborted)
+            setViews((previous) => ({ ...previous, [id]: view ?? null }));
+        })
+        .catch(() => {
+          if (!controller.signal.aborted)
+            setViews((previous) => ({
+              ...previous,
+              [id]: { summary: "This view could not load" },
+            }));
+        });
+    };
+    ids.forEach(load);
+    const unwatch = ids.includes("media-controls")
+      ? module.watchPopupAudio(() => {
+          load("media-controls");
+        })
+      : undefined;
+    return () => {
+      unwatch?.();
+      controller.abort();
+    };
+  }, [module, signature, sourceKey, refresh, contextReady]);
 
-  const tabId = context?.tab.id;
-  const playlist =
-    showPlaylist && context ? playlistTab(context.tab.url) : null;
-  const ready = prefs && (!(showPlaylist || showRdp) || context);
   const items =
-    prefs?.popupItems.filter((id) => {
-      if (id === "playlist-duration") return playlist && tabId !== undefined;
-      if (id === "rdp-tools") return showRdp && context?.rdp;
-      return !prefs.disabled.includes(actionSection(id));
-    }) ?? [];
+    prefs?.popupItems.filter((id) =>
+      isPopupTool(id)
+        ? !prefs.disabled.includes(popupToolSection(id) ?? "") &&
+          views[id] !== null
+        : !prefs.disabled.includes(actionSection(id)),
+    ) ?? [];
+  const ready = Boolean(prefs);
+  const contextPending = activeViews.some(
+    (id) => isContextualTool(id) && views[id] === undefined,
+  );
+  const hasVisibleItem = items.some(
+    (id) => !isPopupTool(id) || !isContextualTool(id) || views[id],
+  );
+  function withSource() {
+    if (!module || !source) throw Error("Open a regular browser tab first.");
+    return { client: module, tab: source };
+  }
   async function openOptions(page: string) {
-    const source = context?.tab ?? (await port.currentTab());
-    const query = source.id === undefined ? "" : `?sourceTab=${source.id}`;
+    const original = source ?? (await port.currentTab());
+    const query = original.id === undefined ? "" : `?sourceTab=${original.id}`;
     await port.open(port.url(`options.html${query}${optionsHash(page)}`));
     window.close();
   }
@@ -126,7 +210,7 @@ export function ToolbarPopup({
           >
             Command palette
           </button>
-          {ready && (
+          {ready && (hasVisibleItem || !contextPending) && (
             <button
               onClick={() =>
                 void openOptions(
@@ -150,40 +234,67 @@ export function ToolbarPopup({
           aria-label="Toolbar popup items"
         >
           {items.map((id) => {
-            if (id === "playlist-duration")
+            if (prefs && isPopupTool(id)) {
+              if (!MiniView || (isContextualTool(id) && !views[id]))
+                return null;
+              const legacy = prefs.popupModes[id] === undefined;
               return (
-                playlist &&
-                tabId !== undefined && (
-                  <PlaylistDurationCard
-                    key={id}
-                    target={playlist}
-                    tabId={tabId}
-                    openPlaylist={port.open}
-                  />
-                )
+                <MiniView
+                  key={`${id}:${sourceKey}`}
+                  id={id}
+                  data={views[id] ?? undefined}
+                  style={prefs}
+                  mode={popupPresentation(id, prefs.popupModes)}
+                  legacy={legacy}
+                  tabId={source?.id}
+                  actions={{
+                    command: activate,
+                    options: (page) => openOptions(page).catch(help),
+                    bookmarks: showPalette,
+                    open: port.open,
+                    media: async (type, id) => {
+                      try {
+                        const { client, tab } = withSource();
+                        await client.mediaAction(tab, type, id);
+                        if (type === "focus-tab") window.close();
+                      } catch (error) {
+                        help(error);
+                      }
+                    },
+                    loadDiscard: async (scope) => {
+                      const { client, tab } = withSource();
+                      return client.previewDiscard(tab, scope);
+                    },
+                    confirmDiscard: async (preview) => {
+                      const { client } = withSource();
+                      const result = await client.confirmDiscard(preview);
+                      const next = await client
+                        .loadPopupData(
+                          "tab-discarder",
+                          source,
+                          new AbortController().signal,
+                        )
+                        .catch(() => undefined);
+                      if (next)
+                        setViews((previous) => ({
+                          ...previous,
+                          "tab-discarder": next,
+                        }));
+                      return result;
+                    },
+                    setRdp: async (enabled) => {
+                      try {
+                        const { client, tab } = withSource();
+                        await client.updateRdp(tab, enabled);
+                        setRefresh((value) => value + 1);
+                      } catch (error) {
+                        help(error);
+                      }
+                    },
+                  }}
+                />
               );
-            if (id === "rdp-tools")
-              return (
-                <button
-                  className="feature-link"
-                  key={id}
-                  onClick={() =>
-                    void openOptions("RDP download helper").catch(help)
-                  }
-                >
-                  RDP download helper settings
-                </button>
-              );
-            if (id === "tab-discarder")
-              return (
-                <button
-                  className="feature-link"
-                  key={id}
-                  onClick={() => void openOptions("Tab Discarder").catch(help)}
-                >
-                  Tab Discarder
-                </button>
-              );
+            }
             const command = id as CommandId;
             return (
               <button

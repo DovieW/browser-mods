@@ -5,6 +5,24 @@ const os = require("node:os");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 const { performance } = require("node:perf_hooks");
+const layouts = {
+  empty: [],
+  shortcuts: [
+    "copy-url",
+    "copy-screenshot",
+    "switch-to-last-tab",
+    "pause-all-tabs",
+  ],
+  views: [
+    "tab-switching",
+    "screenshot-tools",
+    "quick-bookmark",
+    "media-controls",
+    "tab-discarder",
+    "performance-monitor",
+  ],
+};
+const layout = process.env.MODS_BENCH_POPUP_LAYOUT || "shortcuts";
 const quantile = (values, p) =>
   [...values].sort((a, b) => a - b)[
     Math.min(values.length - 1, Math.ceil(values.length * p) - 1)
@@ -30,15 +48,16 @@ const quantile = (values, p) =>
       (await context.waitForEvent("serviceworker", { timeout: 10000 }));
     const id = new URL(worker.url()).host;
     const browserStart = performance.now() - started;
-    await worker.evaluate(() =>
-      chrome.storage.sync.set({
-        "mods.ui.v1.popupItems": [
-          "copy-url",
-          "copy-screenshot",
-          "switch-to-last-tab",
-          "pause-all-tabs",
-        ],
-      }),
+    assert(Object.hasOwn(layouts, layout));
+    await worker.evaluate(
+      (items) =>
+        chrome.storage.sync.set({
+          "mods.ui.v1.popupItems": items,
+          "mods.ui.v1.popupModes": Object.fromEntries(
+            items.map((id) => [id, "expanded"]),
+          ),
+        }),
+      layouts[layout],
     );
     for (let i = 0; i < 15; i++) {
       const page = await context.newPage();
@@ -46,7 +65,21 @@ const quantile = (values, p) =>
       page.on("pageerror", (e) => errors.push(e.message));
       const start = performance.now();
       await page.goto(`chrome-extension://${id}/popup.html`);
-      await page.locator(".shortcut-item").first().waitFor({ timeout: 10000 });
+      if (layout === "empty") {
+        await page.getByRole("button", { name: "Customize popup" }).waitFor();
+      } else if (layout === "views") {
+        await page.waitForFunction(
+          (count) =>
+            document.querySelectorAll(".popup-mini-summary").length === count &&
+            !document.querySelector(".popup-mini [role=status]"),
+          layouts.views.length,
+        );
+      } else {
+        await page
+          .locator(".shortcut-item")
+          .first()
+          .waitFor({ timeout: 10000 });
+      }
       samples.push(performance.now() - start);
       assert.deepEqual(errors, []);
       await page.close();
@@ -84,6 +117,7 @@ const quantile = (values, p) =>
       platform: process.platform,
       cpu: os.cpus()[0]?.model,
       extension: source,
+      layout,
       samples: samples.length,
       browserLaunchAndWorkerMs: browserStart,
       popupMs: {

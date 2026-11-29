@@ -7,6 +7,7 @@ import { readBrowserCommands } from "../../../platform/chrome/commands";
 import {
   readPreferences,
   savePreference,
+  savePopupLayout,
   importPreferences,
   restorePreferences,
   watchPreferences,
@@ -15,6 +16,7 @@ export function workspaceBrowser() {
   return {
     readPreferences,
     savePreference,
+    savePopupLayout,
     importPreferences,
     restorePreferences,
     watchPreferences,

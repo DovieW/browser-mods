@@ -15,7 +15,7 @@ import type { CommandHandler } from "../contracts/browser";
 import { createContextService } from "../platform/chrome/context";
 import { commandError, commandErrorCode } from "../core/actions/errors";
 import { createPerformance } from "../features/performance/public";
-import { createTabs } from "../features/tabs/public";
+import { createTabs, matchesPopupDiscardScope } from "../features/tabs/public";
 import { createClipboard } from "../features/clipboard/public";
 import { createMedia } from "../features/media/public";
 import { internalCommandId, type CommandId } from "../core/actions/catalog";
@@ -255,18 +255,39 @@ export function createWorker(chrome: BrowserPort) {
           return;
         }
         if (message.type === "discard-tabs") {
+          const page = sender.url?.split(/[?#]/, 1)[0];
+          const plan = message.plan;
+          let incognito: boolean;
           if (
-            !sender.tab ||
-            sender.url?.split(/[?#]/, 1)[0] !==
-              chrome.runtime.getURL("options.html")
-          )
-            throw commandError("invalid_target");
+            page === chrome.runtime.getURL("popup.html") &&
+            plan.popupSource
+          ) {
+            const source = plan.popupSource;
+            const current = await captureDiscardSource();
+            if (
+              !current ||
+              current.id !== source.id ||
+              current.windowId !== source.windowId ||
+              current.url !== source.url ||
+              current.pendingUrl ||
+              plan.includeActive ||
+              plan.includePinned ||
+              plan.includeAudible ||
+              plan.sourceTabId !== source.id ||
+              !plan.tabs.every((tab) => matchesPopupDiscardScope(tab, source))
+            )
+              throw commandError("invalid_target");
+            incognito = current.incognito;
+          } else if (
+            page === chrome.runtime.getURL("options.html") &&
+            sender.tab &&
+            !plan.popupSource
+          ) {
+            incognito = sender.tab.incognito;
+          } else throw commandError("invalid_target");
           if ((await readPreferences()).disabled.includes("Tabs"))
             throw commandError("action_failed");
-          const result = await tabs.discardBatch(
-            message.plan,
-            sender.tab.incognito,
-          );
+          const result = await tabs.discardBatch(plan, incognito);
           respond({ ok: true, result });
           return;
         }

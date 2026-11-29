@@ -289,8 +289,9 @@ export function Options({
               {page === "Toolbar popup" && (
                 <PopupItems
                   actions={allActions}
-                  items={prefs.popupItems}
-                  save={(items) => save("popupItems", items)}
+                  prefs={prefs}
+                  save={(items, modes) => port.savePopupLayout(items, modes)}
+                  fail={fail}
                 />
               )}
               {page === "Command palette" && (
