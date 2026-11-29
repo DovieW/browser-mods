@@ -4,23 +4,95 @@ export const desktopPermission: chrome.permissions.Permissions = {
 
 type DesktopRequest =
   | { action: "chatgpt-status" | "chatgpt-track" | "chatgpt-untrack" }
-  | { action: "chatgpt-paste"; seconds: number; expiresAt: number };
+  | { action: "chatgpt-recent"; seconds: number }
+  | {
+      action: "chatgpt-paste";
+      seconds: number;
+      expiresAt: number;
+      expectedAt: number;
+    };
 
-export async function desktopCommand(request: DesktopRequest) {
-  try {
-    const response: unknown = await chrome.runtime.sendNativeMessage(
-      "com.doview.browser_mods",
-      request,
-    );
-    if (response && typeof response === "object") {
-      if ("ok" in response && response.ok === true) return "ok";
-      if ("code" in response && response.code === "no_recent_chatgpt")
-        return "chatgpt_desktop_recent";
-      if ("code" in response && response.code === "focus_unconfirmed")
-        return "chatgpt_desktop_target";
-    }
-  } catch {
-    // The installed helper may be missing or too old to accept the request.
-  }
+const errors = {
+  no_recent_chatgpt: "chatgpt_desktop_recent",
+  focus_unconfirmed: "chatgpt_desktop_target",
+  input_unavailable: "chatgpt_desktop_input",
+  invalid_request: "chatgpt_desktop_upgrade",
+  expired: "chatgpt_desktop_expired",
+} as const;
+
+type ErrorCode =
+  | (typeof errors)[keyof typeof errors]
+  | "chatgpt_desktop_access"
+  | "chatgpt_desktop_host"
+  | "chatgpt_desktop_unavailable";
+type Reply =
+  | { ok: true; at?: number; canCompare?: boolean }
+  | { ok: false; error: ErrorCode };
+
+function nativeError(message: string): ErrorCode {
+  if (/host not found/i.test(message)) return "chatgpt_desktop_host";
+  if (/permission|forbidden/i.test(message)) return "chatgpt_desktop_access";
   return "chatgpt_desktop_unavailable";
+}
+
+export async function desktopCommand(request: DesktopRequest): Promise<Reply> {
+  if (typeof chrome.runtime.connectNative !== "function")
+    return { ok: false, error: "chatgpt_desktop_access" };
+  try {
+    const port = chrome.runtime.connectNative("com.doview.browser_mods");
+    return await new Promise<Reply>((resolve) => {
+      function finish(result: Reply, close = true) {
+        clearTimeout(timeout);
+        if (close) port.disconnect();
+        resolve(result);
+      }
+      const timeout = setTimeout(() => {
+        finish({ ok: false, error: "chatgpt_desktop_unavailable" });
+      }, 6000);
+      port.onDisconnect.addListener(() => {
+        finish(
+          {
+            ok: false,
+            error: nativeError(chrome.runtime.lastError?.message ?? ""),
+          },
+          false,
+        );
+      });
+      port.onMessage.addListener((raw: unknown) => {
+        if (raw && typeof raw === "object") {
+          if ("ok" in raw && raw.ok === true) {
+            const at = "at" in raw ? raw.at : undefined;
+            if (typeof at === "number" && Number.isSafeInteger(at)) {
+              finish({ ok: true, at });
+              return;
+            }
+            finish({
+              ok: true,
+              canCompare: "protocol" in raw && raw.protocol === 2,
+            });
+            return;
+          }
+          if (
+            "code" in raw &&
+            typeof raw.code === "string" &&
+            Object.hasOwn(errors, raw.code)
+          ) {
+            finish({
+              ok: false,
+              error: errors[raw.code as keyof typeof errors],
+            });
+            return;
+          }
+        }
+        finish({ ok: false, error: "chatgpt_desktop_unavailable" });
+      });
+      try {
+        port.postMessage(request);
+      } catch {
+        finish({ ok: false, error: "chatgpt_desktop_unavailable" });
+      }
+    });
+  } catch {
+    return { ok: false, error: "chatgpt_desktop_unavailable" };
+  }
 }

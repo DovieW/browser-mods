@@ -34,6 +34,15 @@ cover browser attachment, clipboard fallback, and the native messaging
 handoff with a disposable host.
 The actual paste into a user conversation is a manual acceptance check.
 
+In 0.8.4, the helper supplies the recent desktop activity time through a
+short-lived native connection. The worker compares it with the most recent
+eligible browser interaction when both destinations are enabled. A failed
+desktop lookup leaves the browser destination available. If desktop paste is
+selected, the helper rechecks the same activity time before pressing Ctrl+V.
+The packaged test verifies that either destination can win and that the
+other draft stays untouched. A disposable Chromium worker also connected
+to the real helper and verified protocol readiness and deadline rejection.
+
 On the IdeaPad (Core Ultra 9 285H, Chromium 153.0.8010.12), two paired
 15-open shortcut-only runs against `c03d388` measured first opens at
 52.2–55.2 ms before and 54.0–58.1 ms after. Warm p95 ranged from 33.8–35.6 ms

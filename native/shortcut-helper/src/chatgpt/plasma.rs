@@ -201,14 +201,14 @@ fn window_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
 }
 
-struct Target<'a> {
-    id: &'a str,
+struct Target {
+    id: String,
     pid: u32,
-    source: &'a str,
+    source: String,
     at: u64,
 }
 
-fn target(response: &str, now: u64, seconds: u64) -> Option<Target<'_>> {
+fn target(response: &str, now: u64, seconds: u64) -> Option<Target> {
     let mut fields = response.split_ascii_whitespace();
     let (id, pid, at, source) = (
         fields.next()?,
@@ -227,9 +227,9 @@ fn target(response: &str, now: u64, seconds: u64) -> Option<Target<'_>> {
         return None;
     }
     Some(Target {
-        id,
+        id: id.into(),
         pid,
-        source,
+        source: source.into(),
         at,
     })
 }
@@ -238,12 +238,8 @@ fn chatgpt_process(pid: u32) -> io::Result<bool> {
     Ok(fs::read_link(format!("/proc/{pid}/exe"))?.as_os_str() == "/usr/lib/chatgpt/ChatGPT")
 }
 
-pub(super) fn paste(seconds: u64, expires: u64) -> Result<(), &'static str> {
+fn observe(seconds: u64) -> Result<Target, &'static str> {
     let requested = epoch()?;
-    let now = requested.as_millis() as u64;
-    if expires < now || expires - now > 5000 {
-        return Err("expired");
-    }
     track(true)?;
     dbus(&[
         "org.kde.kglobalaccel",
@@ -254,10 +250,29 @@ pub(super) fn paste(seconds: u64, expires: u64) -> Result<(), &'static str> {
     let response = reply("BModsChatGPTRecent", requested)?;
     let target =
         target(&response, epoch()?.as_millis() as u64, seconds).ok_or("no_recent_chatgpt")?;
-    let expires = expires.min(target.at + seconds * 1000);
-    if !chatgpt_process(target.pid).unwrap_or(false) || !backend::ready() {
-        return Err("desktop_unavailable");
+    if !chatgpt_process(target.pid).unwrap_or(false) {
+        return Err("no_recent_chatgpt");
     }
+    if !backend::ready() {
+        return Err("input_unavailable");
+    }
+    Ok(target)
+}
+
+pub(super) fn recent(seconds: u64) -> Result<u64, &'static str> {
+    Ok(observe(seconds)?.at)
+}
+
+pub(super) fn paste(seconds: u64, expires: u64, expected: Option<u64>) -> Result<(), &'static str> {
+    let now = epoch()?.as_millis() as u64;
+    if expires < now || expires - now > 5000 {
+        return Err("expired");
+    }
+    let target = observe(seconds)?;
+    if expected.is_some_and(|at| at != target.at) {
+        return Err("focus_unconfirmed");
+    }
+    let expires = expires.min(target.at + seconds * 1000);
     let now = epoch()?;
     let name = format!("browser-mods-chatgpt-focus-{}", std::process::id());
     let marker = format!("BModsChatGPTFocus{}", std::process::id());

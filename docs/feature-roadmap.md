@@ -86,7 +86,7 @@ The optional site script listens for real input on ChatGPT and coalesces updates
 The packaged browser fixture verifies trusted activity, conversation changes, draft preservation, both clipboard settings, fallback, and teardown. It uses a local composer fixture. Three alternating 15-open shortcut-only benchmark runs on Chromium 153.0.8010.12 measured median first open at 168.1 → 136.8 ms and median warm P95 at 109.7 → 116.4 ms against `6e10bd7`. The popup reads any previous warning after its initial render.
 
 **The Kubuntu desktop destination** uses the same shortcut and activity window.
-Select it in Screenshots settings and leave the ChatGPT composer ready. The
+Enable it in Screenshots settings and leave the ChatGPT composer ready. When both destinations are enabled, use whichever was used most recently. The
 helper records when focus leaves the ChatGPT window, checks the window and its
 process, then brings it forward and requests a single paste. Desktop mode uses
 the clipboard for the handoff. [Desktop helper setup](../native/shortcut-helper/README.md#paste-screenshots-into-chatgpt-on-kubuntu)

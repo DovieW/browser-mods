@@ -1,19 +1,30 @@
 #[cfg(target_os = "linux")]
 mod plasma;
 
-pub fn request(value: &serde_json::Value) -> Option<Result<(), &'static str>> {
+pub fn request(value: &serde_json::Value) -> Option<Result<Option<u64>, &'static str>> {
     let object = value.as_object()?;
     let action = object.get("action")?.as_str()?;
     match action {
-        "chatgpt-status" if object.len() == 1 => Some(status()),
-        "chatgpt-track" if object.len() == 1 => Some(track(true)),
-        "chatgpt-untrack" if object.len() == 1 => Some(track(false)),
-        "chatgpt-paste" if object.len() == 3 => {
+        "chatgpt-status" if object.len() == 1 => Some(status().map(|()| None)),
+        "chatgpt-track" if object.len() == 1 => Some(track(true).map(|()| None)),
+        "chatgpt-untrack" if object.len() == 1 => Some(track(false).map(|()| None)),
+        "chatgpt-recent" if object.len() == 2 => {
             let seconds = object.get("seconds")?.as_u64()?;
-            let expires = object.get("expiresAt")?.as_u64()?;
             (1..=3600)
                 .contains(&seconds)
-                .then(|| paste(seconds, expires))
+                .then(|| recent(seconds).map(Some))
+        }
+        "chatgpt-paste" if (3..=4).contains(&object.len()) => {
+            let seconds = object.get("seconds")?.as_u64()?;
+            let expires = object.get("expiresAt")?.as_u64()?;
+            let expected = if object.len() == 4 {
+                Some(object.get("expectedAt")?.as_u64()?)
+            } else {
+                None
+            };
+            (1..=3600)
+                .contains(&seconds)
+                .then(|| paste(seconds, expires, expected).map(|()| None))
         }
         _ => None,
     }
@@ -36,12 +47,22 @@ fn track(enabled: bool) -> Result<(), &'static str> {
     }
 }
 
-fn paste(seconds: u64, expires: u64) -> Result<(), &'static str> {
+fn recent(seconds: u64) -> Result<u64, &'static str> {
     #[cfg(target_os = "linux")]
-    return plasma::paste(seconds, expires);
+    return plasma::recent(seconds);
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (seconds, expires);
+        let _ = seconds;
+        Err("unsupported")
+    }
+}
+
+fn paste(seconds: u64, expires: u64, expected: Option<u64>) -> Result<(), &'static str> {
+    #[cfg(target_os = "linux")]
+    return plasma::paste(seconds, expires, expected);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (seconds, expires, expected);
         Err("unsupported")
     }
 }

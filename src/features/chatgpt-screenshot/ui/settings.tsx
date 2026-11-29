@@ -108,11 +108,12 @@ export function ChatgptScreenshotOptions({
       </label>
       {desktop && (
         <p className="muted">
-          Leave the composer ready before switching back to Chrome. Desktop
-          paste uses the clipboard.
+          The shortcut picks the most recently used enabled destination. Leave
+          the desktop composer ready before returning to Chrome. Desktop paste
+          uses the clipboard.
         </p>
       )}
-      {!desktop && allowed !== undefined && (
+      {allowed !== undefined && (
         <button
           type="button"
           disabled={busy}
@@ -123,7 +124,7 @@ export function ChatgptScreenshotOptions({
             : "Enable ChatGPT tab attachment"}
         </button>
       )}
-      {!desktop && (
+      {(allowed || !desktop) && (
         <label className="check">
           <Checkbox
             checked={settings.chatgptCopyClipboard}

@@ -67,11 +67,8 @@ export function createChatgptScreenshot(
   }
 
   async function reconcile(inject = false) {
-    const desktop = await desktopSelected();
     const enabled =
-      !desktop &&
-      (await canAttach()) &&
-      !(await settings()).disabled.includes("Clipboard");
+      (await canAttach()) && !(await settings()).disabled.includes("Clipboard");
     const [registered] = await chrome.scripting.getRegisteredContentScripts({
       ids: [scriptId],
     });
@@ -164,8 +161,7 @@ export function createChatgptScreenshot(
     });
     scope.listen(chrome.storage.onChanged, (changes, area) => {
       if (
-        (area === "local" &&
-          (enabledKey in changes || desktopKey in changes)) ||
+        (area === "local" && enabledKey in changes) ||
         (area === "sync" && disabledFeaturesKey in changes)
       )
         enqueue(reconcile);
@@ -288,19 +284,46 @@ export function createChatgptScreenshot(
     await chrome.windows.update(tab.windowId, { focused: true });
   }
 
+  async function desktopActivity(
+    at: number,
+    seconds: number,
+    incognito: boolean,
+  ) {
+    if (incognito || !(await desktopSelected())) return;
+    await queue;
+    if (!(await chrome.permissions.contains(desktopPermission)))
+      return { error: "chatgpt_desktop_access" } as const;
+    const result = await desktopCommand({ action: "chatgpt-recent", seconds });
+    if (!result.ok) return { error: result.error };
+    if (
+      result.at === undefined ||
+      result.at > at ||
+      result.at < at - seconds * 1000
+    )
+      return { error: "chatgpt_desktop_recent" } as const;
+    return { at: result.at };
+  }
+
   const screenshot: CommandHandler = async (context, _granted, invokedTab) => {
     const at = Date.now();
     const prefs = await settings();
-    if (await desktopSelected()) {
-      await queue;
-      const capture = await clipboard.takeScreenshot(context, true, invokedTab);
+    const seconds = prefs.chatgptActivitySeconds;
+    const [capture, selected, desktop] = await Promise.all([
+      clipboard.takeScreenshot(context, true, invokedTab),
+      destination(context.window.incognito, at, seconds).catch(
+        () => ({ error: "chatgpt_uncertain" }) as const,
+      ),
+      desktopActivity(at, seconds, context.window.incognito).catch(
+        () => ({ error: "chatgpt_desktop_unavailable" }) as const,
+      ),
+    ]);
+    const target = "current" in selected ? selected.current : undefined;
+    if (desktop && "at" in desktop && (!target || desktop.at > target.at)) {
       try {
         await clipboard.copyImage(capture);
       } catch {
         throw commandError("clipboard_failed");
       }
-      if (context.window.incognito)
-        throw commandError("chatgpt_desktop_private");
       if (
         !(await desktopSelected()) ||
         !(await chrome.permissions.contains(desktopPermission))
@@ -313,21 +336,13 @@ export function createChatgptScreenshot(
       if (!sourceFocused) throw commandError("chatgpt_desktop_source");
       const result = await desktopCommand({
         action: "chatgpt-paste",
-        seconds: prefs.chatgptActivitySeconds,
+        seconds,
+        expectedAt: desktop.at,
         expiresAt: Date.now() + 5000,
       });
-      if (result !== "ok") throw commandError(result);
+      if (!result.ok) throw commandError(result.error);
       return;
     }
-    const [capture, selected] = await Promise.all([
-      clipboard.takeScreenshot(context, true, invokedTab),
-      destination(
-        context.window.incognito,
-        at,
-        prefs.chatgptActivitySeconds,
-      ).catch(() => ({ error: "chatgpt_uncertain" }) as const),
-    ]);
-    const target = "current" in selected ? selected.current : undefined;
     const dataUrl = target
       ? await clipboard.prepareImage(capture).catch(() => undefined)
       : undefined;
@@ -348,7 +363,10 @@ export function createChatgptScreenshot(
       if (!copied) copied = await copy();
       if (!copied) throw commandError("chatgpt_both_failed");
       throw commandError(
-        "error" in selected ? selected.error : "chatgpt_uncertain",
+        target
+          ? "chatgpt_uncertain"
+          : (desktop?.error ??
+              ("error" in selected ? selected.error : "chatgpt_recent")),
       );
     }
     const focused = await revealChat(target).then(

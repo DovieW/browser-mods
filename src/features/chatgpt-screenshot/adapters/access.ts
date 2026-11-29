@@ -28,10 +28,19 @@ export async function selectDesktop(enabled: boolean) {
   if (enabled) {
     if (!(await chrome.permissions.request(desktopPermission)))
       throw Error("Desktop helper access was declined.");
-    if ((await desktopCommand({ action: "chatgpt-status" })) !== "ok")
-      throw Error(
-        "Desktop paste needs the updated helper and keyboard input service on Kubuntu.",
-      );
+    const status = await desktopCommand({ action: "chatgpt-status" });
+    if (!status.ok) {
+      if (status.error === "chatgpt_desktop_access")
+        throw Error(
+          "Chrome did not grant desktop helper access. Reload this settings page and try again.",
+        );
+      if (status.error === "chatgpt_desktop_host")
+        throw Error("Chrome could not find the registered desktop helper.");
+      if (status.error === "chatgpt_desktop_input")
+        throw Error("The Kubuntu keyboard input service is unavailable.");
+      throw Error("Chrome could not connect to the desktop helper.");
+    }
+    if (!status.canCompare) throw Error("Update the desktop helper to 0.4.1.");
   }
   await chrome.storage.local.set({ [desktopKey]: enabled });
 }

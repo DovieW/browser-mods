@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.4 — 2026-11-29
+
+- Pick between enabled ChatGPT tab and desktop destinations by most recent activity. Use a bounded native connection and surface desktop helper errors separately. Desktop paste requires helper 0.4.1.
+
 ## 0.8.3 — 2026-11-29
 
 - Fix Quick Bookmark after Chrome grants access while the extension is running. Clear the warning after a successful bookmark action.

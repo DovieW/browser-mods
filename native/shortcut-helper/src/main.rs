@@ -58,7 +58,11 @@ fn handle(
             Err(_) => json!({"ok":false,"code":"rdp_status_unavailable"}),
         },
         Ok(value) => match chatgpt::request(&value) {
-            Some(Ok(())) => json!({"ok":true}),
+            Some(Ok(Some(at))) => json!({"ok":true,"at":at}),
+            Some(Ok(None)) if value["action"] == "chatgpt-status" => {
+                json!({"ok":true,"protocol":2})
+            }
+            Some(Ok(None)) => json!({"ok":true}),
             Some(Err(code)) => json!({"ok":false,"code":code}),
             None => json!({"ok":false,"code":"invalid_request"}),
         },

@@ -381,13 +381,14 @@ async function until(read, predicate, reason) {
       ok: false,
       code:
         process.platform === "linux"
-          ? "chatgpt_desktop_unavailable"
+          ? "chatgpt_desktop_host"
           : "chatgpt_desktop_access",
     });
     assert.ok((await paste()).pixels.length > 100);
     if (process.platform === "linux") {
       const requests = path.join(root, "native-requests.jsonl");
       const helper = path.join(root, "native-helper");
+      const desktopAt = path.join(root, "desktop-at");
       await fs.writeFile(
         helper,
         `#!${process.execPath}
@@ -399,7 +400,10 @@ process.stdin.on("data", chunk => {
   if (data.length < 4 || data.length < 4 + data.readUInt32LE()) return;
   const request = JSON.parse(data.subarray(4).toString());
   fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify(request) + "\\n");
-  const body = Buffer.from('{"ok":true}');
+  const result = { ok: true, protocol: 2 };
+  if (request.action === "chatgpt-recent")
+    result.at = Number(fs.readFileSync(${JSON.stringify(desktopAt)}, "utf8"));
+  const body = Buffer.from(JSON.stringify(result));
   const size = Buffer.alloc(4);
   size.writeUInt32LE(body.length);
   process.stdout.write(Buffer.concat([size, body]), () => process.exit(0));
@@ -453,8 +457,37 @@ process.stdin.on("data", chunk => {
         (value) => value === 42,
         "Desktop activity window did not save.",
       );
+      const nativeAt = Date.now();
+      await fs.writeFile(desktopAt, String(nativeAt));
       assert.deepEqual(await run(), { ok: true });
       assert.ok((await paste()).pixels.length > 100);
+
+      await options.bringToFront();
+      await options
+        .getByRole("button", { name: "Enable ChatGPT tab attachment" })
+        .click();
+      await until(
+        registration,
+        (scripts) => scripts.length === 1,
+        "The browser destination did not start alongside the desktop destination.",
+      );
+      const previousBrowserCount = await first.evaluate(
+        () => window.received.length,
+      );
+      await interact(first, "alpha");
+      assert.deepEqual(await run(), { ok: true });
+      assert.equal(
+        await first.evaluate(() => window.received.length),
+        previousBrowserCount + 1,
+      );
+
+      const newerDesktopAt = Date.now();
+      await fs.writeFile(desktopAt, String(newerDesktopAt));
+      assert.deepEqual(await run(), { ok: true });
+      assert.equal(
+        await first.evaluate(() => window.received.length),
+        previousBrowserCount + 1,
+      );
       await options.bringToFront();
       await desktopSwitch.click();
       await until(
@@ -464,7 +497,7 @@ process.stdin.on("data", chunk => {
       );
       const messages = await until(
         readRequests,
-        (messages) => messages.length >= 5,
+        (messages) => messages.length >= 9,
         "The desktop tracking lifecycle did not finish.",
       );
       assert.deepEqual(
@@ -473,13 +506,26 @@ process.stdin.on("data", chunk => {
           "chatgpt-untrack",
           "chatgpt-status",
           "chatgpt-track",
+          "chatgpt-recent",
+          "chatgpt-paste",
+          "chatgpt-recent",
+          "chatgpt-recent",
           "chatgpt-paste",
           "chatgpt-untrack",
         ],
       );
-      const { expiresAt, ...request } = messages[3];
-      assert.ok(Number.isSafeInteger(expiresAt));
-      assert.deepEqual(request, { action: "chatgpt-paste", seconds: 42 });
+      for (const [index, at] of [
+        [4, nativeAt],
+        [7, newerDesktopAt],
+      ]) {
+        const { expiresAt, ...request } = messages[index];
+        assert.ok(Number.isSafeInteger(expiresAt));
+        assert.deepEqual(request, {
+          action: "chatgpt-paste",
+          seconds: 42,
+          expectedAt: at,
+        });
+      }
     }
     console.log(
       "PASS ChatGPT screenshot browser attachment, clipboard fallback, and desktop helper handoff",

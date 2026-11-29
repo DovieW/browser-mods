@@ -39,7 +39,7 @@ Pause keeps autostart configured while suspending collection. Stop removes the r
 
 ## Paste screenshots into ChatGPT on Kubuntu
 
-Install helper 0.4.0 or newer. In Browser Mods, open **Features → Screenshots**
+Install helper 0.4.1 or newer. In Browser Mods, open **Features → Screenshots**
 and select **Paste into the ChatGPT desktop app on Kubuntu**. This uses Plasma 6,
 its session journal, the existing keyboard input service, and the ChatGPT package
 whose executable is at `/usr/lib/chatgpt/ChatGPT`. Leave the chat composer
@@ -50,7 +50,7 @@ Desktop mode copies the PNG to the clipboard before requesting a single paste.
 The helper verifies the selected window before sending Ctrl+V. Check the draft
 and send it yourself. If Chrome is no longer focused, the destination has
 changed, or the helper cannot send the keystroke, use the clipboard manually.
-Turn off the checkbox to return to ChatGPT tab attachment.
+Enable both destinations to use whichever had the most recent activity. Turning off desktop paste keeps any enabled browser destination available.
 
 ## Build and release
 

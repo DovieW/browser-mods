@@ -51,10 +51,16 @@ const COMMAND_ERROR_MESSAGES = {
     "Screenshot copied. Enable ChatGPT attachment in Screenshots settings to attach it to a draft.",
   chatgpt_recent:
     "Screenshot copied. No ChatGPT conversation in Chrome was used within your activity window.",
-  chatgpt_desktop_private:
-    "Screenshot copied. Desktop paste is unavailable from an incognito window.",
   chatgpt_desktop_access:
-    "Screenshot copied. Allow desktop helper access in Screenshots settings to paste into the app.",
+    "Screenshot copied. Chrome did not give the shortcut access to the desktop helper. Check Screenshots settings.",
+  chatgpt_desktop_host:
+    "Screenshot copied. Chrome could not find the registered desktop helper.",
+  chatgpt_desktop_input:
+    "Screenshot copied. The desktop keyboard input service is unavailable.",
+  chatgpt_desktop_upgrade:
+    "Screenshot copied. Update the desktop helper to version 0.4.1 or later.",
+  chatgpt_desktop_expired:
+    "Screenshot copied. The desktop paste request expired before it could run.",
   chatgpt_desktop_source:
     "Screenshot copied. The source Chrome window lost focus before desktop paste.",
   chatgpt_desktop_recent:
