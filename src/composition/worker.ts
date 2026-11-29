@@ -190,6 +190,22 @@ export function createWorker(chrome: BrowserPort) {
           if (context.active?.id !== sender.tab.id)
             throw commandError("invalid_target");
         }
+        if (message.type === "discard-tabs") {
+          if (
+            !sender.tab ||
+            sender.url?.split(/[?#]/, 1)[0] !==
+              chrome.runtime.getURL("options.html")
+          )
+            throw commandError("invalid_target");
+          if ((await readPreferences()).disabled.includes("Tabs"))
+            throw commandError("action_failed");
+          const result = await tabs.discardBatch(
+            message.plan,
+            sender.tab.incognito,
+          );
+          respond({ ok: true, result });
+          return;
+        }
         if (message.type === "run-command") {
           const granted =
             message.command === "pause-all-tabs"

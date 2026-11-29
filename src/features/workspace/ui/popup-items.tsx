@@ -23,7 +23,7 @@ export function PopupItems({
       id,
       label,
       description: "",
-      section: "Contextual tools",
+      section: id === "tab-discarder" ? "Tabs & windows" : "Contextual tools",
     })),
   ].sort((a, b) => a.label.localeCompare(b.label));
   const sections = [...workflows, "Contextual tools"];

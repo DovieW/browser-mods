@@ -163,6 +163,16 @@ export function ToolbarPopup({
                   RDP download helper settings
                 </button>
               );
+            if (id === "tab-discarder")
+              return (
+                <button
+                  className="feature-link"
+                  key={id}
+                  onClick={() => void openOptions("Tab Discarder").catch(help)}
+                >
+                  Tab Discarder
+                </button>
+              );
             const command = id as CommandId;
             return (
               <button

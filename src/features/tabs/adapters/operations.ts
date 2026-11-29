@@ -1,5 +1,6 @@
 import { isBlankTab, sections } from "../domain/policy";
 import { present } from "../../../core/present";
+import { parkActiveTab } from "./discard";
 import { readSession } from "./session";
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import type { Tab, CommandContext } from "../../../contracts/browser";
@@ -92,25 +93,8 @@ export function createTabOperations(
     const tabs = await chrome.tabs.query({ windowId: context.window.id });
     let failed = false;
     if (tabs.some((tab) => tab.active && ids.has(tab.id))) {
-      const collapsed = new Set(
-        (await chrome.tabGroups.query({ windowId: context.window.id }))
-          .filter((group) => group.collapsed)
-          .map((group) => group.id),
-      );
-      // Do not reload another discarded tab or expand a collapsed group just to
-      // park focus. Chrome requires one active tab that is not being discarded.
-      const fallback = tabs.find(
-        (tab) =>
-          !ids.has(tab.id) && !tab.discarded && !collapsed.has(tab.groupId),
-      );
       try {
-        if (fallback) await chrome.tabs.update(fallback.id, { active: true });
-        else
-          await chrome.tabs.create({
-            windowId: context.window.id,
-            url: "chrome://newtab/",
-            active: true,
-          });
+        await parkActiveTab(chrome, context.window.id, tabs, ids);
       } catch {
         failed = true;
       }

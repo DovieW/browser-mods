@@ -27,6 +27,7 @@ export const featureRoutes = {
 export const optionsSections = {
   Features: [
     ...Object.values(featureRoutes).map(([, page]) => page),
+    "Tab Discarder",
     "Link opening rules",
     "Middle-click search",
   ],
@@ -49,6 +50,11 @@ export function workflow(action: Result) {
 }
 
 export const settings = [
+  {
+    label: "Tab Discarder",
+    page: "Tab Discarder",
+    control: "tab-discarder-settings",
+  },
   {
     label: "Middle-click search and search engines",
     page: "Middle-click search",

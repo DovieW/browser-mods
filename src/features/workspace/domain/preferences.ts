@@ -5,6 +5,7 @@ import {
 import { commands } from "../../../core/actions/catalog";
 
 export const popupTools = {
+  "tab-discarder": "Tab Discarder",
   "playlist-duration": "YouTube playlist duration",
   "rdp-tools": "RDP download helper",
 } as const;

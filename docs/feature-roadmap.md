@@ -19,7 +19,9 @@ The reference projects describe useful behavior. Implement our own selected work
 
 Plan the popup, options page, and any UI that appears inside web pages before implementing these integrations. Review the existing UI and how the command palette should expose and run actions across modules. Use that plan to decide where each workflow belongs and how to sequence the integrations.
 
-Complete the existing [migration backlog](migration.md), including [Quick Bookmark](https://github.com/DovieW/quick-bookmark), [Dovie's Tab Discarder](https://github.com/DovieW/dovies-tab-discarder), and [Instant Omnivore Add](https://github.com/DovieW/instant-omnivore-add), along with the remaining shortcut and media-control work. Simple Shortcuts is the original Browser Mods project.
+Complete the existing [migration backlog](migration.md), including [Quick Bookmark](https://github.com/DovieW/quick-bookmark) and [Instant Omnivore Add](https://github.com/DovieW/instant-omnivore-add), along with the remaining shortcut and media-control work. Simple Shortcuts is the original Browser Mods project.
+
+[Tab Discarder](https://github.com/DovieW/dovies-tab-discarder) is available under **Features → Tab Discarder** with manual selection, combined filters and optional active-tab unloading.
 
 The selected-text web search and URL-opening workflow from [Middle Click to Search](https://github.com/DovieW/middle-click-search) is available under **Features → Middle-click search**. The [migration backlog](migration.md) tracks the remaining optional workflows.
 

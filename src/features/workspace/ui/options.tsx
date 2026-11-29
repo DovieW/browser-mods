@@ -1,4 +1,4 @@
-import { TabSettingsPanel } from "../../tabs/public-options";
+import { TabDiscardPanel, TabSettingsPanel } from "../../tabs/public-options";
 import { MiddleClickSearchSettings } from "../../middle-click-search/public-options";
 import { LinkRulesSettings } from "../../link-rules/public-options";
 import { PopupItems } from "./popup-items";
@@ -273,6 +273,7 @@ export function Options({
                     "Keyboard shortcuts": "shortcut-settings",
                     "Assignment history": "shortcut-history",
                     "Tab switching": "mod-settings",
+                    "Tab Discarder": "tab-discarder-settings",
                     "Site access": "site-settings",
                     "Middle-click search": "middle-click-search",
                   }[page]
@@ -497,6 +498,22 @@ export function Options({
                 </>
               )}
               {page === "Tab switching" && <TabSettingsPanel />}
+              {page === "Tab Discarder" &&
+                (prefs.disabled.includes("Tabs") ? (
+                  <p>
+                    Enable Tabs &amp; windows under{" "}
+                    <a href={optionsHash("Tab switching")}>Tab switching</a> to
+                    use Tab Discarder.
+                  </p>
+                ) : (
+                  <TabDiscardPanel
+                    sourceId={
+                      Number(
+                        new URLSearchParams(location.search).get("sourceTab"),
+                      ) || undefined
+                    }
+                  />
+                ))}
               {page === "Link opening rules" && <LinkRulesSettings />}
               {page === "Middle-click search" && <MiddleClickSearchSettings />}
               {page === "RDP download helper" && (
