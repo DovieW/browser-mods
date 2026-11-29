@@ -17,3 +17,5 @@ Judge runtime choices by correct behavior and measured responsiveness, startup, 
 The eight additional reference projects and proposed feature slices are recorded in `docs/feature-roadmap.md`. Implement our own selected workflows, not wholesale source/asset copies or every upstream feature. Unanswered scope questions remain provisional; preserve the existing migration backlog.
 
 The implemented UI interaction and synchronization contract is in `docs/ui-interaction.md`. Launcher authorization and tab ownership must not be bypassed by web-accessible pages.
+
+After implementing and verifying a user-facing change, publish a testable signed extension release. Publish the desktop helper too when the feature depends on a new helper version. An explicit hold from the user takes precedence.

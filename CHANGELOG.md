@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.2 — 2026-11-29
+
 - Add an opt-in ChatGPT desktop destination for the screenshot shortcut on Kubuntu.
 
 ## 0.8.1 — 2026-11-29
