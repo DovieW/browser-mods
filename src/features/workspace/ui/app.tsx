@@ -510,7 +510,10 @@ function App({
             {mode === "popup" && (
               <button
                 onClick={() => {
-                  void openOptions(defaultOptionsPage).catch(fail);
+                  const page = bookmarkScope
+                    ? featureRoutes.Bookmarks[1]
+                    : defaultOptionsPage;
+                  void openOptions(page).catch(fail);
                 }}
               >
                 Options

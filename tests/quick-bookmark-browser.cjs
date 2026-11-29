@@ -180,8 +180,26 @@ const http = require("node:http");
       { bookmark: setup.bookmark, url: base + "/source" },
     );
     assert.deepEqual(denied, { ok: false, code: "invalid_target" });
+
+    for (const scope of ["folders", "bookmarks"]) {
+      const popup = await context.newPage();
+      await worker.evaluate(
+        (scope) => chrome.storage.session.set({ "mods.palette.open": scope }),
+        scope,
+      );
+      await popup.goto(`chrome-extension://${id}/popup.html`);
+      await popup.getByRole("combobox", { name: `Search ${scope}` }).waitFor();
+      const openedOptions = context.waitForEvent("page");
+      await popup.getByRole("button", { name: "Options", exact: true }).click();
+      const bookmarkOptions = await openedOptions;
+      await bookmarkOptions
+        .getByRole("heading", { name: "Quick Bookmark", exact: true })
+        .waitFor();
+      await bookmarkOptions.close();
+      await popup.close();
+    }
     console.log(
-      "PASS Quick Bookmark saves and ranks folders, searches URLs on demand, opens nearby or in place, and guards private actions",
+      "PASS Quick Bookmark saves and ranks folders, searches URLs on demand, opens nearby or in place, guards private actions, and links to its Options pane",
     );
   } finally {
     await context?.close();
