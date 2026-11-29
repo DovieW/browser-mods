@@ -15,6 +15,7 @@ import type { WorkspacePort } from "../adapters/browser";
 import { actionSection, type Preferences } from "../domain/preferences";
 import { defaultOptionsPage, optionsHash } from "./model";
 import { WorkspaceBrand } from "./workspace-brand";
+import { commandErrorMessage } from "../../../core/actions/errors";
 
 type LiveModule = typeof import("../adapters/popup-data");
 type MiniViewModule = typeof import("./popup-mini-view");
@@ -71,6 +72,27 @@ export function ToolbarPopup({
       unwatch();
     };
   }, [port]);
+
+  const ready = Boolean(prefs);
+  useEffect(() => {
+    if (!ready) return;
+    let active = true;
+    const idle = requestIdleCallback(
+      () => {
+        void port
+          .error()
+          .then((last) => {
+            if (active && last) setError(commandErrorMessage(last.code));
+          })
+          .catch(() => {});
+      },
+      { timeout: 300 },
+    );
+    return () => {
+      active = false;
+      cancelIdleCallback(idle);
+    };
+  }, [port, ready]);
 
   const activeViews =
     prefs?.popupItems
@@ -172,7 +194,6 @@ export function ToolbarPopup({
           views[id] !== null
         : !prefs.disabled.includes(actionSection(id)),
     ) ?? [];
-  const ready = Boolean(prefs);
   const contextPending = activeViews.some(
     (id) => isContextualTool(id) && views[id] === undefined,
   );

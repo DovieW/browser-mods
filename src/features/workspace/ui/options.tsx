@@ -10,6 +10,7 @@ import { Checkbox } from "../../../ui/checkbox";
 import { Select } from "../../../ui/select";
 import { RdpSettings } from "../../rdp-download/public-ui";
 import { ScreenshotLabelSettings } from "../../clipboard/public-ui";
+import { ChatgptScreenshotOptions } from "../../chatgpt-screenshot/public-options";
 export type OptionsProps = {
   port: WorkspacePort;
   prefs: Preferences;
@@ -525,6 +526,13 @@ export function Options({
                       Allow split screenshots
                     </button>
                   )}
+                  <ChatgptScreenshotOptions
+                    settings={prefs}
+                    save={(key, value) =>
+                      save(key, value as Preferences[typeof key])
+                    }
+                    fail={fail}
+                  />
                 </>
               )}
               {page === "Tab switching" && <TabSettingsPanel />}

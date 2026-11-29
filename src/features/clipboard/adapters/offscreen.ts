@@ -4,6 +4,10 @@ import {
 } from "../../../core/clipboard/screenshot-label";
 import { stampScreenshot, stitchScreenshots } from "./screenshot-stamp";
 import { present } from "../../../core/present";
+import {
+  MAX_SCREENSHOT_MESSAGE,
+  PNG_DATA_PREFIX,
+} from "../../../contracts/clipboard";
 
 let releaseCopiedImage: (() => void) | undefined;
 let imageCleanupTimer: ReturnType<typeof setTimeout> | undefined;
@@ -29,15 +33,15 @@ export function registerOffscreen() {
     };
     if (message.target !== "offscreen" || sender.id !== chrome.runtime.id)
       return;
-    if (message.type === "copy-image") {
+    if (message.type === "copy-image" || message.type === "prepare-image") {
       if (
         typeof message.dataUrl !== "string" ||
-        !message.dataUrl.startsWith("data:image/png;base64,") ||
+        !message.dataUrl.startsWith(PNG_DATA_PREFIX) ||
         (message.secondDataUrl !== undefined &&
           (typeof message.secondDataUrl !== "string" ||
-            !message.secondDataUrl.startsWith("data:image/png;base64,") ||
+            !message.secondDataUrl.startsWith(PNG_DATA_PREFIX) ||
             message.dataUrl.length + message.secondDataUrl.length >
-              60 * 1024 * 1024))
+              MAX_SCREENSHOT_MESSAGE))
       ) {
         respond({ ok: false });
         return;
@@ -50,15 +54,20 @@ export function registerOffscreen() {
         typeof message.secondUrl === "string"
           ? message.secondUrl.slice(0, limit)
           : "";
-      void copyImage(
+      const image = screenshotBlob(
         message.dataUrl,
         url,
         message.secondDataUrl,
         secondUrl,
         labelStyle,
+      );
+      void (
+        message.type === "prepare-image"
+          ? image.then(encodeImage).then((dataUrl) => ({ ok: true, dataUrl }))
+          : image.then(copyImage).then((ok) => ({ ok }))
       ).then(
-        (ok) => {
-          respond({ ok });
+        (result) => {
+          respond(result);
         },
         () => {
           respond({ ok: false });
@@ -88,13 +97,42 @@ export function registerOffscreen() {
   });
 }
 
-async function copyImage(
+async function screenshotBlob(
   dataUrl: string,
   url: string,
   secondDataUrl: string | undefined,
   secondUrl: string,
   labelStyle: ScreenshotLabelStyle,
 ) {
+  const blob = await (await fetch(dataUrl)).blob();
+  if (secondDataUrl)
+    return stitchScreenshots(
+      blob,
+      await (await fetch(secondDataUrl)).blob(),
+      url,
+      secondUrl,
+      labelStyle,
+    );
+  return url ? stampScreenshot(blob, url, labelStyle) : blob;
+}
+
+function encodeImage(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result;
+      if (typeof result === "string" && result.length <= MAX_SCREENSHOT_MESSAGE)
+        resolve(result);
+      else reject(Error("Image exceeds the message limit."));
+    };
+    reader.onerror = () => {
+      reject(Error("Image encoding failed."));
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function copyImage(image: Blob) {
   clearCopiedImage();
   let frame: HTMLIFrameElement | undefined;
   let objectUrl: string | undefined;
@@ -105,18 +143,6 @@ async function copyImage(
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   };
   try {
-    const blob = await (await fetch(dataUrl)).blob();
-    const image = secondDataUrl
-      ? await stitchScreenshots(
-          blob,
-          await (await fetch(secondDataUrl)).blob(),
-          url,
-          secondUrl,
-          labelStyle,
-        )
-      : url
-        ? await stampScreenshot(blob, url, labelStyle)
-        : blob;
     objectUrl = URL.createObjectURL(image);
     frame = document.createElement("iframe");
     const loaded = new Promise((resolve, reject) => {

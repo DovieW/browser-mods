@@ -8,6 +8,18 @@ import { commandError } from "../../../core/actions/errors";
 import { succeeded } from "../../../contracts/action-messages";
 import { createScreenshot } from "./screenshot";
 import type { ScreenshotLabelStyle } from "../../../core/clipboard/screenshot-label";
+import {
+  MAX_SCREENSHOT_MESSAGE,
+  PNG_DATA_PREFIX,
+} from "../../../contracts/clipboard";
+
+type Capture = {
+  dataUrl: string;
+  url?: string;
+  labelStyle?: ScreenshotLabelStyle;
+  secondDataUrl?: string;
+  secondUrl?: string;
+};
 
 function screenshotUrl(raw: string, limit: number): string {
   const url = URL.parse(raw);
@@ -30,10 +42,7 @@ export function createClipboard(
 ) {
   const captureScreenshot = createScreenshot(chrome, activatePane);
   let creatingOffscreen: Promise<void> | undefined;
-  async function writeClipboard(
-    type: string,
-    payload: Record<string, unknown>,
-  ) {
+  async function offscreen(type: string, payload: Record<string, unknown>) {
     try {
       const url = chrome.runtime.getURL("offscreen.html");
       const contexts = await chrome.runtime.getContexts({
@@ -60,6 +69,7 @@ export function createClipboard(
         ...payload,
       });
       if (!succeeded(response)) throw commandError("clipboard_failed");
+      return response;
     } catch {
       throw commandError("clipboard_failed");
     }
@@ -80,36 +90,59 @@ export function createClipboard(
     }
     if (!selected.length) throw commandError("no_tab");
     if (selected.some((tab) => !tab.url)) throw commandError("no_url");
-    await writeClipboard("copy-url", {
+    await offscreen("copy-url", {
       text: selected.map((tab) => tab.url).join("\n"),
     });
   }
 
+  async function takeScreenshot(
+    context: CommandContext,
+    withUrl: boolean,
+    invokedTab?: chrome.tabs.Tab,
+  ): Promise<Capture> {
+    const [first, second] = await captureScreenshot(context, invokedTab);
+    if (
+      second &&
+      first.dataUrl.length + second.dataUrl.length > MAX_SCREENSHOT_MESSAGE
+    )
+      throw commandError("screenshot_failed");
+
+    const labelStyle = withUrl ? await readScreenshotLabelStyle() : undefined;
+    const label = (url: string) =>
+      labelStyle ? screenshotUrl(url, labelStyle.screenshotLabelMaxLength) : "";
+    return {
+      dataUrl: first.dataUrl,
+      ...(labelStyle ? { url: label(first.url), labelStyle } : {}),
+      ...(second ? { secondDataUrl: second.dataUrl } : {}),
+      ...(second && labelStyle ? { secondUrl: label(second.url) } : {}),
+    };
+  }
+  async function copyImage(capture: Capture) {
+    await offscreen("copy-image", capture);
+  }
+  async function prepareImage(capture: Capture) {
+    if (!capture.url && !capture.secondDataUrl) return capture.dataUrl;
+    const response = await offscreen("prepare-image", capture);
+    if (
+      "dataUrl" in response &&
+      typeof response.dataUrl === "string" &&
+      response.dataUrl.startsWith(PNG_DATA_PREFIX) &&
+      response.dataUrl.length <= MAX_SCREENSHOT_MESSAGE
+    )
+      return response.dataUrl;
+    throw commandError("screenshot_failed");
+  }
   function screenshotCommand(withUrl: boolean): CommandHandler {
     return async (context, _granted, invokedTab) => {
-      const [first, second] = await captureScreenshot(context, invokedTab);
-      if (
-        second &&
-        first.dataUrl.length + second.dataUrl.length > 60 * 1024 * 1024
-      )
-        throw commandError("screenshot_failed");
-
-      const labelStyle = withUrl ? await readScreenshotLabelStyle() : undefined;
-      const label = (url: string) =>
-        labelStyle
-          ? screenshotUrl(url, labelStyle.screenshotLabelMaxLength)
-          : "";
-      await writeClipboard("copy-image", {
-        dataUrl: first.dataUrl,
-        ...(labelStyle ? { url: label(first.url), labelStyle } : {}),
-        ...(second ? { secondDataUrl: second.dataUrl } : {}),
-        ...(second && labelStyle ? { secondUrl: label(second.url) } : {}),
-      });
+      await copyImage(await takeScreenshot(context, withUrl, invokedTab));
     };
   }
   return {
     copyUrls,
     copyScreenshot: screenshotCommand(true),
     copyPlainScreenshot: screenshotCommand(false),
+    takeScreenshot,
+    copyImage,
+    prepareImage,
   };
 }

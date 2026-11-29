@@ -356,6 +356,8 @@ function createHarness(options = {}) {
     runtime: {
       id: "test-extension",
       onMessage: event(),
+      onInstalled: event(),
+      onStartup: event(),
       getURL(path) {
         return `chrome-extension://test-extension/${path}`;
       },
@@ -374,6 +376,8 @@ function createHarness(options = {}) {
       },
     },
     permissions: {
+      onAdded: event(),
+      onRemoved: event(),
       async request() {
         return options.permission !== false;
       },

@@ -45,6 +45,18 @@ const COMMAND_ERROR_MESSAGES = {
     "Screenshots were requested too quickly. Wait a moment and try again.",
   screenshot_failed:
     "Chrome could not capture this page. Wait for it to load and try again.",
+  chatgpt_access:
+    "Screenshot copied. Enable ChatGPT attachment in Screenshots settings to attach it to a draft.",
+  chatgpt_recent:
+    "Screenshot copied. No eligible ChatGPT chat was used within your activity window.",
+  chatgpt_uncertain:
+    "Screenshot copied. ChatGPT attachment could not be confirmed. Check the draft before pasting.",
+  chatgpt_both_failed:
+    "ChatGPT attachment could not be confirmed. The clipboard copy also failed.",
+  chatgpt_copy_failed:
+    "Screenshot attached to the ChatGPT draft. The clipboard copy failed.",
+  chatgpt_focus_failed:
+    "Screenshot attached to the ChatGPT draft. Chrome could not bring that tab forward.",
   invalid_target:
     "Choose a tab in a regular Chrome window in the same browsing mode.",
   unknown_command:

@@ -3,6 +3,10 @@ import {
   screenshotLabelDefaults,
 } from "../../../core/clipboard/screenshot-label";
 import { commands } from "../../../core/actions/catalog";
+import {
+  chatgptActivitySeconds,
+  chatgptDefaults,
+} from "../../../contracts/chatgpt-screenshot";
 
 import { isPopupTool, type PopupModes } from "./popup-tools";
 
@@ -21,6 +25,7 @@ export const preferenceDefaults = {
   includeDisabled: false,
   bookmarkSearchUrls: false,
   ...screenshotLabelDefaults,
+  ...chatgptDefaults,
   pins: ["copy-url", "copy-screenshot", "switch-to-last-tab", "pause-all-tabs"],
   popupItems: [] as string[],
   popupModes: {} as PopupModes,
@@ -60,6 +65,16 @@ export function parsePreferences(value: unknown): Preferences {
   )
     p.bookmarkSearchUrls = value.bookmarkSearchUrls;
   Object.assign(p, parseScreenshotLabel(value));
+  if (
+    "chatgptCopyClipboard" in value &&
+    typeof value.chatgptCopyClipboard === "boolean"
+  )
+    p.chatgptCopyClipboard = value.chatgptCopyClipboard;
+  if (
+    "chatgptActivitySeconds" in value &&
+    chatgptActivitySeconds(value.chatgptActivitySeconds)
+  )
+    p.chatgptActivitySeconds = value.chatgptActivitySeconds;
   for (const key of [
     "pins",
     "popupItems",
@@ -119,6 +134,7 @@ export function validatePreferences(value: unknown): boolean {
         ((k === "popupItems" ||
           k === "popupModes" ||
           k === "bookmarkSearchUrls" ||
+          Object.hasOwn(chatgptDefaults, k) ||
           Object.hasOwn(screenshotLabelDefaults, k)) &&
           !Object.hasOwn(value, k)) ||
         (Object.hasOwn(value, k) &&

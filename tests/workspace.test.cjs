@@ -25,10 +25,22 @@ test("UI preferences reject invalid enums and bound untrusted arrays", () => {
   const olderBackup = c.parsePreferences(null);
   delete olderBackup.popupItems;
   delete olderBackup.popupModes;
+  delete olderBackup.chatgptCopyClipboard;
+  delete olderBackup.chatgptActivitySeconds;
   for (const key of Object.keys(olderBackup))
     if (key.startsWith("screenshotLabel")) delete olderBackup[key];
   olderBackup.showScreenshotUrl = false;
   assert.equal(c.validatePreferences(olderBackup), true);
+  assert.equal(c.parsePreferences(olderBackup).chatgptCopyClipboard, true);
+  assert.equal(c.parsePreferences(olderBackup).chatgptActivitySeconds, 60);
+  assert.equal(
+    c.parsePreferences({ chatgptActivitySeconds: 90 }).chatgptActivitySeconds,
+    90,
+  );
+  assert.equal(
+    c.parsePreferences({ chatgptActivitySeconds: -1 }).chatgptActivitySeconds,
+    60,
+  );
   const miniBackup = {
     ...c.parsePreferences(null),
     popupItems: ["media-controls"],

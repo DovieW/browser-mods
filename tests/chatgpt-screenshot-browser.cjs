@@ -1,0 +1,374 @@
+// Exercise the packaged worker and content script with a local ChatGPT composer
+// fixture. A disposable manifest supplies the capture grant in headless Chrome.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const sharp = require("sharp");
+
+const sourceUrl = "https://screenshot.example.test/source";
+const command = "copy-screenshot-to-chatgpt";
+const activityKey = "mods.chatgptScreenshot.activity";
+
+async function until(read, predicate, reason) {
+  for (let attempt = 0; attempt < 150; attempt++) {
+    const value = await read();
+    if (predicate(value)) return value;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  }
+  throw Error(reason);
+}
+
+(async () => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "mods-chatgpt-screenshot-"),
+  );
+  let context;
+  try {
+    const extension = path.join(root, "extension");
+    await fs.cp(".output/chrome-mv3", extension, { recursive: true });
+    const manifestFile = path.join(extension, "manifest.json");
+    const manifest = JSON.parse(await fs.readFile(manifestFile, "utf8"));
+    manifest.host_permissions = ["<all_urls>"];
+    await fs.writeFile(manifestFile, JSON.stringify(manifest));
+
+    context = await chromium.launchPersistentContext(
+      path.join(root, "profile"),
+      {
+        channel: "chromium",
+        headless: true,
+        viewport: { width: 800, height: 600 },
+        args: [
+          `--disable-extensions-except=${extension}`,
+          `--load-extension=${extension}`,
+        ],
+      },
+    );
+    context.setDefaultTimeout(10000);
+    await context.route("https://screenshot.example.test/**", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<title>Screenshot fixture</title>
+          <style>html,body{background:#0766b5}textarea{width:160px}</style>
+          <textarea aria-label="Paste receiver"></textarea><script>
+          window.pasted = null;
+          document.addEventListener('paste', async (event) => {
+            event.preventDefault();
+            const file = event.clipboardData.files[0];
+            window.pasted = file
+              ? { pixels: [...new Uint8Array(await file.arrayBuffer())] }
+              : { text: event.clipboardData.getData('text/plain') };
+          });
+          </script>`,
+      }),
+    );
+    await context.route("https://chatgpt.com/**", (route) => {
+      const id = new URL(route.request().url()).pathname.split("/").pop();
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<form>
+          <div data-above-composer-conversation-id="${id}"></div>
+          <div data-composer-attachments><div data-filename="existing.png"></div></div>
+          <div data-composer-input><div contenteditable="true" role="textbox">Unsent text</div></div>
+          <button type="submit">Send</button>
+          </form>
+          <script>
+          window.received = [];
+          window.submits = 0;
+          document.querySelector('form').addEventListener('submit', (event) => {
+            event.preventDefault(); window.submits++;
+          });
+          document.querySelector('[contenteditable]').addEventListener('paste', async (event) => {
+            event.preventDefault();
+            const file = event.clipboardData.files[0];
+            if (!file) return;
+            const pixels = [...new Uint8Array(await file.arrayBuffer())];
+            window.received.push({ name: file.name, pixels });
+            if (window.ignoreAttachment) return;
+            const chip = document.createElement('div');
+            chip.dataset.filename = file.name;
+            chip.setAttribute('aria-busy','true');
+            document.querySelector('[data-composer-attachments]').appendChild(chip);
+            setTimeout(() => chip.removeAttribute('aria-busy'), 100);
+          });
+          </script>`,
+      });
+    });
+
+    const worker =
+      context.serviceWorkers()[0] ??
+      (await context.waitForEvent("serviceworker"));
+    const extensionUrl = `chrome-extension://${new URL(worker.url()).host}`;
+    const options = await context.newPage();
+    await options.goto(extensionUrl + "/options.html#Screenshots");
+    const copySwitch = options.getByRole("checkbox", {
+      name: "Also copy to clipboard",
+    });
+    const windowField = options.getByRole("spinbutton", {
+      name: /Recent ChatGPT activity window/,
+    });
+    await copySwitch.waitFor();
+    assert.equal(await copySwitch.isChecked(), true);
+    assert.equal(await windowField.inputValue(), "60");
+    assert.equal(
+      (
+        await worker.evaluate(() =>
+          chrome.scripting.getRegisteredContentScripts(),
+        )
+      ).some((script) => script.id === "browser-mods-chatgpt-screenshot"),
+      false,
+    );
+    const source = context.pages()[0];
+    await source.goto(sourceUrl);
+    const first = await context.newPage();
+    await first.goto("https://chatgpt.com/c/alpha");
+    await options
+      .getByRole("button", { name: "Enable ChatGPT attachment" })
+      .click();
+    await options
+      .getByRole("button", { name: "Turn off ChatGPT attachment" })
+      .waitFor();
+    await until(
+      () =>
+        worker.evaluate(() => chrome.scripting.getRegisteredContentScripts()),
+      (scripts) =>
+        scripts.some(
+          (script) => script.id === "browser-mods-chatgpt-screenshot",
+        ),
+      "ChatGPT site script did not register.",
+    );
+
+    const second = await context.newPage();
+    await second.goto("https://chatgpt.com/c/beta");
+    const caller = await context.newPage();
+    await caller.goto(extensionUrl + "/popup.html");
+    const readActivity = () =>
+      worker.evaluate(
+        async (key) => (await chrome.storage.session.get(key))[key] ?? [],
+        activityKey,
+      );
+    async function interact(page, conversation) {
+      const previous =
+        (await readActivity()).find(
+          (entry) => entry.conversation === conversation,
+        )?.at ?? 0;
+      await page.bringToFront();
+      // Activation alone and synthetic input never qualify.
+      await page.getByRole("textbox").click();
+      return until(
+        readActivity,
+        (values) =>
+          values[0]?.conversation === conversation && values[0].at > previous,
+        "ChatGPT interaction was not recorded.",
+      );
+    }
+    let previousCapture = 0;
+    async function run() {
+      // Chromium allows at most two captureVisibleTab calls per second.
+      const delay = previousCapture + 550 - Date.now();
+      if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+      await source.bringToFront();
+      previousCapture = Date.now();
+      return caller.evaluate(
+        (command) =>
+          chrome.runtime.sendMessage({
+            target: "background",
+            type: "run-command",
+            command,
+          }),
+        command,
+      );
+    }
+    async function paste() {
+      await source.bringToFront();
+      await source.evaluate(() => {
+        window.pasted = null;
+      });
+      await source.getByRole("textbox").click();
+      await source.keyboard.press("Control+V");
+      await source.waitForFunction(() => window.pasted !== null);
+      return source.evaluate(() => window.pasted);
+    }
+    async function plainClipboard() {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+        origin: new URL(sourceUrl).origin,
+      });
+      await source.bringToFront();
+      await source.evaluate(() =>
+        navigator.clipboard.writeText("keep this text"),
+      );
+    }
+
+    await second.bringToFront();
+    await second.evaluate(() =>
+      document
+        .querySelector("[contenteditable]")
+        .dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })),
+    );
+    assert.deepEqual(await readActivity(), []);
+    assert.deepEqual(await run(), { ok: false, code: "chatgpt_recent" });
+    assert.ok((await paste()).pixels.length > 100);
+
+    await interact(first, "alpha");
+    assert.deepEqual(await run(), { ok: true });
+    assert.equal(
+      await worker.evaluate(
+        async () =>
+          (
+            await chrome.tabs.query({ active: true, lastFocusedWindow: true })
+          )[0].url,
+      ),
+      "https://chatgpt.com/c/alpha",
+    );
+    const firstImage = await first.evaluate(() => window.received[0]);
+    assert.match(firstImage.name, /^browser-mods-.*\.png$/);
+    const signature = (bytes) =>
+      sharp(Buffer.from(bytes)).ensureAlpha().raw().toBuffer();
+    assert.deepEqual(
+      await signature((await paste()).pixels),
+      await signature(firstImage.pixels),
+    );
+    assert.equal(await first.getByRole("textbox").innerText(), "Unsent text");
+    assert.equal(
+      await first
+        .locator("[data-composer-attachments] [data-filename]")
+        .count(),
+      2,
+    );
+    assert.equal(await first.evaluate(() => window.submits), 0);
+    assert.deepEqual(await second.evaluate(() => window.received), []);
+
+    await options.bringToFront();
+    await copySwitch.click();
+    await windowField.fill("5");
+    await windowField.press("Enter");
+    await until(
+      () =>
+        worker.evaluate(() =>
+          chrome.storage.sync.get([
+            "mods.ui.v1.chatgptActivitySeconds",
+            "mods.ui.v1.chatgptCopyClipboard",
+          ]),
+        ),
+      (prefs) =>
+        prefs["mods.ui.v1.chatgptActivitySeconds"] === 5 &&
+        prefs["mods.ui.v1.chatgptCopyClipboard"] === false,
+      "ChatGPT screenshot settings did not save.",
+    );
+    await plainClipboard();
+    await interact(second, "beta");
+    assert.deepEqual(await run(), { ok: true });
+    assert.equal((await paste()).text, "keep this text");
+    assert.equal(await first.evaluate(() => window.received.length), 1);
+    assert.equal(await second.evaluate(() => window.received.length), 1);
+    assert.equal(await second.evaluate(() => window.submits), 0);
+
+    await worker.evaluate(async (key) => {
+      const records = (await chrome.storage.session.get(key))[key];
+      await chrome.storage.session.set({
+        [key]: records.filter((entry) => entry.conversation === "beta"),
+      });
+    }, activityKey);
+    await second.evaluate(() => history.pushState({}, "", "/c/unvisited"));
+    assert.deepEqual(await run(), { ok: false, code: "chatgpt_recent" });
+    assert.ok((await paste()).pixels.length > 100);
+    assert.equal(await second.evaluate(() => window.received.length), 1);
+    await second.evaluate(() => history.replaceState({}, "", "/c/beta"));
+
+    // Keep the recent record timestamp controlled so the 5-second setting
+    // can be proved without sleeping or making test speed change eligibility.
+    await worker.evaluate(async (key) => {
+      const records = (await chrome.storage.session.get(key))[key];
+      await chrome.storage.session.set({
+        [key]: records.map((entry) => ({ ...entry, at: Date.now() - 6000 })),
+      });
+    }, activityKey);
+    assert.deepEqual(await run(), { ok: false, code: "chatgpt_recent" });
+    assert.ok((await paste()).pixels.length > 100);
+    assert.equal(await second.evaluate(() => window.received.length), 1);
+
+    await options.bringToFront();
+    await windowField.fill("60");
+    await windowField.press("Enter");
+    await until(
+      () =>
+        worker.evaluate(() =>
+          chrome.storage.sync.get("mods.ui.v1.chatgptActivitySeconds"),
+        ),
+      (prefs) => prefs["mods.ui.v1.chatgptActivitySeconds"] === 60,
+      "ChatGPT activity window did not reset.",
+    );
+    await interact(second, "beta");
+    await second.evaluate(() => {
+      window.ignoreAttachment = true;
+    });
+    assert.deepEqual(await run(), { ok: false, code: "chatgpt_uncertain" });
+    assert.ok((await paste()).pixels.length > 100);
+    assert.equal(await first.evaluate(() => window.received.length), 1);
+    assert.equal(await second.evaluate(() => window.received.length), 2);
+    assert.equal(
+      await worker.evaluate(() => chrome.action.getBadgeText({})),
+      "!",
+    );
+    await caller.reload();
+    await caller
+      .getByRole("alert")
+      .getByText(/attachment could not be confirmed/i)
+      .waitFor();
+
+    const registration = () =>
+      worker.evaluate(() =>
+        chrome.scripting.getRegisteredContentScripts({
+          ids: ["browser-mods-chatgpt-screenshot"],
+        }),
+      );
+    await worker.evaluate(() =>
+      chrome.storage.sync.set({ "mods.ui.v1.disabled": ["Clipboard"] }),
+    );
+    await until(
+      registration,
+      (scripts) => scripts.length === 0,
+      "Disabling Clipboard did not remove tracking.",
+    );
+    await until(
+      readActivity,
+      (records) => records.length === 0,
+      "Disabling Clipboard did not clear activity.",
+    );
+    await worker.evaluate(() =>
+      chrome.storage.sync.set({ "mods.ui.v1.disabled": [] }),
+    );
+    await until(
+      registration,
+      (scripts) => scripts.length === 1,
+      "Enabling Clipboard did not restore opted-in tracking.",
+    );
+
+    await options.bringToFront();
+    await options
+      .getByRole("button", { name: "Turn off ChatGPT attachment" })
+      .click();
+    await until(
+      registration,
+      (scripts) => scripts.length === 0,
+      "ChatGPT site script did not unregister.",
+    );
+    await until(
+      readActivity,
+      (records) => records.length === 0,
+      "Turning off attachment did not clear activity.",
+    );
+    assert.deepEqual(await run(), { ok: false, code: "chatgpt_access" });
+    assert.ok((await paste()).pixels.length > 100);
+    console.log(
+      "PASS ChatGPT screenshot attachment, trusted activity, clipboard settings and fallback, draft preservation, and site opt-out",
+    );
+  } finally {
+    await context?.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

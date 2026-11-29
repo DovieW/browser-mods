@@ -19,6 +19,8 @@ import { createTabs, matchesPopupDiscardScope } from "../features/tabs/public";
 import { createClipboard } from "../features/clipboard/public";
 import { createMedia } from "../features/media/public";
 import { internalCommandId, type CommandId } from "../core/actions/catalog";
+import { CHATGPT_ATTACHMENT_COMMAND } from "../contracts/chatgpt-screenshot";
+import { createChatgptScreenshot } from "../features/chatgpt-screenshot/public";
 
 const domainDiscardCommands = [
   "discard-domain-tabs",
@@ -48,10 +50,15 @@ export function createWorker(chrome: BrowserPort) {
     moveAllGroups,
     cycleGroups,
   } = tabs;
-  const { copyUrls, copyScreenshot, copyPlainScreenshot } = createClipboard(
+  const clipboard = createClipboard(
     chrome,
     readScreenshotLabelStyle,
     tabs.activateWithoutHistory,
+  );
+  const chatgptScreenshot = createChatgptScreenshot(
+    chrome,
+    clipboard,
+    readPreferences,
   );
   const { pauseAllTabs, pauseTab } = createMedia(chrome);
   let commandQueue: Promise<unknown> = Promise.resolve();
@@ -134,9 +141,10 @@ export function createWorker(chrome: BrowserPort) {
     "switch-to-last-tab": switchToLastTab,
     "walk-recent-tabs": (context) => walkRecentTabs(context, 1),
     "walk-recent-tabs-forward": (context) => walkRecentTabs(context, -1),
-    "copy-url": copyUrls,
-    "copy-screenshot": copyScreenshot,
-    "copy-screenshot-plain": copyPlainScreenshot,
+    "copy-url": clipboard.copyUrls,
+    "copy-screenshot": clipboard.copyScreenshot,
+    "copy-screenshot-plain": clipboard.copyPlainScreenshot,
+    [CHATGPT_ATTACHMENT_COMMAND]: chatgptScreenshot.screenshot,
     "move-all-groups": moveAllGroups,
     "go-home": async (context) => {
       if (!context.active?.url || !/^https?:/.test(context.active.url))
@@ -181,6 +189,7 @@ export function createWorker(chrome: BrowserPort) {
       const command = internalCommandId(browserId);
       const capture =
         (domainDiscardCommands.includes(command) ||
+          command === CHATGPT_ATTACHMENT_COMMAND ||
           command === "profile-current-tab") &&
         !tab
           ? captureDiscardSource()
@@ -225,6 +234,7 @@ export function createWorker(chrome: BrowserPort) {
       const domainSource =
         message.type === "run-command" &&
         (domainDiscardCommands.includes(message.command) ||
+          message.command === CHATGPT_ATTACHMENT_COMMAND ||
           message.command === "profile-current-tab")
           ? isLauncher
             ? Promise.resolve(sender.tab)
@@ -342,6 +352,7 @@ export function createWorker(chrome: BrowserPort) {
       return true;
     });
     performance.register(scope);
+    chatgptScreenshot.register(scope);
   }
   return {
     ...tabs,

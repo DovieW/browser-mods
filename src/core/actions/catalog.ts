@@ -1,3 +1,5 @@
+import { CHATGPT_ATTACHMENT_COMMAND } from "../../contracts/chatgpt-screenshot";
+
 export const commands = {
   "open-palette": {
     shortcutGroup: "MODS",
@@ -108,6 +110,10 @@ export const commands = {
   "copy-screenshot-plain": {
     shortcutGroup: "CLIPBOARD",
     description: "Copy a screenshot of the visible page without URL",
+  },
+  [CHATGPT_ATTACHMENT_COMMAND]: {
+    shortcutGroup: "CLIPBOARD",
+    description: "Attach a screenshot to the last active ChatGPT conversation",
   },
   "move-tabs-to-window": {
     shortcutGroup: "WINDOWS",

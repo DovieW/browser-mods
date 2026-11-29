@@ -3,6 +3,7 @@ import type { CommandId } from "../../../core/actions/catalog";
 import type { ScreenshotLabelStyle } from "../../../core/clipboard/screenshot-label";
 import type { PopupDiscardSource } from "../../../contracts/tab-discard";
 import type { BookmarkScope } from "../../../contracts/quick-bookmark";
+import { CHATGPT_ATTACHMENT_COMMAND } from "../../../contracts/chatgpt-screenshot";
 import { PlaylistDurationCard } from "../../playlist-duration/public-ui";
 import type { PopupData, PopupDiscardPreview } from "../adapters/popup-data";
 import {
@@ -176,6 +177,7 @@ export function PopupMiniView({
           <>
             {action("Copy with URL", () => run("copy-screenshot"))}
             {action("Copy without URL", () => run("copy-screenshot-plain"))}
+            {action("Attach to ChatGPT", () => run(CHATGPT_ATTACHMENT_COMMAND))}
           </>
         );
       case "quick-bookmark":

@@ -143,6 +143,11 @@ export const settings = [
     control: "split-screenshots",
   },
   {
+    label: "ChatGPT screenshot attachment, clipboard and activity window",
+    page: "Screenshots",
+    control: "chatgpt-screenshot",
+  },
+  {
     label: "Tab-switching behavior",
     page: "Tab switching",
     control: "tab-switching",

@@ -1,0 +1,306 @@
+import type { BrowserPort } from "../../../platform/chrome/browser";
+import type { listenerScope } from "../../../platform/chrome/listeners";
+import type { CommandHandler } from "../../../contracts/browser";
+import {
+  CHATGPT_ORIGIN,
+  CHATGPT_ORIGINS,
+  conversationId,
+  type ChatgptScreenshotSettings,
+} from "../../../contracts/chatgpt-screenshot";
+import { commandError } from "../../../core/actions/errors";
+import type { createClipboard } from "../../clipboard/public";
+import { activityKey, canAttach, enabledKey, scopeKey } from "./access";
+
+const scriptId = "browser-mods-chatgpt-screenshot";
+const script = "chatgpt-screenshot.js";
+const disabledFeaturesKey = "mods.ui.v1.disabled";
+const maxRecords = 64;
+
+type Activity = {
+  tab: number;
+  conversation: string;
+  document: string;
+  at: number;
+  incognito: boolean;
+};
+
+function isActivity(value: unknown): value is Activity {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    "tab" in value &&
+    typeof value.tab === "number" &&
+    Number.isSafeInteger(value.tab) &&
+    "conversation" in value &&
+    typeof value.conversation === "string" &&
+    "document" in value &&
+    typeof value.document === "string" &&
+    "at" in value &&
+    typeof value.at === "number" &&
+    Number.isSafeInteger(value.at) &&
+    "incognito" in value &&
+    typeof value.incognito === "boolean"
+  );
+}
+
+type Clipboard = Pick<
+  ReturnType<typeof createClipboard>,
+  "takeScreenshot" | "copyImage" | "prepareImage"
+>;
+
+export function createChatgptScreenshot(
+  chrome: BrowserPort,
+  clipboard: Clipboard,
+  settings: () => Promise<ChatgptScreenshotSettings & { disabled: string[] }>,
+) {
+  let queue = Promise.resolve();
+  function enqueue(task: () => Promise<void>) {
+    queue = queue.then(task).catch(() => {});
+  }
+
+  async function reconcile(inject = false) {
+    const enabled =
+      (await canAttach()) && !(await settings()).disabled.includes("Clipboard");
+    const [registered] = await chrome.scripting.getRegisteredContentScripts({
+      ids: [scriptId],
+    });
+    const store = await chrome.storage.local.get(scopeKey);
+    if (store[scopeKey] !== enabled)
+      await chrome.storage.local.set({ [scopeKey]: enabled });
+    if (!enabled) {
+      if (registered)
+        await chrome.scripting.unregisterContentScripts({ ids: [scriptId] });
+      await chrome.storage.session.remove(activityKey);
+      return;
+    }
+    if (!registered)
+      await chrome.scripting.registerContentScripts([
+        { id: scriptId, js: [script], matches: CHATGPT_ORIGINS },
+      ]);
+    if (!registered || inject) {
+      const tabs = await chrome.tabs.query({
+        url: CHATGPT_ORIGINS,
+        windowType: "normal",
+      });
+      for (let offset = 0; offset < tabs.length; offset += 8)
+        await Promise.allSettled(
+          tabs
+            .slice(offset, offset + 8)
+            .filter((tab) => !tab.discarded && !tab.frozen)
+            .map((tab) =>
+              chrome.scripting.executeScript({
+                target: { tabId: tab.id },
+                files: [script],
+              }),
+            ),
+        );
+    }
+  }
+
+  async function readActivities() {
+    const value: unknown = (await chrome.storage.session.get(activityKey))[
+      activityKey
+    ];
+    return Array.isArray(value) ? value.filter(isActivity) : [];
+  }
+
+  async function saveActivity(entry: Activity) {
+    const scope: unknown = (await chrome.storage.local.get(scopeKey))[scopeKey];
+    if (scope !== true) return;
+    const records = await readActivities();
+    if (
+      records.some(
+        (record) => record.tab === entry.tab && record.at >= entry.at,
+      )
+    )
+      return;
+    await chrome.storage.session.set({
+      [activityKey]: [
+        entry,
+        ...records.filter((record) => record.tab !== entry.tab),
+      ]
+        .sort((a, b) => b.at - a.at)
+        .slice(0, maxRecords),
+    });
+  }
+
+  function register(scope: ReturnType<typeof listenerScope>) {
+    scope.listen(chrome.runtime.onInstalled, () => {
+      enqueue(() => reconcile(true));
+    });
+    scope.listen(chrome.runtime.onStartup, () => {
+      enqueue(reconcile);
+    });
+    scope.listen(chrome.permissions.onAdded, () => {
+      enqueue(reconcile);
+    });
+    scope.listen(chrome.permissions.onRemoved, () => {
+      enqueue(reconcile);
+    });
+    scope.listen(chrome.storage.onChanged, (changes, area) => {
+      if (
+        (area === "local" && enabledKey in changes) ||
+        (area === "sync" && disabledFeaturesKey in changes)
+      )
+        enqueue(reconcile);
+    });
+    scope.listen(chrome.runtime.onMessage, (raw: unknown, sender) => {
+      if (
+        !raw ||
+        typeof raw !== "object" ||
+        !("type" in raw) ||
+        raw.type !== "mods.chatgpt.activity" ||
+        sender.id !== chrome.runtime.id ||
+        sender.origin !== CHATGPT_ORIGIN ||
+        sender.frameId !== 0 ||
+        sender.tab?.id === undefined ||
+        !sender.documentId ||
+        !("conversation" in raw) ||
+        typeof raw.conversation !== "string" ||
+        conversationId(sender.url ?? "") !== raw.conversation ||
+        !("at" in raw) ||
+        typeof raw.at !== "number" ||
+        !Number.isSafeInteger(raw.at) ||
+        raw.at > Date.now() ||
+        raw.at < Date.now() - 10000
+      )
+        return false;
+      const entry = {
+        tab: sender.tab.id,
+        conversation: raw.conversation,
+        document: sender.documentId,
+        at: raw.at,
+        incognito: sender.tab.incognito,
+      };
+      enqueue(() => saveActivity(entry));
+      return false;
+    });
+  }
+
+  async function destination(incognito: boolean, now: number, seconds: number) {
+    await queue;
+    if (!(await canAttach())) return { error: "chatgpt_access" } as const;
+    const records = (await readActivities()).filter(
+      (entry) =>
+        entry.incognito === incognito &&
+        entry.at <= now &&
+        entry.at >= now - seconds * 1000,
+    );
+    if (!records.length) return { error: "chatgpt_recent" } as const;
+    const tabs = await chrome.tabs.query({
+      url: CHATGPT_ORIGINS,
+      windowType: "normal",
+    });
+    const current = records.find((entry) =>
+      tabs.some(
+        (tab) =>
+          tab.id === entry.tab &&
+          tab.incognito === incognito &&
+          !tab.pendingUrl &&
+          !tab.discarded &&
+          !tab.frozen &&
+          conversationId(tab.url) === entry.conversation,
+      ),
+    );
+    return current ? { current } : ({ error: "chatgpt_recent" } as const);
+  }
+
+  async function recheck(target: Activity) {
+    const tab = await chrome.tabs.get(target.tab);
+    if (
+      tab.incognito !== target.incognito ||
+      tab.pendingUrl ||
+      tab.discarded ||
+      tab.frozen ||
+      conversationId(tab.url) !== target.conversation
+    )
+      throw Error("The ChatGPT tab changed.");
+    const window = await chrome.windows.get(tab.windowId);
+    if (window.type !== "normal" || window.incognito !== target.incognito)
+      throw Error("The ChatGPT window changed.");
+    return tab;
+  }
+
+  async function attachToChat(target: Activity, dataUrl: string) {
+    if (!(await canAttach())) return false;
+    await recheck(target);
+    const expiresAt = Date.now() + 8000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result: unknown = await Promise.race([
+        chrome.tabs.sendMessage(
+          target.tab,
+          {
+            type: "mods.chatgpt.attach",
+            conversation: target.conversation,
+            dataUrl,
+            expiresAt,
+          },
+          { documentId: target.document },
+        ),
+        new Promise<false>((resolve) => {
+          timer = setTimeout(() => {
+            resolve(false);
+          }, 8000);
+        }),
+      ]);
+      return result === true;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function revealChat(target: Activity) {
+    const tab = await recheck(target);
+    if (tab.groupId >= 0)
+      await chrome.tabGroups.update(tab.groupId, { collapsed: false });
+    await chrome.tabs.update(tab.id, { active: true });
+    await chrome.windows.update(tab.windowId, { focused: true });
+  }
+
+  const screenshot: CommandHandler = async (context, _granted, invokedTab) => {
+    const at = Date.now();
+    const prefs = await settings();
+    const [capture, selected] = await Promise.all([
+      clipboard.takeScreenshot(context, true, invokedTab),
+      destination(
+        context.window.incognito,
+        at,
+        prefs.chatgptActivitySeconds,
+      ).catch(() => ({ error: "chatgpt_uncertain" }) as const),
+    ]);
+    const target = "current" in selected ? selected.current : undefined;
+    const dataUrl = target
+      ? await clipboard.prepareImage(capture).catch(() => undefined)
+      : undefined;
+    const copy = () =>
+      clipboard.copyImage(dataUrl ? { dataUrl } : capture).then(
+        () => true,
+        () => false,
+      );
+    const initialCopy = prefs.chatgptCopyClipboard
+      ? copy()
+      : Promise.resolve(false);
+    const attached =
+      target &&
+      dataUrl &&
+      (await attachToChat(target, dataUrl).catch(() => false));
+    let copied = await initialCopy;
+    if (!attached) {
+      if (!copied) copied = await copy();
+      if (!copied) throw commandError("chatgpt_both_failed");
+      throw commandError(
+        "error" in selected ? selected.error : "chatgpt_uncertain",
+      );
+    }
+    const focused = await revealChat(target).then(
+      () => true,
+      () => false,
+    );
+    if (prefs.chatgptCopyClipboard && !copied)
+      throw commandError("chatgpt_copy_failed");
+    if (!focused) throw commandError("chatgpt_focus_failed");
+  };
+
+  return { register, screenshot };
+}

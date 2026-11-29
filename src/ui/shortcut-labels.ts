@@ -57,6 +57,7 @@ export function shortCommandLabel(command: Command) {
     "copy-url": "Copy links",
     "copy-screenshot": "Copy screenshot with URL",
     "copy-screenshot-plain": "Copy screenshot without URL",
+    "copy-screenshot-to-chatgpt": "Attach screenshot to ChatGPT",
     "move-all-groups": "Groups to front / back",
     "go-home": "Site home",
     "cycle-tab-groups": "Move to next group",
