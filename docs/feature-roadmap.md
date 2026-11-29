@@ -85,6 +85,12 @@ The optional site script listens for real input on ChatGPT and coalesces updates
 
 The packaged browser fixture verifies trusted activity, conversation changes, draft preservation, both clipboard settings, fallback, and teardown. It uses a local composer fixture. Three alternating 15-open shortcut-only benchmark runs on Chromium 153.0.8010.12 measured median first open at 168.1 → 136.8 ms and median warm P95 at 109.7 → 116.4 ms against `6e10bd7`. The popup reads any previous warning after its initial render.
 
+### Name Chrome windows from pinned tabs
+
+**Planned once Chrome ships native window-name access for extensions.** A rule matches a pinned tab by exact URL or domain and sets the containing window’s built-in name to the name configured in the rule. Evaluate rules when a tab is pinned or when a pinned tab moves or navigates.
+
+The proposed API exposes the native name through `chrome.windows` with the existing `tabs` permission. Revisit this feature when a released Chrome build supports reading and updating the name. Open decisions include rule priority and how to handle existing names or windows that stop matching. [Chromium issue #40174035](https://issuetracker.google.com/issues/40174035) · [Proposed patch 8619106](https://chromium-review.googlesource.com/c/chromium/src/+/8619106)
+
 ### Streamline RDP file downloads
 
 **First slice implemented.** [The RDP download helper](decisions/2026-11-26-rdp-download.md) provides local setup and a popup switch that defaults to on. It runs on deliberate visits to a configured remote access portal. A fresh visit requests one new RDP file. Keep the portal origin, recognized page variants, and selected remote desktop in local configuration.
