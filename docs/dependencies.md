@@ -16,6 +16,8 @@ WXT 0.21.5 owns the production build and manifest generation. Its Vite build ali
 
 Extension-page forms share the shadcn Input, Checkbox and Select adaptations in `src/ui/`. Checkbox and Select use the pinned Radix primitives `@radix-ui/react-checkbox` 1.4.1 and `@radix-ui/react-select` 2.4.1 with the existing CSS theme. Use these components for settings fields and test the exact keyboard, labels, form events and focus behavior under Redact. The Options sidebar uses disclosure buttons and links. The new primitives load with Options. [Input source](https://ui.shadcn.com/r/styles/new-york-v4/input.json), [Checkbox source](https://ui.shadcn.com/r/styles/new-york-v4/checkbox.json), [Select source](https://ui.shadcn.com/r/styles/new-york-v4/select.json).
 
+The toolbar item picker uses the shadcn Command and Popover pattern with pinned cmdk 1.1.1 and Radix Popover 1.3.1. The picker mounts only when opened and filters the local catalog. Options exclusively loads these dependencies. The packaged browser fixture exercises grouped results, text filtering, selection, and focus restoration with Redact. [shadcn Command](https://ui.shadcn.com/docs/components/radix/command) · [cmdk](https://github.com/dip/cmdk).
+
 ## Next implementation: runtime validation with Zod
 
 **Recommend standard Zod as the next runtime dependency. Not installed yet.**

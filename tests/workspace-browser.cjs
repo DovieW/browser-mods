@@ -55,6 +55,14 @@ const path = require("node:path");
     const picker = await settingsOpened;
     await picker.getByRole("heading", { name: "Toolbar popup" }).waitFor();
     await picker.close();
+    popup = await page(base + "popup.html");
+    await popup
+      .getByRole("button", { name: "Command palette", exact: true })
+      .click();
+    await popup
+      .getByRole("combobox", { name: "Search Browser Mods" })
+      .waitFor();
+    await popup.close();
 
     const options = await page(base + "options.html");
     const nav = options.getByRole("navigation", { name: "Options sections" });
@@ -161,23 +169,39 @@ const path = require("node:path");
       .waitFor();
     await options.getByRole("button", { name: "Dismiss error" }).click();
     await open("Appearance & controls", "Toolbar popup");
-    const field = options.getByRole("combobox", { name: "Add an item" });
+    const field = options.getByRole("button", { name: "Add an item" });
     const list = options.getByRole("listbox");
+    const itemSearch = options.getByRole("combobox", {
+      name: "Search popup items",
+    });
     await field.press("Enter");
     await list.waitFor();
+    await list.getByRole("group", { name: "Tabs & windows" }).waitFor();
+    await list.getByRole("group", { name: "Contextual tools" }).waitFor();
+    await itemSearch.fill("zz-no-such-item");
+    await list.getByText("No matching items.").waitFor();
     await options.keyboard.press("Escape");
     await list.waitFor({ state: "hidden" });
-    await options.waitForFunction(
-      () =>
-        document.activeElement?.getAttribute("aria-label") === "Add an item",
-    );
+    assert.ok(await field.evaluate((el) => document.activeElement === el));
     const add = async (label) => {
       await field.click();
+      await itemSearch.fill(label);
       await list.getByRole("option", { name: label, exact: true }).click();
-      await options.getByRole("button", { name: "Add", exact: true }).click();
+      await list.waitFor({ state: "hidden" });
     };
     const curatedKey = "mods.ui.v1.popupItems";
-    await add("Copy screenshot with URL");
+    await field.press("Enter");
+    await itemSearch.fill("screenshot");
+    await list
+      .getByRole("option", { name: "Newer recent tab" })
+      .waitFor({ state: "hidden" });
+    await itemSearch.fill("screenshot with url");
+    await list
+      .getByRole("option", { name: "Copy screenshot with URL" })
+      .waitFor();
+    await itemSearch.press("ArrowDown");
+    await itemSearch.press("ArrowUp");
+    await itemSearch.press("Enter");
     await until(() => readSync(curatedKey), ["copy-screenshot"]);
     await add("Pin / unpin tabs");
     await until(() => readSync(curatedKey), ["copy-screenshot", "pin-tab"]);
@@ -214,6 +238,13 @@ const path = require("node:path");
       ),
     );
     await open("Appearance & controls", "Command palette");
+    await options.getByLabel("Search settings").fill("open command");
+    await options
+      .getByRole("button", { name: /^Open command palette/ })
+      .click();
+    await options
+      .getByRole("button", { name: "Set keyboard shortcut" })
+      .waitFor();
     const paletteSearch = options.getByRole("combobox", {
       name: "Palette search",
       exact: true,

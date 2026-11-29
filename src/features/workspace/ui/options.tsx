@@ -53,6 +53,9 @@ export function Options({
     activeSection ? [activeSection] : [],
   );
   const [rdpTab, setRdpTab] = useState<{ id: number; url: string }>();
+  const paletteShortcut = allActions.find(
+    ({ id }) => id === "open-palette",
+  )?.key;
   const [query, setQuery] = useState("");
   const [origins, setOrigins] = useState<string[]>([]);
   const [splitAccess, setSplitAccess] = useState(false);
@@ -298,6 +301,24 @@ export function Options({
               )}
               {page === "Command palette" && (
                 <>
+                  <div className="settings-actions">
+                    <button
+                      id="launch-palette"
+                      onClick={() => void port.run("open-palette").catch(fail)}
+                    >
+                      Open command palette
+                    </button>
+                    <button onClick={() => void port.editKeys().catch(fail)}>
+                      {paletteShortcut
+                        ? "Change shortcut"
+                        : "Set keyboard shortcut"}
+                    </button>
+                  </div>
+                  {paletteShortcut && (
+                    <p>
+                      Keyboard shortcut <kbd>{paletteShortcut}</kbd>
+                    </p>
+                  )}
                   {select("Command palette location", "placement", [
                     ["toolbar", "Toolbar popup"],
                     ["centered", "Centered page launcher"],

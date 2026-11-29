@@ -78,6 +78,8 @@ Three alternating runs on the Kubuntu IdeaPad with Chromium 153.0.8010.12 opened
 
 The gzipped Options entrypoint grew from 8.1 to 40.2 kB. The new Radix code is scoped to that entrypoint. The standard 15-open popup comparison measured first open 116.2 → 123.4 ms, warm p50 78.2 → 83.0 ms, and warm p95 95.4 → 100.7 ms. The update adds no background listeners, host access or recurring page work. Dropdown focus and positioning run while the list is open.
 
+The searchable toolbar item picker increased the unpacked Options script from 118.50 to 138.13 kB. The menu mounts on demand and searches the local command catalog without listeners or recurring work while closed. On the Kubuntu IdeaPad with Chromium 153.0.8010.12, the standard 15-open popup fixture measured 148.8 → 134.1 ms for first open, 82.2 → 90.0 ms for warm p50, and 109.2 → 114.8 ms for warm p95. The popup comparison stayed below the review thresholds.
+
 ## Automated protections and limits
 
 - Lifecycle tests verify zero recurring tab queries/writes/injections during idle quiescence and removal of runtime listeners on disposal.

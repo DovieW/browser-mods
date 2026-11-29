@@ -5,8 +5,11 @@ MIT License
 shadcn/ui Input, Checkbox and Select source adaptations
 Copyright (c) 2023 shadcn
 
-Radix UI Checkbox and Select primitives and their Radix dependencies
+Radix UI Checkbox, Select and Popover primitives and their Radix dependencies
 Copyright (c) 2022 WorkOS
+
+cmdk
+Copyright (c) 2022 Paco Coursey
 
 Floating UI
 Copyright (c) 2021-present Floating UI contributors

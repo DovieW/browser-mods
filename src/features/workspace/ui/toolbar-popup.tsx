@@ -13,7 +13,13 @@ import { WorkspaceBrand } from "./workspace-brand";
 
 type SourceTab = Awaited<ReturnType<WorkspacePort["currentTab"]>>;
 
-export function ToolbarPopup({ port }: { port: WorkspacePort }) {
+export function ToolbarPopup({
+  port,
+  showPalette,
+}: {
+  port: WorkspacePort;
+  showPalette: () => void;
+}) {
   const [prefs, setPrefs] = useState<Preferences>();
   const [context, setContext] = useState<{ tab: SourceTab; rdp: boolean }>();
   const [busy, setBusy] = useState(false);
@@ -107,17 +113,20 @@ export function ToolbarPopup({ port }: { port: WorkspacePort }) {
     <div className="popup-workspace">
       <header className="workspace-toolbar popup-toolbar">
         <WorkspaceBrand />
-        {ready && (
-          <button
-            onClick={() =>
-              void openOptions(
-                items.length ? defaultOptionsPage : "Toolbar popup",
-              ).catch(help)
-            }
-          >
-            {items.length ? "Options" : "Customize popup"}
-          </button>
-        )}
+        <div className="popup-header-actions">
+          <button onClick={showPalette}>Command palette</button>
+          {ready && (
+            <button
+              onClick={() =>
+                void openOptions(
+                  items.length ? defaultOptionsPage : "Toolbar popup",
+                ).catch(help)
+              }
+            >
+              {items.length ? "Options" : "Customize popup"}
+            </button>
+          )}
+        </div>
       </header>
       {error && (
         <p role="alert" className="error">

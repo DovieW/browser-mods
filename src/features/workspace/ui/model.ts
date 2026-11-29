@@ -50,6 +50,11 @@ export function workflow(action: Result) {
 
 export const settings = [
   {
+    label: "Open command palette",
+    page: "Command palette",
+    control: "launch-palette",
+  },
+  {
     label: "Command palette location",
     page: "Command palette",
     control: "placement",

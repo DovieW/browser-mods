@@ -12,12 +12,17 @@ export function mountPopup(palette: boolean) {
   if (!container) throw Error("Missing app container");
   document.body.classList.add("popup");
   const root = createRoot(container);
-  root.render(<ToolbarPopup port={workspaceBrowser()} />);
-  window.addEventListener(
-    "pagehide",
-    () => {
-      root.unmount();
-    },
-    { once: true },
+  const unmount = () => {
+    root.unmount();
+  };
+  const showPalette = () => {
+    window.removeEventListener("pagehide", unmount);
+    unmount();
+    document.body.classList.remove("popup");
+    mountWorkspace({ mode: "popup" });
+  };
+  root.render(
+    <ToolbarPopup port={workspaceBrowser()} showPalette={showPalette} />,
   );
+  window.addEventListener("pagehide", unmount, { once: true });
 }
