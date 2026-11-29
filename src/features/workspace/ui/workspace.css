@@ -153,7 +153,6 @@ a {
   overflow: auto;
   border-right: 1px solid var(--workspace-border);
 }
-.navigation > a,
 .settings-nav-group button,
 .settings-nav-group a {
   display: block;
@@ -368,17 +367,6 @@ kbd {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.card {
-  padding: 10px;
-  border: 1px solid var(--workspace-border);
-  border-radius: 6px;
-  margin: 10px 0;
-}
-.card > label,
-.card form > label {
-  display: block;
-  margin-bottom: 6px;
 }
 .settings-frame {
   width: 100%;

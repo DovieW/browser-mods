@@ -158,7 +158,9 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
     await popup.goto(
       `chrome-extension://${id}/options.html#RDP%20download%20helper`,
     );
-    const toggle = popup.getByRole("checkbox", { name: "RDP download helper" });
+    const toggle = popup.getByRole("checkbox", {
+      name: "Enable automatic RDP downloads",
+    });
     await toggle.waitFor();
     assert.equal(await toggle.isChecked(), true);
     await toggle.click();

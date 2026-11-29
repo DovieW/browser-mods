@@ -31,8 +31,7 @@ export const optionsSections = {
   ],
   Shortcuts: ["Keyboard shortcuts", "Assignment history"],
   "Appearance & controls": ["Toolbar popup", "Command palette"],
-  "Site access": [],
-  "Sync & backup": ["Interface backup", "Shortcut backup"],
+  Maintenance: ["Backups", "Site access"],
 } as const;
 export const defaultOptionsPage = featureRoutes.Tabs[1];
 
@@ -135,12 +134,12 @@ export const settings = [
   },
   {
     label: "Sync, import and export",
-    page: "Interface backup",
+    page: "Backups",
     control: "backup-settings",
   },
   {
     label: "Shortcut backup and recovery",
-    page: "Shortcut backup",
+    page: "Backups",
     control: "shortcut-backup",
   },
 ];
@@ -165,12 +164,17 @@ export function optionsRoute(hash: string) {
       control === "shortcut-history"
         ? "Assignment history"
         : "Keyboard shortcuts";
-  if (target === "Sync & backup") target = "Interface backup";
+  if (target === "Shortcut backup") {
+    target = "Backups";
+    control ||= "shortcut-backup";
+  }
+  if (target === "Interface backup" || target === "Sync & backup") {
+    target = "Backups";
+    control ||= "backup-settings";
+  }
   if (target === "Features") target = defaultOptionsPage;
-  const valid = Object.entries(optionsSections).some(
-    ([section, children]) =>
-      (section === target && !children.length) ||
-      children.some((page) => page === target),
+  const valid = Object.values(optionsSections).some((children) =>
+    children.some((page) => page === target),
   );
   return {
     page: valid ? target : defaultOptionsPage,

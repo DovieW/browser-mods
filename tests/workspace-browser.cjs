@@ -93,6 +93,16 @@ const path = require("node:path");
     assert.ok(
       (await brand.boundingBox()).x < (await searchSettings.boundingBox()).x,
     );
+    await open("Features", "Media controls");
+    const media = options.getByRole("checkbox", { name: "Enable media tools" });
+    assert.match(
+      await media.getAttribute("aria-describedby"),
+      /media-tools-help/,
+    );
+    await options
+      .getByText(/Pause playback across tabs and use YouTube playlist duration/)
+      .waitFor();
+    await open("Features", "Tab switching");
     const pause = options.getByLabel("Pause before a fresh switch (seconds)");
     await pause.fill("2.75");
     await pause.press("Tab");
@@ -141,7 +151,21 @@ const path = require("node:path");
     assert.equal(await assignmentFrame.locator("#shortcuts tr").count(), 25);
     await options.goto(base + "options.html#Shortcuts%7Cshortcut-history");
     await heading("Assignment history").waitFor();
-    await open("Sync & backup", "Shortcut backup");
+    const maintenance = nav.getByRole("button", { name: "Maintenance" });
+    assert.equal(await maintenance.getAttribute("aria-expanded"), "false");
+    assert.equal(
+      await nav.getByRole("link", { name: "Site access" }).count(),
+      0,
+    );
+    await open("Maintenance", "Site access");
+    await open("Maintenance", "Backups");
+    await heading("Interface settings").waitFor();
+    await heading("Keyboard shortcuts").waitFor();
+    await options.goto(base + "options.html#Shortcut%20backup");
+    await heading("Backups").waitFor();
+    await options.waitForFunction(
+      () => document.activeElement?.id === "shortcut-backup",
+    );
     const backup = options.frameLocator(
       'iframe[title="Shortcut backup and recovery"]',
     );
@@ -157,7 +181,11 @@ const path = require("node:path");
       (await download).suggestedFilename(),
       /^simple-shortcuts-.+\.json$/,
     );
-    await open("Sync & backup", "Interface backup");
+    await options.goto(base + "options.html#Interface%20backup");
+    await heading("Backups").waitFor();
+    await options.waitForFunction(
+      () => document.activeElement?.id === "backup-settings",
+    );
     await options.getByLabel("Import interface settings").setInputFiles({
       name: "bad.json",
       mimeType: "application/json",
@@ -317,9 +345,9 @@ const path = require("node:path");
       .press("Escape");
     await input.waitFor();
     for (const label of [
-      "Commands only",
-      "Everything",
-      "Actions + scoped searches",
+      "Actions only",
+      "Search everything together",
+      "Actions + separate searches",
     ]) {
       await options
         .getByRole("combobox", { name: "Palette search", exact: true })

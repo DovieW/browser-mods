@@ -1,2 +1,2 @@
-export { RdpCard } from "./ui/card";
+export { RdpSettings } from "./ui/settings";
 export { hasRdpToolbarTool } from "./adapters/storage";

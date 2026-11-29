@@ -5,7 +5,7 @@ import { WorkspaceBrand } from "./workspace-brand";
 import { Input } from "../../../ui/input";
 import { Checkbox } from "../../../ui/checkbox";
 import { Select } from "../../../ui/select";
-import { RdpCard } from "../../rdp-download/public-ui";
+import { RdpSettings } from "../../rdp-download/public-ui";
 import { ScreenshotLabelSettings } from "../../clipboard/public-ui";
 export type OptionsProps = {
   port: WorkspacePort;
@@ -159,11 +159,13 @@ export function Options({
     label: string,
     key: "placement" | "searchMode",
     choices: readonly (readonly [string, string])[],
+    descriptionId?: string,
   ) => (
     <label className="field">
       {label}
       <Select
         aria-label={label}
+        aria-describedby={descriptionId}
         id={key}
         value={prefs[key]}
         options={choices}
@@ -195,19 +197,6 @@ export function Options({
       <div className="settings-layout">
         <nav aria-label="Options sections" className="navigation">
           {Object.entries(optionsSections).map(([section, children], index) => {
-            if (!children.length)
-              return (
-                <a
-                  key={section}
-                  href={optionsHash(section)}
-                  aria-current={page === section ? "page" : undefined}
-                  onClick={() => {
-                    setQuery("");
-                  }}
-                >
-                  {section}
-                </a>
-              );
             const open = expanded.includes(section);
             const id = `settings-group-${index}`;
             return (
@@ -284,8 +273,6 @@ export function Options({
                     "Assignment history": "shortcut-history",
                     "Tab switching": "mod-settings",
                     "Site access": "site-settings",
-                    "Interface backup": "backup-settings",
-                    "Shortcut backup": "shortcut-backup",
                   }[page]
                 }
                 tabIndex={-1}
@@ -323,11 +310,28 @@ export function Options({
                     ["toolbar", "Toolbar popup"],
                     ["centered", "Centered page launcher"],
                   ])}
-                  {select("Palette search", "searchMode", [
-                    ["scoped", "Actions + scoped searches"],
-                    ["everything", "Everything"],
-                    ["commands", "Commands only"],
-                  ])}
+                  {select(
+                    "Palette search",
+                    "searchMode",
+                    [
+                      ["scoped", "Actions + separate searches"],
+                      ["everything", "Search everything together"],
+                      ["commands", "Actions only"],
+                    ],
+                    "palette-search-help",
+                  )}
+                  <p className="muted" id="palette-search-help">
+                    {
+                      {
+                        scoped:
+                          "Search actions and settings. Choose Find tab or Find bookmark to search those separately.",
+                        everything:
+                          "Search actions, settings, open tabs, and bookmarks together. Bookmark access is required for bookmark results.",
+                        commands:
+                          "Search only things you can run, like Copy links or Move left.",
+                      }[prefs.searchMode]
+                    }
+                  </p>
                   <label className="check">
                     <Checkbox
                       id="includeDisabled"
@@ -429,16 +433,12 @@ export function Options({
                   src="history.html?view=options"
                 />
               )}
-              {page === "Shortcut backup" && (
-                <iframe
-                  className="settings-frame"
-                  title="Shortcut backup and recovery"
-                  src="legacy.html?view=shortcut-backup"
-                />
-              )}
               {feature && feature[0] !== "RDP" && (
                 <label className="check">
                   <Checkbox
+                    aria-describedby={
+                      page === "Media controls" ? "media-tools-help" : undefined
+                    }
                     checked={!prefs.disabled.includes(feature[0])}
                     onCheckedChange={(checked) => {
                       const key = feature[0];
@@ -450,8 +450,15 @@ export function Options({
                       );
                     }}
                   />
-                  Enable {feature[1][0]}
+                  Enable{" "}
+                  {feature[0] === "Media" ? "media tools" : feature[1][0]}
                 </label>
+              )}
+              {page === "Media controls" && (
+                <p className="muted" id="media-tools-help">
+                  Pause playback across tabs and use YouTube playlist duration
+                  when it’s added to the toolbar popup.
+                </p>
               )}
               {page === "Screenshots" && (
                 <>
@@ -491,7 +498,7 @@ export function Options({
               {page === "Link opening rules" && <LinkRulesSettings />}
               {page === "RDP download helper" && (
                 <div id="rdp-settings" tabIndex={-1}>
-                  <RdpCard url={rdpTab?.url ?? ""} tabId={rdpTab?.id} />
+                  <RdpSettings url={rdpTab?.url ?? ""} tabId={rdpTab?.id} />
                 </div>
               )}
               {page === "Site access" && (
@@ -523,14 +530,14 @@ export function Options({
                   )}
                 </>
               )}
-              {page === "Interface backup" && (
+              {page === "Backups" && (
                 <>
-                  <p>
-                    Interface preferences sync through Chrome. Changes to
-                    separate controls merge independently; concurrent edits to
-                    the same control use Chrome’s resolved value. Running jobs,
-                    grants, and browser shortcut assignments stay on this
-                    device.
+                  <h3 id="backup-settings" tabIndex={-1}>
+                    Interface settings
+                  </h3>
+                  <p className="muted">
+                    Export or import your Browser Mods preferences. Chrome also
+                    syncs these preferences across your signed-in browsers.
                   </p>
                   <button
                     onClick={() => {
@@ -603,6 +610,14 @@ export function Options({
                   >
                     Undo last settings import
                   </button>
+                  <h3 id="shortcut-backup" tabIndex={-1}>
+                    Keyboard shortcuts
+                  </h3>
+                  <iframe
+                    className="settings-frame"
+                    title="Shortcut backup and recovery"
+                    src="legacy.html?view=shortcut-backup"
+                  />
                 </>
               )}
             </>

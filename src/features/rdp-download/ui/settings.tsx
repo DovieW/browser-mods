@@ -30,7 +30,7 @@ const microsoftStatusText = {
     "Submitting the filled Microsoft form. Complete verification when prompted.",
 } satisfies Record<NonNullable<Run["microsoftStatus"]>, string>;
 
-export function RdpCard({
+export function RdpSettings({
   url,
   tabId,
 }: {
@@ -95,7 +95,7 @@ export function RdpCard({
   const microsoft =
     run?.phase === "waiting" && address && isMicrosoftSignIn(address);
   return (
-    <section className="card">
+    <section aria-label="RDP settings">
       <label className="check">
         <Checkbox
           checked={prefs?.enabled ?? true}
@@ -104,7 +104,7 @@ export function RdpCard({
             void save(() => enableRdp(checked === true));
           }}
         />
-        RDP download helper
+        Enable automatic RDP downloads
       </label>
       {prefs?.enabled && policyOrigin && (
         <label className="check">
