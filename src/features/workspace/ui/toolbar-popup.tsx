@@ -1,5 +1,5 @@
 import type { BookmarkScope } from "../../../contracts/quick-bookmark";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { commands, type CommandId } from "../../../core/actions/catalog";
 import { shortCommandLabel } from "../../../ui/shortcut-labels";
 import type { Tab } from "../../../contracts/browser";
@@ -36,7 +36,13 @@ export function ToolbarPopup({
   const [views, setViews] = useState<
     Partial<Record<PopupTool, PopupData | null>>
   >({});
-  const [refresh, setRefresh] = useState(0);
+  const viewSession = useRef<
+    | {
+        load: (id: PopupTool) => Promise<void>;
+        signal: AbortSignal;
+      }
+    | undefined
+  >(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const help = (error: unknown) => {
@@ -129,8 +135,8 @@ export function ToolbarPopup({
     const controller = new AbortController();
     setViews({});
     const ids = signature.split(",").filter(isPopupTool);
-    const load = (id: PopupTool) => {
-      void module
+    const load = (id: PopupTool) =>
+      module
         .loadPopupData(id, source, controller.signal)
         .then((view) => {
           if (!controller.signal.aborted)
@@ -143,18 +149,21 @@ export function ToolbarPopup({
               [id]: { summary: "This view could not load" },
             }));
         });
-    };
-    ids.forEach(load);
+    viewSession.current = { load, signal: controller.signal };
+    ids.forEach((id) => {
+      void load(id);
+    });
     const unwatch = ids.includes("media-controls")
       ? module.watchPopupAudio(() => {
-          load("media-controls");
+          void load("media-controls");
         })
       : undefined;
     return () => {
+      viewSession.current = undefined;
       unwatch?.();
       controller.abort();
     };
-  }, [module, signature, sourceKey, refresh, contextReady]);
+  }, [module, signature, sourceKey, contextReady]);
 
   const items =
     prefs?.popupItems.filter((id) =>
@@ -174,10 +183,12 @@ export function ToolbarPopup({
     if (!module || !source) throw Error("Open a regular browser tab first.");
     return { client: module, tab: source };
   }
-  async function openOptions(page: string) {
+  async function openOptions(page: string, control?: string) {
     const original = source ?? (await port.currentTab());
     const query = original.id === undefined ? "" : `?sourceTab=${original.id}`;
-    await port.open(port.url(`options.html${query}${optionsHash(page)}`));
+    await port.open(
+      port.url(`options.html${query}${optionsHash(page, control)}`),
+    );
     window.close();
   }
   async function activate(id: CommandId) {
@@ -249,7 +260,8 @@ export function ToolbarPopup({
                   tabId={source?.id}
                   actions={{
                     command: activate,
-                    options: (page) => openOptions(page).catch(help),
+                    options: (page, control) =>
+                      openOptions(page, control).catch(help),
                     bookmarks: showPalette,
                     open: port.open,
                     media: async (type, id) => {
@@ -268,28 +280,33 @@ export function ToolbarPopup({
                     confirmDiscard: async (preview) => {
                       const { client } = withSource();
                       const result = await client.confirmDiscard(preview);
-                      const next = await client
-                        .loadPopupData(
-                          "tab-discarder",
-                          source,
-                          new AbortController().signal,
-                        )
-                        .catch(() => undefined);
-                      if (next)
-                        setViews((previous) => ({
-                          ...previous,
-                          "tab-discarder": next,
-                        }));
+                      void viewSession.current?.load("tab-discarder");
                       return result;
                     },
                     setRdp: async (enabled) => {
-                      try {
-                        const { client, tab } = withSource();
-                        await client.updateRdp(tab, enabled);
-                        setRefresh((value) => value + 1);
-                      } catch (error) {
-                        help(error);
-                      }
+                      const { client, tab } = withSource();
+                      await client.updateRdp(tab, enabled);
+                      await viewSession.current?.load("rdp-tools");
+                    },
+                    setMiddleClick: async (enabled, grant) => {
+                      if (!module) return;
+                      await module.setMiddleClick(enabled, grant);
+                      await viewSession.current?.load("middle-click-search");
+                    },
+                    setRecording: async (recording) => {
+                      const { client, tab } = withSource();
+                      const session = viewSession.current;
+                      if (!session) return;
+                      await client.updateRecorder(
+                        tab,
+                        recording,
+                        session.signal,
+                      );
+                      if (!session.signal.aborted)
+                        await session.load("performance-monitor");
+                    },
+                    refreshPerformance: async () => {
+                      await viewSession.current?.load("performance-monitor");
                     },
                   }}
                 />

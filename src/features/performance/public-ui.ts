@@ -1,2 +1,2 @@
 export { mountPerformance } from "./ui/dashboard";
-export { recorderSnapshot } from "./adapters/dashboard";
+export { recorderSnapshot, setRecorderRecording } from "./adapters/dashboard";

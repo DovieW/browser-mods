@@ -53,7 +53,7 @@ export function createWorker(chrome: BrowserPort) {
     readScreenshotLabelStyle,
     tabs.activateWithoutHistory,
   );
-  const { pauseAllTabs } = createMedia(chrome);
+  const { pauseAllTabs, pauseTab } = createMedia(chrome);
   let commandQueue: Promise<unknown> = Promise.resolve();
   function enqueueCommand<T>(task: () => Promise<T>): Promise<T> {
     const result = commandQueue.then(task);
@@ -270,7 +270,7 @@ export function createWorker(chrome: BrowserPort) {
               current.windowId !== source.windowId ||
               current.url !== source.url ||
               current.pendingUrl ||
-              plan.includeActive ||
+              plan.includeActive !== (source.scope === "current") ||
               plan.includePinned ||
               plan.includeAudible ||
               plan.sourceTabId !== source.id ||
@@ -313,6 +313,20 @@ export function createWorker(chrome: BrowserPort) {
               await chrome.tabGroups.update(tab.groupId, { collapsed: false });
             await chrome.windows.update(tab.windowId, { focused: true });
             await chrome.tabs.update(tab.id, { active: true });
+          } else if (message.type === "pause-tab") {
+            if (
+              sender.url?.split(/[?#]/, 1)[0] !==
+                chrome.runtime.getURL("popup.html") ||
+              !/^https?:/.test(tab.url) ||
+              tab.discarded ||
+              tab.pendingUrl ||
+              !(await chrome.permissions.contains({
+                origins: MEDIA_ORIGINS,
+              })) ||
+              (await readPreferences()).disabled.includes("Media")
+            )
+              throw commandError("invalid_target");
+            await pauseTab(tab.id);
           } else
             await chrome.tabs.update(tab.id, { muted: !tab.mutedInfo?.muted });
           await clearError();

@@ -19,6 +19,7 @@ export const popupExamples: Record<PopupTool, PopupData> = {
   "performance-monitor": {
     summary: "Recording · System CPU 24% · 8.1 GiB RAM available",
     details: ["Chrome CPU 9%", "Last sample 10:30 AM"],
+    recorderAction: "pause",
   },
   "link-opening-rules": {
     summary: "2 matching rules",
@@ -27,7 +28,10 @@ export const popupExamples: Record<PopupTool, PopupData> = {
       "docs.example.com · Current tab",
     ],
   },
-  "middle-click-search": { summary: "DuckDuckGo · Available on this page" },
+  "middle-click-search": {
+    summary: "DuckDuckGo · Available on this page",
+    middleClick: { enabled: true, granted: true },
+  },
   "unicode-domain-warning": {
     summary: "日本語.jp",
     details: ["Warning on", "Punycode xn--wgv71a119e.jp"],

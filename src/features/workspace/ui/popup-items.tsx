@@ -137,7 +137,9 @@ export function PopupItems({
                 {candidate ? (
                   <div className="popup-candidate">
                     <h3>Preview {popupTools[candidate].label}</h3>
-                    <p className="muted">Sample data</p>
+                    <p className="muted">
+                      Sample only. Use these actions from the toolbar popup.
+                    </p>
                     <div
                       className="popup-mini-actions popup-preview-size"
                       role="group"
@@ -375,7 +377,7 @@ export function PopupItems({
         <section className="popup-editor-preview" aria-label="Popup preview">
           <div className="popup-editor-heading">
             <h3>Popup preview</h3>
-            <span className="muted">Sample data</span>
+            <span className="muted">Sample preview</span>
           </div>
           <div
             className="popup-editor-frame"

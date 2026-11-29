@@ -13,14 +13,20 @@ import {
 
 type Actions = {
   command: (id: CommandId) => Promise<void>;
-  options: (page: string) => Promise<void>;
+  options: (page: string, control?: string) => Promise<void>;
   bookmarks: (scope: BookmarkScope) => void;
-  media: (type: "focus-tab" | "mute-tab", id: number) => Promise<void>;
+  media: (
+    type: "focus-tab" | "mute-tab" | "pause-tab",
+    id: number,
+  ) => Promise<void>;
   loadDiscard: (
     scope: PopupDiscardSource["scope"],
   ) => Promise<PopupDiscardPreview>;
   confirmDiscard: (preview: PopupDiscardPreview) => Promise<string>;
   setRdp: (enabled: boolean) => Promise<void>;
+  setRecording: (recording: boolean) => Promise<void>;
+  refreshPerformance: () => Promise<void>;
+  setMiddleClick: (enabled: boolean, grant: boolean) => Promise<void>;
   open: (url: string) => Promise<unknown>;
 };
 
@@ -66,6 +72,20 @@ const sampleDiscard: PopupDiscardPreview = {
   ],
 };
 
+const discardScopeLabels = {
+  current: "the current tab",
+  window: "this window",
+  domain: "this domain",
+  subdomains: "this domain and its subdomains",
+  browser: "all windows",
+};
+
+const recorderLabels = {
+  start: "Start recording",
+  resume: "Resume recording",
+  pause: "Pause recording",
+};
+
 export function PopupMiniView({
   id,
   data,
@@ -88,11 +108,13 @@ export function PopupMiniView({
   const tool = popupTools[id];
   const body = useId();
   const [expanded, setExpanded] = useState(mode === "expanded");
+  const [updating, setUpdating] = useState(false);
+  const [updateError, setUpdateError] = useState("");
   useEffect(() => {
     setExpanded(mode === "expanded");
   }, [mode]);
-  const open = (page = tool.page) =>
-    actions?.options(page) ?? Promise.resolve();
+  const open = (page = tool.page, control?: string) =>
+    actions?.options(page, control) ?? Promise.resolve();
   const run = (command: CommandId) =>
     actions?.command(command) ?? Promise.resolve();
   if (legacy && (id === "rdp-tools" || id === "tab-discarder"))
@@ -110,9 +132,26 @@ export function PopupMiniView({
         example={sample}
       />
     );
-  const action = (label: string, call: () => unknown) => (
+  async function update(call: () => Promise<void> | undefined) {
+    if (updating) return;
+    setUpdating(true);
+    setUpdateError("");
+    try {
+      await call();
+    } catch (reason) {
+      setUpdateError(
+        reason instanceof Error
+          ? reason.message
+          : "Could not apply this change.",
+      );
+    } finally {
+      setUpdating(false);
+    }
+  }
+  const action = (label: string, call: () => unknown, disabled = false) => (
     <button
       type="button"
+      disabled={disabled}
       onClick={() => {
         call();
       }}
@@ -127,14 +166,9 @@ export function PopupMiniView({
         return (
           <>
             {action("Last active tab", () => run("switch-to-last-tab"))}
-            {expanded && (
-              <>
-                {action("Older recent tab", () => run("walk-recent-tabs"))}
-                {action("Newer recent tab", () =>
-                  run("walk-recent-tabs-forward"),
-                )}
-              </>
-            )}
+            {action("Older recent tab", () => run("walk-recent-tabs"))}
+            {action("Newer recent tab", () => run("walk-recent-tabs-forward"))}
+            {expanded && action("Switch windows", () => run("switch-windows"))}
           </>
         );
       case "screenshot-tools":
@@ -158,29 +192,75 @@ export function PopupMiniView({
       case "performance-monitor":
         return (
           <>
+            {action("Profile current tab", () => run("profile-current-tab"))}
+            {data?.recorderAction &&
+              action(
+                recorderLabels[data.recorderAction],
+                () =>
+                  void update(() =>
+                    actions?.setRecording(data.recorderAction !== "pause"),
+                  ),
+                updating,
+              )}
             {action("Open dashboard", () => run("open-performance"))}
             {expanded &&
-              action("Profile current tab", () => run("profile-current-tab"))}
+              data?.recorderAction &&
+              action(
+                "Refresh readings",
+                () => void update(() => actions?.refreshPerformance()),
+                updating,
+              )}
           </>
         );
       case "link-opening-rules":
-        return action("Edit rules", () => open());
-      case "middle-click-search":
-        return action("Search settings", () => open());
+        return (
+          <>
+            {action("Add rule for this site", () =>
+              open(tool.page, "new-link-rule"),
+            )}
+            {action("Manage rules", () => open())}
+          </>
+        );
+      case "middle-click-search": {
+        const search = data?.middleClick;
+        return (
+          <>
+            {search &&
+              action(
+                search.enabled
+                  ? "Turn off search gesture"
+                  : "Turn on search gesture",
+                () =>
+                  void update(() =>
+                    actions?.setMiddleClick(!search.enabled, !search.granted),
+                  ),
+                updating,
+              )}
+            {search?.enabled &&
+              !search.granted &&
+              action(
+                "Allow website access",
+                () => void update(() => actions?.setMiddleClick(true, true)),
+                updating,
+              )}
+            {expanded && action("Search settings", () => open())}
+          </>
+        );
+      }
       case "unicode-domain-warning":
         return action("Warning settings", () => open());
       case "rdp-tools":
         return (
           <>
-            {action("RDP download helper settings", () => open())}
-            {expanded &&
-              data?.rdpEnabled !== undefined &&
+            {data?.rdpEnabled !== undefined &&
               action(
                 data.rdpEnabled
                   ? "Turn off automatic download"
                   : "Turn on automatic download",
-                () => actions?.setRdp(!data.rdpEnabled),
+                () => void update(() => actions?.setRdp(!data.rdpEnabled)),
+                updating,
               )}
+            {action("RDP download helper settings", () => open())}
           </>
         );
       case "playlist-duration":
@@ -238,6 +318,13 @@ export function PopupMiniView({
                 {action(tab.title, () => actions?.media("focus-tab", tab.id))}
                 <button
                   type="button"
+                  aria-label={`Pause ${tab.title}`}
+                  onClick={() => void actions?.media("pause-tab", tab.id)}
+                >
+                  Pause
+                </button>
+                <button
+                  type="button"
                   aria-label={`${tab.muted ? "Unmute" : "Mute"} ${tab.title}`}
                   onClick={() => void actions?.media("mute-tab", tab.id)}
                 >
@@ -267,6 +354,11 @@ export function PopupMiniView({
         )}
       </div>
       {controls && <div className="popup-mini-actions">{controls}</div>}
+      {updateError && (
+        <p role="alert" className="error">
+          {updateError}
+        </p>
+      )}
     </section>
   );
 }
@@ -320,35 +412,34 @@ function DiscardPreview({
       setPreview(undefined);
     }
   }
+  const scopeButton = (scope: PopupDiscardSource["scope"], label: string) => (
+    <button type="button" disabled={busy} onClick={() => void load(scope)}>
+      {label}
+    </button>
+  );
   return (
     <>
       <div className="popup-mini-actions">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void load("window")}
-        >
-          Preview this window
-        </button>
-        {host && expanded && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void load("domain")}
-          >
-            Preview {host}
-          </button>
-        )}
+        {scopeButton("window", "Unload in this window…")}
+        {host && scopeButton("domain", `Unload from ${host}…`)}
+        {expanded && host && scopeButton("current", "Unload current tab…")}
+        {expanded &&
+          host &&
+          scopeButton("subdomains", "Unload domain and subdomains…")}
+        {expanded && scopeButton("browser", "Unload across all windows…")}
       </div>
       {preview && (
         <div className="popup-mini-confirm">
           <p>
             {preview.tabs.length
-              ? `${preview.tabs.length} eligible tabs in ${preview.source.scope === "window" ? "this window" : "this domain"}`
+              ? `Unload ${discardScopeLabels[preview.source.scope]}?`
               : "No eligible tabs"}
           </p>
           {preview.tabs.length > 0 && (
             <>
+              <p className="muted">
+                Unloaded tabs stay open. Unsaved changes may be lost.
+              </p>
               <ul className="popup-mini-details">
                 {preview.tabs
                   .slice(page * step, (page + 1) * step)

@@ -5,7 +5,11 @@ export type WorkerMessage =
   | { target: "background"; type: "bookmark"; request: BookmarkRequest }
   | { target: "background"; type: "discard-tabs"; plan: DiscardPlan }
   | { target: "background"; type: "run-command"; command: string }
-  | { target: "background"; type: "focus-tab" | "mute-tab"; tabId: number };
+  | {
+      target: "background";
+      type: "focus-tab" | "mute-tab" | "pause-tab";
+      tabId: number;
+    };
 export function parseWorkerMessage(value: unknown): WorkerMessage | null {
   if (
     !value ||
@@ -31,7 +35,9 @@ export function parseWorkerMessage(value: unknown): WorkerMessage | null {
   )
     return { target: "background", type: value.type, command: value.command };
   if (
-    (value.type === "focus-tab" || value.type === "mute-tab") &&
+    (value.type === "focus-tab" ||
+      value.type === "mute-tab" ||
+      value.type === "pause-tab") &&
     "tabId" in value &&
     typeof value.tabId === "number" &&
     Number.isSafeInteger(value.tabId) &&

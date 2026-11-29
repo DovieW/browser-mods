@@ -1,6 +1,7 @@
 import type { Tab } from "../../../contracts/browser";
 import type { PopupDiscardSource } from "../../../contracts/tab-discard";
 import { succeeded } from "../../../contracts/action-messages";
+import { MEDIA_ORIGINS } from "../../../contracts/media";
 import { createBrowserPort } from "../../../platform/chrome/browser";
 import {
   tabSettingsClient,
@@ -11,14 +12,20 @@ import {
 } from "../../tabs/public-ui";
 import { domainWarningPreview } from "../../domain-warning/public-ui";
 import { linkRulesPreview } from "../../link-rules/public-ui";
-import { middleClickPreview } from "../../middle-click-search/public-ui";
+import {
+  middleClickPreview,
+  setMiddleClick,
+} from "../../middle-click-search/public-ui";
 import {
   hasRdpToolbarTool,
   loadRdpPreferences,
   enableRdp,
 } from "../../rdp-download/public-ui";
 import { mediaBrowser } from "../../media/public-ui";
-import { recorderSnapshot } from "../../performance/public-ui";
+import {
+  recorderSnapshot,
+  setRecorderRecording,
+} from "../../performance/public-ui";
 import { playlistTab } from "../../playlist-duration/public-ui";
 import type { PopupTool } from "../domain/popup-tools";
 
@@ -28,6 +35,8 @@ export type PopupData = {
   host?: string;
   media?: { id: number; title: string; muted: boolean }[];
   rdpEnabled?: boolean;
+  recorderAction?: "start" | "resume" | "pause";
+  middleClick?: { enabled: boolean; granted: boolean };
   playlist?: NonNullable<ReturnType<typeof playlistTab>>;
 };
 
@@ -104,7 +113,7 @@ export async function previewDiscard(
         matchesPopupDiscardScope(tab, popupSource) &&
         !discardProtection(tab, {
           sourceTabId: source.id,
-          includeActive: false,
+          includeActive: scope === "current",
           includePinned: false,
           includeAudible: false,
         }),
@@ -122,7 +131,7 @@ export async function confirmDiscard(preview: PopupDiscardPreview) {
   const result = await discardSelectedTabs({
     popupSource: preview.source,
     sourceTabId: preview.source.id,
-    includeActive: false,
+    includeActive: preview.source.scope === "current",
     includePinned: false,
     includeAudible: false,
     tabs: preview.tabs.map(({ id, windowId, url }) => ({ id, windowId, url })),
@@ -136,16 +145,26 @@ export async function confirmDiscard(preview: PopupDiscardPreview) {
 
 export async function mediaAction(
   source: Tab,
-  type: "focus-tab" | "mute-tab",
+  type: "focus-tab" | "mute-tab" | "pause-tab",
   tabId: number,
 ) {
+  if (
+    type === "pause-tab" &&
+    !(await chrome.permissions.request({ origins: MEDIA_ORIGINS }))
+  )
+    throw Error("Website access was declined.");
   await recheckSource(source);
   const result: unknown = await chrome.runtime.sendMessage({
     target: "background",
     type,
     tabId,
   });
-  if (!succeeded(result)) throw Error("This tab is no longer available.");
+  if (!succeeded(result))
+    throw Error(
+      type === "pause-tab"
+        ? "Could not pause media in this tab."
+        : "This tab is no longer available.",
+    );
 }
 
 async function recheckSource(source: Tab) {
@@ -164,6 +183,19 @@ export async function updateRdp(source: Tab, enabled: boolean) {
   if (!(await hasRdpToolbarTool(source)))
     throw Error("This portal is unavailable.");
   await enableRdp(enabled);
+}
+
+export { setMiddleClick };
+
+export async function updateRecorder(
+  source: Tab,
+  recording: boolean,
+  signal: AbortSignal,
+) {
+  await recheckSource(source);
+  if (source.incognito)
+    throw Error("The desktop recorder is unavailable in private windows.");
+  await setRecorderRecording(recording, signal);
 }
 
 export async function loadPopupData(
@@ -255,6 +287,14 @@ export async function loadPopupData(
         : "";
       return {
         summary: latest ? `${summary} · ${cpu} · ${available}` : summary,
+        ...(recorder && {
+          recorderAction:
+            recorder.settings.mode === "paused"
+              ? "resume"
+              : recorder.settings.mode === "recording" && recorder.running
+                ? "pause"
+                : "start",
+        }),
         details: latest
           ? [
               `Chrome CPU ${latest.chromeCpu === null ? "—" : `${latest.chromeCpu}%`}`,
@@ -276,7 +316,10 @@ export async function loadPopupData(
     case "middle-click-search": {
       const snapshot = await middleClickPreview(url);
       if (!snapshot) return;
-      return { summary: `${snapshot.engine} · ${snapshot.availability}` };
+      return {
+        summary: `${snapshot.engine} · ${snapshot.availability}`,
+        middleClick: { enabled: snapshot.enabled, granted: snapshot.granted },
+      };
     }
     case "unicode-domain-warning": {
       if (!source) return;

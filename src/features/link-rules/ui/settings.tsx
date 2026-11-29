@@ -11,6 +11,7 @@ import {
   pinModes,
   placements,
   sourcePattern,
+  webUrl,
   type LinkRule,
   type LinkRuleDraft,
 } from "../domain/rules";
@@ -27,7 +28,11 @@ function displaySource(rule: LinkRuleDraft) {
   return rule.source.replace(/^\*:\/\//, "").replace(/\/$/, "");
 }
 
-export function LinkRulesSettings() {
+export function LinkRulesSettings({
+  newRuleUrl,
+}: {
+  newRuleUrl?: string | undefined;
+}) {
   const [state, setState] = useState<Awaited<ReturnType<typeof port.read>>>();
   const [editor, setEditor] = useState<{
     id: string | null;
@@ -35,6 +40,14 @@ export function LinkRulesSettings() {
   }>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const source = newRuleUrl && webUrl(newRuleUrl)?.origin;
+    if (source)
+      setEditor(
+        (current) => current ?? { id: null, draft: { ...blank, source } },
+      );
+  }, [newRuleUrl]);
 
   useEffect(() => {
     let revision = 0;

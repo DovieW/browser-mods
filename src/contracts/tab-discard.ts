@@ -10,7 +10,16 @@ export type DiscardOptions = {
 
 export type DiscardTarget = { id: number; windowId: number; url: string };
 
-export type PopupDiscardSource = DiscardTarget & { scope: "window" | "domain" };
+const popupScopes = [
+  "current",
+  "window",
+  "domain",
+  "subdomains",
+  "browser",
+] as const;
+export type PopupDiscardSource = DiscardTarget & {
+  scope: (typeof popupScopes)[number];
+};
 export type DiscardPlan = DiscardOptions & {
   tabs: DiscardTarget[];
   popupSource?: PopupDiscardSource;
@@ -48,7 +57,8 @@ export function parseDiscardPlan(value: unknown): DiscardPlan | undefined {
       !validId(windowId) ||
       typeof url !== "string" ||
       url.length > maxDiscardUrlLength ||
-      (scope !== "window" && scope !== "domain")
+      scope === undefined ||
+      !popupScopes.includes(scope)
     )
       return;
     popupSource = { id, windowId, url, scope };

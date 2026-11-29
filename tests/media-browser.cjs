@@ -145,6 +145,19 @@ const http = require("node:http");
     const tab = await worker.evaluate((id) => chrome.tabs.get(id), mediaTab.id);
     assert.equal(tab.mutedInfo.muted, false);
     console.log("PASS real muted-tab listing, live updates, and unmute action");
+    await worker.evaluate(() =>
+      chrome.storage.sync.set({ "mods.ui.v1.popupItems": ["media-controls"] }),
+    );
+    await worker.evaluate(
+      (id) => chrome.tabs.update(id, { muted: true }),
+      mediaTab.id,
+    );
+    const toolbar = await context.newPage();
+    await page.bringToFront();
+    await toolbar.goto(`chrome-extension://${id}/popup.html`);
+    await toolbar.getByRole("button", { name: "Pause Audio fixture" }).click();
+    await page.waitForFunction(() => document.querySelector("audio").paused);
+    console.log("PASS a muted playing tab can be paused from the toolbar");
   } finally {
     if (context) await context.close();
     server.close();

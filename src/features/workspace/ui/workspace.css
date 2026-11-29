@@ -1020,6 +1020,7 @@ button.popup-editor-add:hover {
 }
 
 .popup-mini-audio button:first-child {
+  flex: 1;
   min-width: 0;
   text-align: left;
   overflow-wrap: anywhere;

@@ -1,1 +1,1 @@
-export { middleClickPreview } from "./adapters/popup";
+export { middleClickPreview, setMiddleClick } from "./adapters/popup";

@@ -116,7 +116,7 @@ export function PlaylistDurationCard({
         )}
       </div>
       {!busy &&
-        (expanded && result?.more && target.page === "playlist" ? (
+        (result?.more && target.page === "playlist" ? (
           <button
             type="button"
             onClick={() => {
@@ -135,7 +135,7 @@ export function PlaylistDurationCard({
             Recalculate
           </button>
         ))}
-      {expanded && !busy && showPlaylist && (
+      {!busy && showPlaylist && (
         <button
           type="button"
           onClick={() => {

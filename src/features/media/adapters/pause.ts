@@ -25,6 +25,13 @@ export function createMedia(
     return paused;
   }
 
+  async function pauseTab(id: number) {
+    await chrome.scripting.executeScript({
+      target: { tabId: id, allFrames: true },
+      func: pauseMedia,
+    });
+  }
+
   async function pauseAllTabs(context: CommandContext, granted?: boolean) {
     if (!granted) throw commandError("permission_denied");
     const windows = (await normalWindows()).filter(
@@ -38,12 +45,7 @@ export function createMedia(
         !tab.discarded,
     );
     const results = await Promise.allSettled(
-      tabs.map((tab) =>
-        chrome.scripting.executeScript({
-          target: { tabId: tab.id, allFrames: true },
-          func: pauseMedia,
-        }),
-      ),
+      tabs.map((tab) => pauseTab(tab.id)),
     );
     const failed = results.filter(
       (result) => result.status === "rejected",
@@ -53,5 +55,5 @@ export function createMedia(
     });
     if (failed) throw commandError("media_partial");
   }
-  return { pauseAllTabs };
+  return { pauseAllTabs, pauseTab };
 }

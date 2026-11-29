@@ -48,7 +48,21 @@ export function matchesPopupDiscardScope(
   tab: DiscardTarget,
   source: PopupDiscardSource,
 ) {
+  if (source.scope === "current")
+    return (
+      tab.id === source.id &&
+      tab.windowId === source.windowId &&
+      tab.url === source.url
+    );
+  if (source.scope === "browser") return true;
   if (source.scope === "window") return tab.windowId === source.windowId;
   const domain = discardHostname(source.url);
-  return !!domain && discardHostname(tab.url) === domain;
+  return (
+    !!domain &&
+    matchesDiscardHostname(
+      discardHostname(tab.url),
+      domain,
+      source.scope === "subdomains",
+    )
+  );
 }

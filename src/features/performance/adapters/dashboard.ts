@@ -264,11 +264,58 @@ export type InventoryTab = Awaited<
 export async function recorderSnapshot(
   signal: AbortSignal,
 ): Promise<Recorder | undefined> {
-  if (!(await dashboardPort.allowed()) || signal.aborted) return;
-  return new Promise((resolve) => {
+  return withRecorder(signal, 1200, (_connection, status) =>
+    Promise.resolve(status),
+  );
+}
+
+export async function setRecorderRecording(
+  recording: boolean,
+  signal: AbortSignal,
+) {
+  const status = await withRecorder(signal, 2500, (connection, current) =>
+    connection.ask<Recorder>("configure", {
+      settings: {
+        ...current.settings,
+        mode: recording ? "recording" : "paused",
+      },
+    }),
+  );
+  if (!status) throw Error("The desktop recorder did not respond.");
+}
+
+async function withRecorder(
+  signal: AbortSignal,
+  timeout: number,
+  use: (
+    connection: ReturnType<typeof openRecorder>,
+    status: Recorder,
+  ) => Promise<Recorder>,
+): Promise<Recorder | undefined> {
+  if (
+    dashboardPort.privateMode() ||
+    !(await dashboardPort.allowed()) ||
+    signal.aborted
+  )
+    return;
+  return new Promise((resolve, reject) => {
+    let settled = false;
     const controller = openRecorder({
       ready: (value) => {
-        finish(value);
+        if (!settled)
+          void use(controller, value).then(
+            (status) => {
+              finish(status);
+            },
+            (error: unknown) => {
+              finish(
+                undefined,
+                error instanceof Error
+                  ? error
+                  : Error("The desktop helper could not apply this change."),
+              );
+            },
+          );
       },
       state: () => {},
       disconnected: () => {
@@ -277,14 +324,17 @@ export async function recorderSnapshot(
     });
     const timer = setTimeout(() => {
       finish();
-    }, 1200);
+    }, timeout);
     const abort = () => {
       finish();
     };
-    function finish(value?: Recorder) {
+    function finish(value?: Recorder, error?: Error) {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       signal.removeEventListener("abort", abort);
-      resolve(value);
+      if (error) reject(error);
+      else resolve(value);
       controller.disconnect();
     }
     signal.addEventListener("abort", abort, { once: true });

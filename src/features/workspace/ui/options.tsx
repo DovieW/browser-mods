@@ -55,7 +55,7 @@ export function Options({
   const [expanded, setExpanded] = useState<string[]>(() =>
     activeSection ? [activeSection] : [],
   );
-  const [rdpTab, setRdpTab] = useState<{ id: number; url: string }>();
+  const [sourceTab, setSourceTab] = useState<{ id: number; url: string }>();
   const paletteShortcut = allActions.find(
     ({ id }) => id === "open-palette",
   )?.key;
@@ -97,8 +97,8 @@ export function Options({
     element?.scrollIntoView({ block: "nearest" });
   }, [page, control, query]);
   useEffect(() => {
-    if (page !== featureRoutes.RDP[1]) {
-      setRdpTab(undefined);
+    if (page !== featureRoutes.RDP[1] && control !== "new-link-rule") {
+      setSourceTab(undefined);
       return;
     }
     const id = Number(new URLSearchParams(location.search).get("sourceTab"));
@@ -107,13 +107,13 @@ export function Options({
     void port
       .sourceTab(id)
       .then((tab) => {
-        if (active) setRdpTab(tab);
+        if (active) setSourceTab(tab);
       })
       .catch(fail);
     return () => {
       active = false;
     };
-  }, [page, port]);
+  }, [page, control, port]);
   function navigate(target: string, id = "") {
     setQuery("");
     location.hash = optionsHash(target, id);
@@ -555,12 +555,21 @@ export function Options({
                     }
                   />
                 ))}
-              {page === "Link opening rules" && <LinkRulesSettings />}
+              {page === "Link opening rules" && (
+                <LinkRulesSettings
+                  newRuleUrl={
+                    control === "new-link-rule" ? sourceTab?.url : undefined
+                  }
+                />
+              )}
               {page === "Middle-click search" && <MiddleClickSearchSettings />}
               {page === "Unicode domain warning" && <DomainWarningSettings />}
               {page === "RDP download helper" && (
                 <div id="rdp-settings" tabIndex={-1}>
-                  <RdpSettings url={rdpTab?.url ?? ""} tabId={rdpTab?.id} />
+                  <RdpSettings
+                    url={sourceTab?.url ?? ""}
+                    tabId={sourceTab?.id}
+                  />
                 </div>
               )}
               {page === "Site access" && (

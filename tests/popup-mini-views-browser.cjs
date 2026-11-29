@@ -90,6 +90,7 @@ const path = require("node:path");
     await add("Quick Bookmark");
     await add("Tab Discarder", true);
     await add("Middle-click search");
+    await add("Link opening rules");
     await add("RDP download helper");
     await preview.getByText("Automatic download on", { exact: true }).waitFor();
     await editor.getByRole("button", { name: "Remove Performance" }).click();
@@ -126,6 +127,12 @@ const path = require("node:path");
     await mini("middle-click-search")
       .getByText(/DuckDuckGo · Site access needed/)
       .waitFor();
+    await mini("middle-click-search")
+      .getByRole("button", { name: "Turn off search gesture" })
+      .click();
+    await mini("middle-click-search")
+      .getByText(/Gesture off/)
+      .waitFor();
     assert.equal(await mini("rdp-tools").count(), 0);
     await mini("screenshot-tools").locator(".mini-screenshot").waitFor();
     await mini("screenshot-tools")
@@ -150,11 +157,13 @@ const path = require("node:path");
     );
     await source.bringToFront();
     await discard
-      .getByRole("button", { name: "Preview 127.0.0.1", exact: true })
+      .getByRole("button", { name: "Unload from 127.0.0.1…", exact: true })
       .click();
     await discard.getByText("previewed", { exact: true }).waitFor();
     await discard.getByRole("button", { name: "Cancel preview" }).click();
-    await discard.getByRole("button", { name: "Preview this window" }).click();
+    await discard
+      .getByRole("button", { name: "Unload in this window…" })
+      .click();
     await discard.getByText("previewed", { exact: true }).waitFor();
     // The worker must reject a plan whose original source navigated.
     const plan = await worker.evaluate(async (id) => {
@@ -180,6 +189,22 @@ const path = require("node:path");
         includeAudible: false,
       };
     }, victim);
+    for (const scope of ["current", "browser"]) {
+      const widened = await popup.evaluate(
+        (plan) =>
+          chrome.runtime.sendMessage({
+            target: "background",
+            type: "discard-tabs",
+            plan,
+          }),
+        {
+          ...plan,
+          includeActive: true,
+          popupSource: { ...plan.popupSource, scope },
+        },
+      );
+      assert.deepEqual(widened, { ok: false, code: "invalid_target" });
+    }
     await source.goto(site + "/changed");
     const rejected = await popup.evaluate(
       (plan) =>
@@ -201,7 +226,9 @@ const path = require("node:path");
     await discard
       .getByRole("button", { name: "Unload 1 tab", exact: true })
       .waitFor({ state: "detached" });
-    await discard.getByRole("button", { name: "Preview this window" }).click();
+    await discard
+      .getByRole("button", { name: "Unload across all windows…" })
+      .click();
     await discard
       .getByRole("button", { name: "Unload 1 tab", exact: true })
       .click();
@@ -216,6 +243,57 @@ const path = require("node:path");
       site + "/previewed",
     );
     assert.equal(discarded, true);
+
+    const sourceId = await worker.evaluate(
+      async (url) =>
+        (await chrome.tabs.query({ windowType: "normal" })).find(
+          (tab) => tab.url === url,
+        )?.id,
+      site + "/changed",
+    );
+    const rulePagePromise = context.waitForEvent("page");
+    await mini("link-opening-rules")
+      .getByRole("button", { name: "Add rule for this site" })
+      .click();
+    const rulePage = await rulePagePromise;
+    const clickedFrom = rulePage.getByRole("textbox", { name: "Clicked from" });
+    await clickedFrom.waitFor();
+    assert.equal(await clickedFrom.inputValue(), site);
+    assert.equal(
+      await rulePage
+        .getByRole("textbox", { name: "Destination domain" })
+        .inputValue(),
+      "",
+    );
+    await rulePage.close();
+
+    const currentPopup = await context.newPage();
+    await source.bringToFront();
+    await currentPopup.goto(base + "/popup.html");
+    const currentDiscard = currentPopup.locator(
+      '[data-popup-item="tab-discarder"]',
+    );
+    await currentDiscard
+      .getByRole("button", { name: "Unload current tab…" })
+      .click();
+    await currentDiscard.getByText("changed", { exact: true }).waitFor();
+    assert.equal(
+      await worker.evaluate(
+        async (id) => (await chrome.tabs.get(id)).discarded,
+        sourceId,
+      ),
+      false,
+    );
+    await currentDiscard
+      .getByRole("button", { name: "Unload 1 tab", exact: true })
+      .click();
+    await currentPopup.waitForFunction(
+      async (url) =>
+        (await chrome.tabs.query({ discarded: true })).some(
+          (tab) => tab.url === url,
+        ),
+      site + "/changed",
+    );
     assert.deepEqual(errors, []);
 
     console.log(

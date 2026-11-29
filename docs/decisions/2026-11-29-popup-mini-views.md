@@ -23,3 +23,13 @@ The six-view run waits for all six summaries with the desktop helper permission 
 ## Editor layout refinement
 
 The editor uses aligned rows and puts the preview below the list on narrow windows. It reuses the existing controls and sample renderer without adding dependencies. A repeat of the 15-open shortcut-only benchmark against `c2062ab` measured 145.9 → 149.5 ms on first open, 84.0 → 82.6 ms for warm P50 and 103.5 → 95.1 ms for warm P95. The packaged editor fit at 390, 960 and 1400 pixels with both shortcut buttons and mini views selected.
+
+## Toolbar actions
+
+Mini views surface frequent actions in the toolbar. The settings preview uses inert samples. Tab switching exposes recent history and window switching. Media supports pausing a single playing tab through the same permission-gated media script used for pausing all tabs. Middle-click search can change the gesture state using its existing website grant. The link-rules action opens a draft scoped to the source origin and leaves saving and access approval in the existing editor. Unicode warning remains informational. RDP and playlist controls are available on supported pages.
+
+Tab Discarder previews the exact targets for the window, hostname, hostname and subdomains or all normal windows in the same browsing context. A separate current-tab preview can include its active source. The worker permits that exception only for the exact source tab. All scopes protect pinned, audible, loading, captured and Chrome-protected tabs. The full Tab Discarder remains available for advanced filters and opt-ins.
+
+Performance exposes the existing profiler and can start, pause or resume the recorder. The recorder command reads current settings from the helper, requests a mode change and disconnects on completion, popup teardown or timeout. A new snapshot is read after the change or on manual refresh. No recurring browser work, new dependencies or new grants are required.
+
+With six expanded views, the median across three 15-open runs per build against `1e08cc8` was 121.5 → 128.0 ms for warm P50 and 160.5 → 166.6 ms for warm P95. Individual first opens and warm-tail samples varied. An isolated shortcut-only run measured warm P50 at 97.3 → 97.8 ms and warm P95 at 123.3 → 121.2 ms.
