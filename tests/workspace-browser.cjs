@@ -219,7 +219,10 @@ const path = require("node:path");
     await list.getByText("No matching items.").waitFor();
     await options.keyboard.press("Escape");
     await list.waitFor({ state: "hidden" });
-    assert.ok(await field.evaluate((el) => document.activeElement === el));
+    await options.waitForFunction(
+      (element) => document.activeElement === element,
+      await field.elementHandle(),
+    );
     const add = async (label) => {
       await field.click();
       await itemSearch.fill(label);
