@@ -9,7 +9,7 @@ import {
 import { actionRegistry } from "../core/actions/registry";
 import { listenerScope } from "../platform/chrome/listeners";
 import { MEDIA_ORIGINS } from "../contracts/media";
-import { parseWorkerMessage } from "../contracts/action-messages";
+import { parseWorkerMessage } from "../contracts/worker-messages";
 import type { BrowserPort } from "../platform/chrome/browser";
 import type { CommandHandler } from "../contracts/browser";
 import { createActionLog } from "../platform/chrome/action-log";

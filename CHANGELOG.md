@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.8.9 — 2026-11-29
+
+- Link time inspection across Performance charts and add keyboard navigation.
+- Sort Tab Discarder by title, window, or state and scroll long lists without changing selection.
+- Use shared libraries for link rule forms, command palette navigation, and validation of interface backups and command requests.
+
 ## 0.8.8 — 2026-11-29
 
 - Use Lucide for the gear, wrench, settings navigation and shared form indicators.

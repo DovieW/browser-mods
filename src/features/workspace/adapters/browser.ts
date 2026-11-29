@@ -13,7 +13,6 @@ import {
   readPreferences,
   savePreference,
   savePopupLayout,
-  importPreferences,
   restorePreferences,
   watchPreferences,
 } from "./preferences";
@@ -55,7 +54,10 @@ export function workspaceBrowser() {
     readPreferences,
     savePreference,
     savePopupLayout,
-    importPreferences,
+    importInterfaceBackup: async (text: string) => {
+      const { importInterfaceBackup } = await import("./interface-backup");
+      await importInterfaceBackup(text);
+    },
     restorePreferences,
     watchPreferences,
     watchLogs(update: (entries: ActionLogEntry[]) => void, fail: () => void) {

@@ -1,40 +1,40 @@
 # Browser Mods development
 
-Use Node and npm from the checkout. WXT builds the Chrome MV3 extension from `src/entrypoints/` and writes the unpacked extension to `.output/chrome-mv3/`. The build verifies the generated manifest against `manifest.json` and the command catalog. Existing popup, Options, launcher, and maintenance URLs are preserved.
+Use Node and npm from the checkout. Use the Vite+ CLI (tested with `vp` 0.3.3) to run project tasks. npm owns the lockfile and installs dependencies. WXT builds the Chrome MV3 extension from `src/entrypoints/` and writes the unpacked extension to `.output/chrome-mv3/`. The task runner calls the existing scripts without caching the WXT build or packaged tests. The build verifies the generated manifest against `manifest.json` and the command catalog. Existing popup, Options, launcher, and maintenance URLs are preserved.
 
 ## Isolated iteration
 
 ```sh
 npm ci
-npm run verify
-npm run dev
-npm run dev:browser -- inspect
-npm run dev:browser -- reload
-npm run dev:browser -- stop
+vp run verify
+vp run dev
+vp run dev:browser -- inspect
+vp run dev:browser -- reload
+vp run dev:browser -- stop
 ```
 
-`dev` builds, then installs or reloads the unpacked extension through the installed Chrome DevTools CLI. Chrome uses a dedicated profile under `${XDG_STATE_HOME:-$HOME/.local/state}/browser-mods/`, derived from the checkout path. The dev commands print the session ID and discover the current worker and Options targets. Use `npm run dev -- --headed` when starting a visible session. Stop the current development session before changing its headed setting.
+`dev` builds, then installs or reloads the unpacked extension through the installed Chrome DevTools CLI. Chrome uses a dedicated profile under `${XDG_STATE_HOME:-$HOME/.local/state}/browser-mods/`, derived from the checkout path. The dev commands print the session ID and discover the current worker and Options targets. Use `vp run dev -- --headed` when starting a visible session. Stop the current development session before changing its headed setting.
 
 Use the returned session ID with Chrome DevTools CLI for extension lifecycle and diagnostics. Use Playwright for website and extension behavior. When troubleshooting a real toolbar popup, trigger the extension action and inspect the new popup target. Re-discover page and worker targets after a reload. Refresh only affected fixture tabs when checking changed content scripts. Use the [Chrome DevTools extension guide](https://developer.chrome.com/docs/devtools/agents/extensions) and [WXT entrypoint guide](https://wxt.dev/guide/essentials/entrypoints.html).
 
 ```sh
 npx playwright install chromium
-npm run test:browser:packaged
-npm run test:performance
-npm run package
+vp run test:browser:packaged
+vp run test:performance
+vp run package
 ```
 
-The packaged browser suite launches disposable Chromium profiles. It checks two successive same-version reloads and verifies the extension ID, a saved setting, and the new manifest after a browser restart with the same unpacked path. The local DevTools session and packaged tests use separate profiles. `npm run package` creates archives locally.
+The packaged browser suite launches disposable Chromium profiles. It checks two successive same-version reloads and verifies the extension ID, a saved setting, and the new manifest after a browser restart with the same unpacked path. The local DevTools session and packaged tests use separate profiles. `vp run package` creates archives locally.
 
 ## Update the existing unpacked Chrome install on Kubuntu
 
 Use a browser-level Chrome DevTools session explicitly authorized for the profile that already loads this checkout's `dist/`. Chrome can request debugging consent when the session connects. Developer mode must be enabled for the unpacked install. The Playwright browser connector cannot open the private Browser Mods Options context used by this workflow.
 
 ```sh
-npm run verify
+vp run verify
 chrome-devtools start --sessionId <devtools-session-id> --autoConnect=true --categoryExtensions=true --no-usage-statistics --no-performance-crux
-npm run deploy:local -- --session <devtools-session-id> --verify-only
-npm run deploy:local -- --session <devtools-session-id>
+vp run deploy:local -- --session <devtools-session-id> --verify-only
+vp run deploy:local -- --session <devtools-session-id>
 ```
 
 Choose a separate session ID made of hexadecimal digits and hyphens. Use the same ID throughout the update.
@@ -46,7 +46,7 @@ Use a permanent install directory for everyday Chrome. For a first local install
 ## Publish signed updates for personal Linux installs
 
 The signed build uses a separate release ID from path-based unpacked installs.
-Keep using `npm run dev` for immediate build and reload in the development
+Keep using `vp run dev` for immediate build and reload in the development
 browser. Chrome's periodic update checks service installed release builds.
 
 The release configuration lives in
@@ -58,10 +58,10 @@ Initializing a fresh signing key creates a different extension ID.
 
 ```sh
 cf auth login
-npm run release:self-hosted -- --init --origin YOUR_WORKERS_DEV_ORIGIN --account YOUR_CLOUDFLARE_ACCOUNT_ID
-npm run release:self-hosted -- --backup
-npm run release:self-hosted -- --prepare
-npm run release:self-hosted
+vp run release:self-hosted -- --init --origin YOUR_WORKERS_DEV_ORIGIN --account YOUR_CLOUDFLARE_ACCOUNT_ID
+vp run release:self-hosted -- --backup
+vp run release:self-hosted -- --prepare
+vp run release:self-hosted
 ```
 
 Run initialization and backup once. Prepare just builds and signs into the local

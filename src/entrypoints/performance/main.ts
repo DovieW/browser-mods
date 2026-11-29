@@ -1,3 +1,3 @@
-import { mountPerformance } from "../../features/performance/public-ui";
+import { mountPerformance } from "../../features/performance/ui/dashboard";
 
 mountPerformance();

@@ -1,3 +1,4 @@
+import { useHotkeys } from "@tanstack/react-hotkeys";
 import {
   isBookmarkScope,
   type BookmarkPlacement,
@@ -417,6 +418,41 @@ function App({
       setBusy(false);
     }
   }
+  function moveSelection(offset: number) {
+    setSelected((index) =>
+      results.length ? (index + offset + results.length) % results.length : 0,
+    );
+  }
+  useHotkeys(
+    [
+      {
+        hotkey: "ArrowDown",
+        callback: () => {
+          moveSelection(1);
+        },
+      },
+      {
+        hotkey: "ArrowUp",
+        callback: () => {
+          moveSelection(-1);
+        },
+      },
+      {
+        hotkey: "Escape",
+        callback: () => {
+          if (query) setQuery("");
+          else if (backToToolbar) backToToolbar();
+          else if (scope) setScope("");
+          else close();
+        },
+      },
+    ],
+    {
+      target: input,
+      enabled: ready && mode !== "options",
+      ignoreInputs: false,
+    },
+  );
   return (
     <div
       className={`workspace ${mode === "options" ? "options-workspace" : "palette-workspace"}`}
@@ -479,36 +515,20 @@ function App({
               onChange={(e) => {
                 setQuery(e.target.value);
               }}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  setSelected((index) =>
-                    results.length
-                      ? (index +
-                          (e.key === "ArrowDown" ? 1 : -1) +
-                          results.length) %
-                        results.length
-                      : 0,
-                  );
-                }
-                if (e.key === "Enter" && results[selected]) {
-                  e.preventDefault();
-                  void activate(
-                    results[selected],
-                    e.ctrlKey || e.metaKey
-                      ? e.shiftKey
-                        ? "end"
-                        : "near"
-                      : "current",
-                  );
-                }
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  if (query) setQuery("");
-                  else if (backToToolbar) backToToolbar();
-                  else if (scope) setScope("");
-                  else close();
-                }
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                  return;
+                const result = results[selected];
+                if (!result) return;
+                event.preventDefault();
+                void activate(
+                  result,
+                  event.ctrlKey || event.metaKey
+                    ? event.shiftKey
+                      ? "end"
+                      : "near"
+                    : "current",
+                );
               }}
             />
             {mode === "popup" && (

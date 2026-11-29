@@ -261,6 +261,58 @@ const path = require("node:path");
     console.log(
       "PASS domain unload actions across windows with explicit subdomain matching",
     );
+    const largeList = await context.newPage();
+    await largeList.addInitScript(() => {
+      if (location.protocol !== "chrome-extension:") return;
+      const query = chrome.tabs.query.bind(chrome.tabs);
+      chrome.tabs.query = async (filter) => {
+        const tabs = await query(filter);
+        if (filter.windowType !== "normal") return tabs;
+        const self = await chrome.tabs.getCurrent();
+        return Array.from({ length: 1000 }, (_, offset) => {
+          const name = String(1000 - offset).padStart(4, "0");
+          return {
+            id: 5000 + offset,
+            autoDiscardable: true,
+            windowId: self.windowId,
+            groupId: -1,
+            title: "Synthetic " + name,
+            url: "https://fixture.test/" + name,
+            active: false,
+            discarded: false,
+            incognito: false,
+            status: "complete",
+          };
+        });
+      };
+    });
+    await largeList.goto(fixture.options);
+    const list = largeList.getByRole("list", { name: "Matching tabs" });
+    await list.getByRole("button", { name: /Synthetic 1000/ }).waitFor();
+    assert.ok((await list.getByRole("listitem").count()) <= 18);
+    await largeList.getByRole("combobox", { name: "Sort by" }).click();
+    await largeList.getByRole("option", { name: "Tab title" }).click();
+    await list.getByRole("checkbox", { name: "Select Synthetic 0001" }).check();
+    const viewport = largeList.locator(".discard-viewport");
+    await viewport.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await list.getByRole("checkbox", { name: "Select Synthetic 1000" }).check();
+    await largeList
+      .getByRole("button", { name: "Discard selected (2)" })
+      .waitFor();
+    await viewport.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    assert.ok(
+      await list
+        .getByRole("checkbox", { name: "Select Synthetic 0001" })
+        .isChecked(),
+    );
+    assert.ok((await list.getByRole("listitem").count()) <= 18);
+    console.log(
+      "PASS Tab Discarder sorts 1,000 rows and preserves offscreen selection",
+    );
   } finally {
     await context?.close();
     await new Promise((resolve) => server.close(resolve));

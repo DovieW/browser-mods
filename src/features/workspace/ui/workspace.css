@@ -638,12 +638,24 @@ kbd {
   grid-template-columns: minmax(0, 1fr) minmax(0, 9rem);
   gap: 8px;
 }
+.discard-sort {
+  max-width: 18rem;
+}
+.discard-viewport {
+  max-height: 432px;
+  overflow: auto;
+}
 .discard-list {
+  position: relative;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .discard-tab {
+  position: absolute;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  height: 54px;
   gap: 10px;
 }
 .discard-tab-title {
@@ -652,7 +664,9 @@ kbd {
   padding: 4px 6px;
   border-color: transparent;
   background: transparent;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
 .discard-tab-title small {
   display: block;
@@ -662,6 +676,9 @@ kbd {
 }
 .discard-tab-state {
   max-width: 29%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   text-align: right;
 }
 @media (max-width: 840px) {

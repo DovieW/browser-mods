@@ -6,9 +6,8 @@ import {
   SlidersHorizontal,
   Wrench,
 } from "lucide-react";
-import { TabDiscardPanel, TabSettingsPanel } from "../../tabs/public-options";
+import { TabSettingsPanel } from "../../tabs/public-ui";
 import { MiddleClickSearchSettings } from "../../middle-click-search/public-options";
-import { LinkRulesSettings } from "../../link-rules/public-options";
 import { DomainWarningSettings } from "../../domain-warning/public-options";
 import { Logs } from "./logs";
 import { PopupItems } from "./popup-items";
@@ -32,7 +31,7 @@ export type OptionsProps = {
   setNotice: (s: string) => void;
   actions: Result[];
 };
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { parsePreferences, type Preferences } from "../domain/preferences";
 import type { WorkspacePort } from "../adapters/browser";
 import {
@@ -52,6 +51,15 @@ const sectionIcons = {
   "Appearance & controls": SlidersHorizontal,
   Maintenance: Wrench,
 };
+
+const TabDiscardPanel = lazy(async () => {
+  const { TabDiscardPanel } = await import("../../tabs/public-options");
+  return { default: TabDiscardPanel };
+});
+const LinkRulesSettings = lazy(async () => {
+  const { LinkRulesSettings } = await import("../../link-rules/public-options");
+  return { default: LinkRulesSettings };
+});
 
 export function Options({
   port,
@@ -613,20 +621,24 @@ export function Options({
                     use Tab Discarder.
                   </p>
                 ) : (
-                  <TabDiscardPanel
-                    sourceId={
-                      Number(
-                        new URLSearchParams(location.search).get("sourceTab"),
-                      ) || undefined
-                    }
-                  />
+                  <Suspense fallback={<p role="status">Loading tabs…</p>}>
+                    <TabDiscardPanel
+                      sourceId={
+                        Number(
+                          new URLSearchParams(location.search).get("sourceTab"),
+                        ) || undefined
+                      }
+                    />
+                  </Suspense>
                 ))}
               {page === "Link opening rules" && (
-                <LinkRulesSettings
-                  newRuleUrl={
-                    control === "new-link-rule" ? sourceTab?.url : undefined
-                  }
-                />
+                <Suspense fallback={<p role="status">Loading rules…</p>}>
+                  <LinkRulesSettings
+                    newRuleUrl={
+                      control === "new-link-rule" ? sourceTab?.url : undefined
+                    }
+                  />
+                </Suspense>
               )}
               {page === "Middle-click search" && <MiddleClickSearchSettings />}
               {page === "Unicode domain warning" && <DomainWarningSettings />}
@@ -716,18 +728,7 @@ export function Options({
                         void file
                           .text()
                           .then(async (text) => {
-                            const data: unknown = JSON.parse(text);
-                            if (
-                              !data ||
-                              typeof data !== "object" ||
-                              !("version" in data) ||
-                              data.version !== 1 ||
-                              !("preferences" in data) ||
-                              !data.preferences ||
-                              typeof data.preferences !== "object"
-                            )
-                              throw Error("Invalid settings backup.");
-                            await port.importPreferences(data.preferences);
+                            await port.importInterfaceBackup(text);
                             setNotice("Imported settings.");
                           })
                           .catch(fail);

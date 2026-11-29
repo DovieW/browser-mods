@@ -11,13 +11,18 @@ const { chromium } = require("playwright");
   const extension = path.join(root, "extension");
   const home = path.join(root, "home");
   const helper = process.env.PERF_TEST_HELPER;
+  const week = process.env.PERF_TEST_WEEK === "1";
   const fixtureOrigin = "http://performance-fixture.test";
   let context;
   const unit = "browser-mods-performance-fixture-" + process.pid;
   try {
-    await fs.cp(path.resolve(".output/chrome-mv3"), extension, {
-      recursive: true,
-    });
+    await fs.cp(
+      path.resolve(process.env.MODS_BENCH_EXTENSION || ".output/chrome-mv3"),
+      extension,
+      {
+        recursive: true,
+      },
+    );
     const manifestPath = path.join(extension, "manifest.json");
     const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
     // The fixture's isolated, restricted host grant lets tests drive the normal
@@ -82,18 +87,53 @@ const { chromium } = require("playwright");
           ramThreshold: 10,
         }),
       );
-      execFileSync("systemd-run", [
-        "--user",
-        "--collect",
-        "--unit",
-        unit,
-        "--setenv",
-        "HOME=" + home,
-        "--setenv",
-        "XDG_CONFIG_HOME=" + env.XDG_CONFIG_HOME,
-        helperPath,
-        "performance-record",
-      ]);
+      if (week) {
+        const end = Date.now();
+        const hours = new Map();
+        for (let index = 0; index < 40_320; index++) {
+          const at = end - (40_319 - index) * 15_000;
+          const hour = Math.floor(at / 3_600_000);
+          const sample = {
+            at,
+            systemCpu: index % 20 === 0 ? null : index % 101,
+            chromeCpu: index % 75,
+            ramAvailable: 2 ** 30 + index * 1024,
+            ramTotal: 8 * 2 ** 30,
+            swapUsed: 2 ** 27,
+            swapTotal: 2 ** 30,
+            chromeResident: 2 ** 30 + index * 8192,
+            chromePrivate: null,
+            chromeReadPerSec: index % 262144,
+            chromeWritePerSec: index % 131072,
+            chromeProcesses: 18,
+            cpuPressure: index % 11,
+            memoryPressure: index % 9,
+          };
+          if (!hours.has(hour)) hours.set(hour, []);
+          hours.get(hour).push(JSON.stringify(sample));
+        }
+        await Promise.all(
+          [...hours].map(([hour, samples]) =>
+            fs.writeFile(
+              path.join(data, `${hour}.jsonl`),
+              samples.join("\n") + "\n",
+            ),
+          ),
+        );
+      } else {
+        execFileSync("systemd-run", [
+          "--user",
+          "--collect",
+          "--unit",
+          unit,
+          "--setenv",
+          "HOME=" + home,
+          "--setenv",
+          "XDG_CONFIG_HOME=" + env.XDG_CONFIG_HOME,
+          helperPath,
+          "performance-record",
+        ]);
+      }
     }
     await fs.writeFile(manifestPath, JSON.stringify(manifest));
     context = await chromium.launchPersistentContext(
@@ -132,6 +172,92 @@ const { chromium } = require("playwright");
     await dashboard
       .getByRole("heading", { name: "Browser performance" })
       .waitFor();
+    const cpuChart = dashboard.getByRole("img", { name: "CPU utilization" });
+    if (!process.env.MODS_BENCH_EXTENSION) await cpuChart.waitFor();
+    if (week) {
+      await dashboard
+        .getByRole("button", { name: "Export history JSON" })
+        .waitFor({ timeout: 5000 });
+      await dashboard.getByText(/samples in view/).waitFor();
+      await dashboard.getByRole("combobox", { name: "Time range" }).click();
+      const started = performance.now();
+      await dashboard
+        .getByRole("option", { name: "7 days", exact: true })
+        .click();
+      await dashboard
+        .waitForFunction(
+          () => {
+            const status = document.querySelector(
+              "#history .perf-section-title p",
+            );
+            const count = Number(
+              status?.textContent.match(/[\d,]+/)?.[0].replaceAll(",", ""),
+            );
+            return count >= 40_000;
+          },
+          undefined,
+          { timeout: 10_000 },
+        )
+        .catch(async (error) => {
+          const history = await dashboard
+            .locator("#history .perf-section-title")
+            .innerText();
+          const notices = await dashboard
+            .locator("[role=alert]")
+            .allTextContents();
+          throw Error(JSON.stringify({ history, notices, errors }), {
+            cause: error,
+          });
+        });
+      await dashboard.evaluate(
+        () =>
+          new Promise((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(resolve));
+          }),
+      );
+      const rangeMs = performance.now() - started;
+      const chart = process.env.MODS_BENCH_EXTENSION
+        ? dashboard.locator(".perf-graph").first().locator("canvas")
+        : cpuChart;
+      await chart.scrollIntoViewIfNeeded();
+      const box = await chart.boundingBox();
+      assert(box);
+      const pointer = [];
+      for (let index = 0; index < 20; index++) {
+        const moved = performance.now();
+        await dashboard.mouse.move(
+          box.x + box.width * (0.25 + index * 0.02),
+          box.y + box.height / 2,
+        );
+        await dashboard.evaluate(
+          () => new Promise((resolve) => requestAnimationFrame(resolve)),
+        );
+        pointer.push(performance.now() - moved);
+      }
+      if (!process.env.MODS_BENCH_EXTENSION) {
+        const readouts = dashboard.locator(".perf-chart-readout");
+        assert.equal(await readouts.count(), 5);
+        await cpuChart.focus();
+        await cpuChart.press("Home");
+        const before = await readouts.first().locator("b").innerText();
+        await cpuChart.press("ArrowRight");
+        await dashboard.waitForFunction(
+          (old) =>
+            document.querySelector(".perf-chart-readout b")?.textContent !==
+              old && document.querySelector(".perf-chart-readout b"),
+          before,
+          { timeout: 5000 },
+        );
+      }
+      assert.deepEqual(errors, []);
+      console.log(
+        JSON.stringify({
+          rangeMs,
+          pointerP95Ms: pointer.sort((a, b) => a - b)[18],
+        }),
+      );
+      return;
+    }
     if (helper) {
       const nativeStatus = await dashboard.evaluate(() =>
         chrome.runtime.sendNativeMessage("com.doview.browser_mods", {
@@ -297,7 +423,7 @@ const { chromium } = require("playwright");
     );
   } finally {
     await context?.close();
-    if (helper)
+    if (helper && !week)
       execFileSync("systemctl", ["--user", "stop", unit], { stdio: "ignore" });
     await fs.rm(root, { recursive: true, force: true });
   }

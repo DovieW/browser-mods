@@ -1,3 +1,4 @@
+import { createChartCursor } from "@tanstack/charts/cursor";
 import { createRoot } from "react-dom/client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "../../../ui/checkbox";
@@ -100,6 +101,7 @@ function Dashboard() {
   const [connection, setConnection] = useState<Connection>();
   const [samples, setSamples] = useState<Sample[]>([]);
   const [events, setEvents] = useState<TabEvent[]>([]);
+  const [cursor] = useState(() => createChartCursor<number, number>());
   const [range, setRange] = useState("3600000");
   const [end, setEnd] = useState(Date.now);
   const [loading, setLoading] = useState(false);
@@ -658,6 +660,8 @@ function Dashboard() {
           <article>
             <h3>CPU utilization</h3>
             <Graph
+              label="CPU utilization"
+              cursor={cursor}
               samples={visibleSamples}
               events={visibleEvents}
               traces={cpu}
@@ -670,8 +674,9 @@ function Dashboard() {
           <article>
             <h3>System memory {windows ? "and pagefile" : "and swap"}</h3>
             <Graph
+              label="System memory"
+              cursor={cursor}
               samples={visibleSamples}
-              events={[]}
               traces={windows ? memoryWindows : memory}
               start={start}
               end={end}
@@ -682,8 +687,9 @@ function Dashboard() {
           <article>
             <h3>Chrome process memory</h3>
             <Graph
+              label="Chrome process memory"
+              cursor={cursor}
               samples={visibleSamples}
-              events={[]}
               traces={windows ? chromeRam : linuxChromeRam}
               start={start}
               end={end}
@@ -694,8 +700,9 @@ function Dashboard() {
           <article>
             <h3>Chrome process I/O</h3>
             <Graph
+              label="Chrome process I/O"
+              cursor={cursor}
               samples={visibleSamples}
-              events={[]}
               traces={chromeIo}
               start={start}
               end={end}
@@ -711,8 +718,9 @@ function Dashboard() {
               <article>
                 <h3>Linux pressure stall information</h3>
                 <Graph
+                  label="Linux pressure stall information"
+                  cursor={cursor}
                   samples={visibleSamples}
-                  events={[]}
                   traces={pressure}
                   start={start}
                   end={end}

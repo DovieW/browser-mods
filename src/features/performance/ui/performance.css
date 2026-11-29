@@ -180,9 +180,7 @@
 .perf-graph {
   position: relative;
 }
-.perf-graph canvas {
-  display: block;
-  width: 100%;
+.perf-chart-surface {
   height: 154px;
 }
 .perf-legend {

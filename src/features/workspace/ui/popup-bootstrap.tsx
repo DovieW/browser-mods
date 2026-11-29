@@ -4,14 +4,15 @@ import {
 } from "../../../contracts/quick-bookmark";
 import { createRoot } from "react-dom/client";
 import { workspaceBrowser } from "../adapters/browser";
-import { mountWorkspace } from "./app";
 import { ToolbarPopup } from "./toolbar-popup";
 
 export function mountPopup(palette: boolean | BookmarkScope) {
   if (palette) {
-    mountWorkspace({
-      mode: "popup",
-      initialScope: isBookmarkScope(palette) ? palette : "",
+    void import("./app").then(({ mountWorkspace }) => {
+      mountWorkspace({
+        mode: "popup",
+        initialScope: isBookmarkScope(palette) ? palette : "",
+      });
     });
     return;
   }
@@ -22,23 +23,31 @@ export function mountPopup(palette: boolean | BookmarkScope) {
   const unmount = () => {
     root.unmount();
   };
-  const showPalette = (scope?: BookmarkScope) => {
-    window.removeEventListener("pagehide", unmount);
+  let active = true;
+  const pageHidden = () => {
+    active = false;
     unmount();
-    document.body.classList.remove("popup");
-    const backToToolbar = () => {
-      dispose();
-      document.body.classList.remove("toolbar-palette");
-      mountPopup(false);
-    };
-    const dispose = mountWorkspace({
-      mode: "popup",
-      initialScope: scope ?? "",
-      backToToolbar,
+  };
+  const showPalette = (scope?: BookmarkScope) => {
+    void import("./app").then(({ mountWorkspace }) => {
+      if (!active) return;
+      active = false;
+      window.removeEventListener("pagehide", pageHidden);
+      unmount();
+      document.body.classList.remove("popup");
+      const dispose = mountWorkspace({
+        mode: "popup",
+        initialScope: scope ?? "",
+        backToToolbar: () => {
+          dispose();
+          document.body.classList.remove("toolbar-palette");
+          mountPopup(false);
+        },
+      });
     });
   };
   root.render(
     <ToolbarPopup port={workspaceBrowser()} showPalette={showPalette} />,
   );
-  window.addEventListener("pagehide", unmount, { once: true });
+  window.addEventListener("pagehide", pageHidden, { once: true });
 }

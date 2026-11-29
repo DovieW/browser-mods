@@ -1,4 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { defineChart, type ChartCursorController } from "@tanstack/charts";
+import {
+  mountCanvasChart,
+  type CanvasChartHost,
+} from "@tanstack/charts/canvas";
+import { cursorHost } from "@tanstack/charts/cursor";
+import { dot } from "@tanstack/charts/dot";
+import { focusGroupX } from "@tanstack/charts/focus";
+import { lineY } from "@tanstack/charts/line";
+import { ruleX } from "@tanstack/charts/rule";
+import { scaleLinear } from "@tanstack/charts/scales/linear";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { Sample, TabEvent } from "../../../contracts/performance";
 import { nearest } from "../domain/history";
 
@@ -10,9 +21,64 @@ export type Trace = {
   value: (sample: Sample) => number | null;
 };
 
+type PlotPoint = { at: number; value: number | null };
+const noEvents: TabEvent[] = [];
+const eventColor = "#eab869";
+
+function plotPoints(
+  samples: Sample[],
+  trace: Trace,
+  start: number,
+  end: number,
+) {
+  const points: PlotPoint[] = [];
+  const bucketWidth = samples.length > 1600 ? (end - start) / 600 : 1;
+  let bucket = -1;
+  let low: { at: number; value: number } | undefined;
+  let high: typeof low;
+  let previous: number | undefined;
+  function flush() {
+    if (low && high) {
+      if (low.at <= high.at) {
+        points.push(low);
+        if (low !== high) points.push(high);
+      } else points.push(high, low);
+    }
+    low = high = undefined;
+  }
+  for (const sample of samples) {
+    const value = trace.value(sample);
+    const nextBucket = Math.floor((sample.at - start) / bucketWidth);
+    if (nextBucket !== bucket) flush();
+    if (
+      previous !== undefined &&
+      (value === null || sample.at - previous > 22_500)
+    ) {
+      flush();
+      points.push({
+        at: value === null ? sample.at : previous + 1,
+        value: null,
+      });
+    }
+    bucket = nextBucket;
+    if (value === null) {
+      previous = undefined;
+      continue;
+    }
+    const point = { at: sample.at, value };
+    if (low === undefined || value < low.value) low = point;
+    if (high === undefined || value > high.value) high = point;
+    previous = sample.at;
+  }
+  flush();
+  return points;
+}
+
 export function Graph({
   samples,
-  events,
+  events = noEvents,
+  cursor,
+  label,
   traces,
   start,
   end,
@@ -20,107 +86,123 @@ export function Graph({
   format,
 }: {
   samples: Sample[];
-  events: TabEvent[];
+  events?: TabEvent[];
+  cursor: ChartCursorController<number, number>;
+  label: string;
   traces: Trace[];
   start: number;
   end: number;
   max: number;
   format: (value: number) => string;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const [cursor, setCursor] = useState<number>();
-  const overview = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const target = canvas.current;
-    const parent = overview.current;
-    if (!target || !parent) return;
-    function draw() {
-      if (!target || !parent) return;
-      const width = parent.clientWidth;
-      if (!width) return;
-      const height = 154;
-      const scale = devicePixelRatio || 1;
-      target.width = width * scale;
-      target.height = height * scale;
-      const ctx = target.getContext("2d");
-      if (!ctx) return;
-      ctx.scale(scale, scale);
-      const left = 55,
-        right = width - 11,
-        top = 9,
-        bottom = 129;
-      const x = (time: number) =>
-        left + ((time - start) / (end - start)) * (right - left);
-      ctx.font = "10px system-ui";
-      ctx.fillStyle = "#8b949e";
-      ctx.strokeStyle = "#30363d";
-      ctx.lineWidth = 1;
-      for (const fraction of [0, 0.5, 1]) {
-        const y = bottom - fraction * (bottom - top);
-        ctx.beginPath();
-        ctx.moveTo(left, y);
-        ctx.lineTo(right, y);
-        ctx.stroke();
-        ctx.fillText(format(fraction * max), 4, y + 3, left - 6);
-      }
-      for (const fraction of [0, 0.5, 1]) {
-        const time = new Date(start + (end - start) * fraction);
-        const seconds = end - start > 86_400_000;
-        const label = time.toLocaleString(
-          undefined,
-          seconds
-            ? { month: "short", day: "numeric", hour: "numeric" }
-            : { hour: "numeric", minute: "2-digit" },
-        );
-        ctx.textAlign =
-          fraction === 0 ? "left" : fraction === 0.5 ? "center" : "right";
-        ctx.fillText(label, left + fraction * (right - left), height - 6);
-      }
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(left, top - 1, right - left + 1, bottom - top + 2);
-      ctx.clip();
-      for (const event of events) {
-        const px = x(event.at);
-        ctx.fillStyle = "rgba(234,184,105,.23)";
-        ctx.fillRect(px - 1, top, 2, bottom - top);
-        const total = event.discarded + event.reactivated + event.confirmed;
-        const size = Math.min(13, 3 + Math.log2(1 + total) * 2);
-        ctx.fillStyle = colors[2] ?? "#eab869";
-        ctx.fillRect(px - 1, bottom - size, 2, size);
-      }
-      for (const trace of traces) {
-        ctx.strokeStyle = trace.color;
-        ctx.fillStyle = trace.color;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        let previous: number | undefined;
-        for (const sample of samples) {
-          const value = trace.value(sample);
-          if (value === null) {
-            previous = undefined;
-            continue;
-          }
-          const px = x(sample.at);
-          const y = bottom - Math.min(1, value / max) * (bottom - top);
-          if (previous === undefined || sample.at - previous > 22_500) {
-            ctx.moveTo(px, y);
-            ctx.fillRect(px - 1, y - 1, 2, 2);
-          } else ctx.lineTo(px, y);
-          previous = sample.at;
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-    const resize = new ResizeObserver(draw);
-    resize.observe(parent);
-    draw();
-    return () => {
-      resize.disconnect();
+  const surface = useRef<HTMLDivElement>(null);
+  const chart = useRef<CanvasChartHost<PlotPoint, number, number> | null>(null);
+  const options = useMemo(() => {
+    const dateFormat = new Intl.DateTimeFormat(
+      undefined,
+      end - start > 86_400_000
+        ? { month: "short", day: "numeric", hour: "numeric" }
+        : { hour: "numeric", minute: "2-digit" },
+    );
+    return {
+      height: 154,
+      ariaLabel: label,
+      ariaDescription: "Use Left and Right Arrow to inspect samples.",
+      definition: defineChart({
+        marks: [
+          ruleX(events, {
+            x: (event) => event.at,
+            stroke: eventColor,
+            strokeOpacity: 0.4,
+          }),
+          dot(
+            events.map(({ at }) => ({ at, value: 0 })),
+            {
+              id: "tab-events",
+              x: (point) => point.at,
+              y: (point) => point.value,
+              fill: eventColor,
+              r: 2,
+            },
+          ),
+          ...traces.flatMap((trace) => {
+            const points = plotPoints(samples, trace, start, end);
+            const isolated = points.filter(
+              (point, index) =>
+                point.value !== null &&
+                points[index - 1]?.value == null &&
+                points[index + 1]?.value == null,
+            );
+            const line = lineY(points, {
+              id: trace.label,
+              x: (point) => point.at,
+              y: (point) => point.value,
+              stroke: trace.color,
+              strokeWidth: 1.4,
+            });
+            if (!isolated.length) return [line];
+            return [
+              line,
+              dot(isolated, {
+                id: trace.label + "-isolated",
+                x: (point) => point.at,
+                y: (point) => point.value,
+                fill: trace.color,
+                r: 1.6,
+              }),
+            ];
+          }),
+        ],
+        margin: { left: 58, right: 20, top: 10, bottom: 25 },
+        theme: {
+          foreground: "#c9d1d9",
+          muted: "#8b949e",
+          grid: "#30363d",
+          background: "transparent",
+        },
+        scales: {
+          x: {
+            scale: scaleLinear().domain([start, end]),
+            axis: {
+              ticks: {
+                count: 3,
+                format: (at: number) => dateFormat.format(at),
+              },
+            },
+          },
+          y: {
+            scale: scaleLinear().domain([0, max]).clamp(true),
+            grid: true,
+            axis: { ticks: { values: [0, max / 2, max], format } },
+          },
+        },
+        cursor: {
+          use: cursorHost,
+          controller: cursor,
+          mode: "focus",
+          match: "x",
+        },
+        keyboard: true,
+        focus: focusGroupX,
+        motion: false,
+        tooltip: false,
+      }),
     };
-  }, [samples, events, traces, start, end, max, format]);
-  const at = cursor === undefined ? undefined : start + cursor * (end - start);
+  }, [samples, events, traces, start, end, max, format, cursor, label]);
+  useEffect(() => {
+    const target = surface.current;
+    if (!target) return;
+    if (chart.current) chart.current.update(options);
+    else chart.current = mountCanvasChart(target, options);
+  }, [options]);
+  useEffect(
+    () => () => {
+      chart.current?.destroy();
+      chart.current = null;
+    },
+    [],
+  );
+  const at = useSyncExternalStore(cursor.subscribe, cursor.getState)?.value?.x;
   const picked = at === undefined ? undefined : nearest(samples, at);
   const event = at === undefined ? undefined : nearest(events, at);
   const nearby =
@@ -132,26 +214,8 @@ export function Graph({
       ? picked
       : undefined;
   return (
-    <div ref={overview} className="perf-graph">
-      <canvas
-        ref={canvas}
-        aria-hidden="true"
-        onPointerMove={(e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          setCursor(
-            Math.max(
-              0,
-              Math.min(
-                1,
-                (e.clientX - box.left - 55) / Math.max(1, box.width - 66),
-              ),
-            ),
-          );
-        }}
-        onPointerLeave={() => {
-          setCursor(undefined);
-        }}
-      />
+    <div className="perf-graph">
+      <div ref={surface} className="perf-chart-surface" />
       <div className="perf-legend">
         {traces.map((trace) => (
           <span key={trace.label}>
@@ -161,7 +225,7 @@ export function Graph({
         ))}
         {events.length > 0 && (
           <span>
-            <i style={{ background: colors[2] }} />
+            <i style={{ background: eventColor }} />
             Tab events
           </span>
         )}

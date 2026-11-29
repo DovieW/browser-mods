@@ -1,3 +1,5 @@
+import { useForm, useSelector } from "@tanstack/react-form";
+import * as z from "zod/mini";
 import { useEffect, useState } from "react";
 import { Checkbox } from "../../../ui/checkbox";
 import { Input } from "../../../ui/input";
@@ -24,6 +26,22 @@ const blank: LinkRuleDraft = {
   ...defaultTabPlacement,
 };
 
+const invalidRule =
+  "Enter a destination domain such as example.com and an optional source such as github.com/notifications.";
+const validDraft = z
+  .object({
+    destination: z.string(),
+    subdomains: z.boolean(),
+    source: z.string(),
+    mode: z.literal(Object.keys(modes) as LinkRuleDraft["mode"][]),
+    placement: z.literal(
+      Object.keys(placements) as LinkRuleDraft["placement"][],
+    ),
+    pin: z.literal(Object.keys(pinModes) as LinkRuleDraft["pin"][]),
+    group: z.literal(Object.keys(groupModes) as LinkRuleDraft["group"][]),
+  })
+  .check(z.refine((value) => !!normalizeDraft(value), invalidRule));
+
 function displaySource(rule: LinkRuleDraft) {
   return rule.source.replace(/^\*:\/\//, "").replace(/\/$/, "");
 }
@@ -36,18 +54,40 @@ export function LinkRulesSettings({
   const [state, setState] = useState<Awaited<ReturnType<typeof port.read>>>();
   const [editor, setEditor] = useState<{
     id: string | null;
-    draft: LinkRuleDraft;
   }>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
+  const form = useForm({
+    defaultValues: blank,
+    validators: { onSubmit: validDraft },
+    onSubmitInvalid: () => {
+      setError(invalidRule);
+    },
+    onSubmit: async ({ value }) => {
+      if (!editor) return;
+      const rule = normalizeDraft(value);
+      if (!rule) return;
+      const { id } = editor;
+      await run(async () => {
+        const allowed =
+          state?.grants.has(sourcePattern(rule)) ||
+          (await port.requestAccess(rule).catch(() => false));
+        await port.save(id, rule);
+        setEditor(undefined);
+        if (!allowed) setError("Rule saved. Allow site access to turn it on.");
+      });
+    },
+  });
+  const draft = useSelector(form.store, (value) => value.values);
+
   useEffect(() => {
     const source = newRuleUrl && webUrl(newRuleUrl)?.origin;
-    if (source)
-      setEditor(
-        (current) => current ?? { id: null, draft: { ...blank, source } },
-      );
-  }, [newRuleUrl]);
+    if (source && !editor) {
+      form.reset({ ...blank, source }, { keepDefaultValues: true });
+      setEditor({ id: null });
+    }
+  }, [newRuleUrl, form]);
 
   useEffect(() => {
     let revision = 0;
@@ -71,19 +111,12 @@ export function LinkRulesSettings({
     };
   }, []);
 
-  const update = (patch: Partial<LinkRuleDraft>) => {
-    setEditor(
-      (value) => value && { ...value, draft: { ...value.draft, ...patch } },
-    );
-  };
-
   function start(rule?: LinkRule) {
     setError("");
-    setEditor(
-      rule
-        ? { id: rule.id, draft: { ...rule, source: displaySource(rule) } }
-        : { id: null, draft: blank },
-    );
+    form.reset(rule ? { ...rule, source: displaySource(rule) } : blank, {
+      keepDefaultValues: true,
+    });
+    setEditor({ id: rule?.id ?? null });
   }
 
   async function run(task: () => Promise<void>) {
@@ -101,26 +134,6 @@ export function LinkRulesSettings({
     } finally {
       setPending(false);
     }
-  }
-
-  function save() {
-    if (!editor) return;
-    const { id } = editor;
-    const rule = normalizeDraft(editor.draft);
-    if (!rule) {
-      setError(
-        "Enter a destination domain such as example.com and an optional source such as github.com/notifications.",
-      );
-      return;
-    }
-    void run(async () => {
-      const allowed =
-        state?.grants.has(sourcePattern(rule)) ||
-        (await port.requestAccess(rule).catch(() => false));
-      await port.save(id, rule);
-      setEditor(undefined);
-      if (!allowed) setError("Rule saved. Allow site access to turn it on.");
-    });
   }
 
   return (
@@ -211,7 +224,9 @@ export function LinkRulesSettings({
               className="link-rule-editor"
               onSubmit={(event) => {
                 event.preventDefault();
-                save();
+                void form.handleSubmit().catch(() => {
+                  setError(invalidRule);
+                });
               }}
             >
               <h3>{editor.id ? "Edit rule" : "Add a rule"}</h3>
@@ -223,18 +238,21 @@ export function LinkRulesSettings({
                   maxLength={253}
                   disabled={pending}
                   placeholder="example.com"
-                  value={editor.draft.destination}
+                  value={draft.destination}
                   onInput={(event) => {
-                    update({ destination: event.currentTarget.value });
+                    form.setFieldValue(
+                      "destination",
+                      event.currentTarget.value,
+                    );
                   }}
                 />
               </label>
               <label className="check">
                 <Checkbox
                   disabled={pending}
-                  checked={editor.draft.subdomains}
+                  checked={draft.subdomains}
                   onCheckedChange={(checked) => {
-                    update({ subdomains: checked === true });
+                    form.setFieldValue("subdomains", checked === true);
                   }}
                 />
                 Include destination subdomains
@@ -245,9 +263,9 @@ export function LinkRulesSettings({
                   maxLength={512}
                   disabled={pending}
                   placeholder="Any website"
-                  value={editor.draft.source}
+                  value={draft.source}
                   onInput={(event) => {
-                    update({ source: event.currentTarget.value });
+                    form.setFieldValue("source", event.currentTarget.value);
                   }}
                   aria-describedby="link-rule-source-hint"
                 />
@@ -261,28 +279,27 @@ export function LinkRulesSettings({
                 <Select
                   aria-label="Open in"
                   disabled={pending}
-                  value={editor.draft.mode}
+                  value={draft.mode}
                   options={Object.entries(modes)}
                   onValueChange={(value) => {
-                    update({
-                      mode: value as LinkRuleDraft["mode"],
-                    });
+                    form.setFieldValue("mode", value as LinkRuleDraft["mode"]);
                   }}
                 />
               </label>
-              {editor.draft.mode !== "current" && (
+              {draft.mode !== "current" && (
                 <>
                   <label className="field">
                     Tab placement
                     <Select
                       aria-label="Tab placement"
                       disabled={pending}
-                      value={editor.draft.placement}
+                      value={draft.placement}
                       options={Object.entries(placements)}
                       onValueChange={(value) => {
-                        update({
-                          placement: value as LinkRuleDraft["placement"],
-                        });
+                        form.setFieldValue(
+                          "placement",
+                          value as LinkRuleDraft["placement"],
+                        );
                       }}
                       aria-describedby="link-rule-placement-hint"
                     />
@@ -297,23 +314,29 @@ export function LinkRulesSettings({
                     <Select
                       aria-label="Pinning"
                       disabled={pending}
-                      value={editor.draft.pin}
+                      value={draft.pin}
                       options={Object.entries(pinModes)}
                       onValueChange={(value) => {
-                        update({ pin: value as LinkRuleDraft["pin"] });
+                        form.setFieldValue(
+                          "pin",
+                          value as LinkRuleDraft["pin"],
+                        );
                       }}
                     />
                   </label>
-                  {editor.draft.pin !== "pinned" && (
+                  {draft.pin !== "pinned" && (
                     <label className="field">
                       Tab group
                       <Select
                         aria-label="Tab group"
                         disabled={pending}
-                        value={editor.draft.group}
+                        value={draft.group}
                         options={Object.entries(groupModes)}
                         onValueChange={(value) => {
-                          update({ group: value as LinkRuleDraft["group"] });
+                          form.setFieldValue(
+                            "group",
+                            value as LinkRuleDraft["group"],
+                          );
                         }}
                       />
                     </label>

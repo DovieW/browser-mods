@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type RowSelectionState,
+  type SortingState,
+} from "@tanstack/react-table";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "../../../ui/checkbox";
 import { Input } from "../../../ui/input";
 import { Select } from "../../../ui/select";
@@ -18,7 +27,21 @@ import {
   matchesDiscardHostname,
 } from "../domain/discard";
 
-const pageSize = 40;
+type DiscardRow = {
+  tab: Awaited<ReturnType<typeof loadDiscardTabs>>["tabs"][number];
+  reason: ReturnType<typeof discardProtection>;
+};
+const columns: ColumnDef<DiscardRow>[] = [
+  { id: "title", accessorFn: ({ tab }) => tab.title || tab.url },
+  { id: "window", accessorFn: ({ tab }) => tab.windowId },
+  {
+    id: "state",
+    accessorFn: ({ tab, reason }) =>
+      reason || (tab.active ? "Active" : "Loaded"),
+  },
+];
+const getRows = getCoreRowModel<DiscardRow>();
+const getSortedRows = getSortedRowModel<DiscardRow>();
 const initialFilters = {
   host: "",
   subdomains: false,
@@ -49,8 +72,10 @@ export function TabDiscardPanel({
     includePinned: false,
     includeAudible: false,
   });
-  const [checked, setChecked] = useState<ReadonlySet<number>>(() => new Set());
-  const [page, setPage] = useState(0);
+  const [checked, setChecked] = useState<RowSelectionState>({});
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [focused, setFocused] = useState<string>();
+  const viewport = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<DiscardSummary>();
@@ -83,7 +108,7 @@ export function TabDiscardPanel({
       .replace(/^\.+|\.+$/g, "");
     const url = filters.url.trim();
     const title = filters.title.trim().toLowerCase();
-    return (snapshot?.tabs ?? []).flatMap((tab) => {
+    return (snapshot?.tabs ?? []).flatMap<DiscardRow>((tab) => {
       if (
         (filters.window === "current" && tab.windowId !== snapshot?.windowId) ||
         (!["all", "current"].includes(filters.window) &&
@@ -116,15 +141,42 @@ export function TabDiscardPanel({
     });
   }, [snapshot, filters, scope]);
 
-  const eligible = rows.filter(({ reason }) => !reason);
-  const selected = eligible.filter(({ tab }) => checked.has(tab.id));
+  const table = useReactTable<DiscardRow>({
+    data: rows,
+    columns,
+    getRowId: ({ tab }) => String(tab.id),
+    getCoreRowModel: getRows,
+    getSortedRowModel: getSortedRows,
+    enableRowSelection: ({ original }) => !original.reason,
+    onSortingChange: setSorting,
+    onRowSelectionChange: setChecked,
+    state: { sorting, rowSelection: checked },
+  });
+  const sortedRows = table.getRowModel().rows;
+  const eligible = sortedRows.filter((row) => row.getCanSelect());
+  const selected = table
+    .getSelectedRowModel()
+    .rows.filter((row) => row.getCanSelect())
+    .map((row) => row.original);
   const discarded = rows.filter(({ tab }) => tab.discarded).length;
-  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
-  const activePage = Math.min(page, pages - 1);
-  const pageRows = rows.slice(
-    activePage * pageSize,
-    (activePage + 1) * pageSize,
-  );
+  const focusedIndex =
+    focused === undefined
+      ? -1
+      : sortedRows.findIndex((row) => row.id === focused);
+  const virtualizer = useVirtualizer({
+    count: sortedRows.length,
+    getScrollElement: () => viewport.current,
+    estimateSize: () => 54,
+    getItemKey: (index) => sortedRows[index]?.id ?? index,
+    overscan: 4,
+    useFlushSync: false,
+    rangeExtractor: (range) => {
+      const indexes = defaultRangeExtractor(range);
+      if (focusedIndex >= 0 && !indexes.includes(focusedIndex))
+        indexes.push(focusedIndex);
+      return indexes.sort((a, b) => a - b);
+    },
+  });
   const failure = (value: unknown) => {
     setError(
       value instanceof Error
@@ -137,8 +189,8 @@ export function TabDiscardPanel({
     value: (typeof filters)[K],
   ) {
     setFilters((previous) => ({ ...previous, [key]: value }));
-    setChecked(new Set());
-    setPage(0);
+    setChecked({});
+    virtualizer.scrollToOffset(0);
   }
   async function refresh(discard = false) {
     if (busy) return;
@@ -158,8 +210,8 @@ export function TabDiscardPanel({
           }),
         );
       setSnapshot(await loadDiscardTabs(sourceId));
-      setChecked(new Set());
-      setPage(0);
+      setChecked({});
+      virtualizer.scrollToOffset(0);
     } catch (value) {
       failure(value);
     } finally {
@@ -266,7 +318,7 @@ export function TabDiscardPanel({
                   ...previous,
                   [key]: checked === true,
                 }));
-                setChecked(new Set());
+                setChecked({});
               }}
             />
             {label}
@@ -279,13 +331,30 @@ export function TabDiscardPanel({
           </p>
         )}
       </fieldset>
+      <label className="field discard-sort">
+        Sort by
+        <Select
+          aria-label="Sort by"
+          value={sorting[0]?.id ?? "browser"}
+          options={[
+            ["browser", "Chrome order"],
+            ["title", "Tab title"],
+            ["window", "Window"],
+            ["state", "Tab state"],
+          ]}
+          onValueChange={(id) => {
+            table.setSorting(id === "browser" ? [] : [{ id, desc: false }]);
+            virtualizer.scrollToOffset(0);
+          }}
+        />
+      </label>
       <div className="settings-actions">
         <button
           disabled={busy || !eligible.length}
           onClick={() => {
             setChecked(
-              new Set(
-                eligible.slice(0, maxDiscardBatch).map(({ tab }) => tab.id),
+              Object.fromEntries(
+                eligible.slice(0, maxDiscardBatch).map(({ id }) => [id, true]),
               ),
             );
           }}
@@ -293,9 +362,9 @@ export function TabDiscardPanel({
           Select all eligible
         </button>
         <button
-          disabled={busy || !checked.size}
+          disabled={busy || !selected.length}
           onClick={() => {
-            setChecked(new Set());
+            setChecked({});
           }}
         >
           Clear selection
@@ -335,70 +404,66 @@ export function TabDiscardPanel({
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      <ul className="discard-list" aria-label="Matching tabs">
-        {pageRows.map(({ tab, reason }) => (
-          <li className="custom-row discard-tab" key={tab.id}>
-            <Checkbox
-              aria-label={`Select ${tab.title || tab.url}`}
-              checked={checked.has(tab.id) && !reason}
-              disabled={
-                busy ||
-                !!reason ||
-                (!checked.has(tab.id) && checked.size >= maxDiscardBatch)
-              }
-              onCheckedChange={(value) => {
-                setChecked((previous) => {
-                  const next = new Set(previous);
-                  if (value) next.add(tab.id);
-                  else next.delete(tab.id);
-                  return next;
-                });
-              }}
-            />
-            <button
-              className="discard-tab-title"
-              title={tab.url}
-              disabled={busy}
-              onClick={() => void showDiscardTab(tab).catch(failure)}
-            >
-              {tab.title || tab.url}
-              <small>{tab.url}</small>
-            </button>
-            <small className="discard-tab-state">
-              {tab.id === snapshot?.sourceTabId
-                ? "Starting tab"
-                : tab.windowId === snapshot?.windowId
-                  ? "This window"
-                  : snapshot?.windows.get(tab.windowId)?.split(" — ")[0]}
-              {" · "}
-              {reason || (tab.active ? "Active" : "Loaded")}
-            </small>
-          </li>
-        ))}
-      </ul>
-      {pages > 1 && (
-        <div className="settings-actions">
-          <button
-            disabled={busy || activePage === 0}
-            onClick={() => {
-              setPage(activePage - 1);
-            }}
-          >
-            Previous page
-          </button>
-          <span>
-            Page {activePage + 1} of {pages}
-          </span>
-          <button
-            disabled={busy || activePage + 1 === pages}
-            onClick={() => {
-              setPage(activePage + 1);
-            }}
-          >
-            Next page
-          </button>
-        </div>
-      )}
+      <div className="discard-viewport" ref={viewport}>
+        <ul
+          className="discard-list"
+          aria-label="Matching tabs"
+          style={{ height: virtualizer.getTotalSize() }}
+        >
+          {virtualizer.getVirtualItems().map((item) => {
+            const row = sortedRows[item.index];
+            if (!row) return null;
+            const { tab, reason } = row.original;
+            return (
+              <li
+                className="custom-row discard-tab"
+                key={row.id}
+                aria-posinset={item.index + 1}
+                aria-setsize={sortedRows.length}
+                style={{ transform: `translateY(${item.start}px)` }}
+                onFocus={() => {
+                  setFocused(row.id);
+                }}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget))
+                    setFocused((id) => (id === row.id ? undefined : id));
+                }}
+              >
+                <Checkbox
+                  aria-label={`Select ${tab.title || tab.url}`}
+                  checked={row.getIsSelected() && !reason}
+                  disabled={
+                    busy ||
+                    !!reason ||
+                    (!row.getIsSelected() && selected.length >= maxDiscardBatch)
+                  }
+                  onCheckedChange={(value) => {
+                    row.toggleSelected(value === true);
+                  }}
+                />
+                <button
+                  className="discard-tab-title"
+                  title={tab.url}
+                  disabled={busy}
+                  onClick={() => void showDiscardTab(tab).catch(failure)}
+                >
+                  {tab.title || tab.url}
+                  <small>{tab.url}</small>
+                </button>
+                <small className="discard-tab-state">
+                  {tab.id === snapshot?.sourceTabId
+                    ? "Starting tab"
+                    : tab.windowId === snapshot?.windowId
+                      ? "This window"
+                      : snapshot?.windows.get(tab.windowId)?.split(" — ")[0]}
+                  {" · "}
+                  {reason || (tab.active ? "Active" : "Loaded")}
+                </small>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </section>
   );
 }

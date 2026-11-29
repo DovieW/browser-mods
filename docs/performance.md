@@ -88,3 +88,36 @@ The searchable toolbar item picker increased the unpacked Options script from 11
 - Packaged browser checks cover real interactions and behavior preservation. White-box tests use a bridge only in disposable instrumented fixtures.
 
 This is an initial baseline, not a full browser profiler. Synthetic tab timings do not measure renderer memory or the cost of 1000 live pages. These runs do not establish long-session heap stability, precise idle CPU usage, or page-observer cost. Existing media pausing injects only on demand; future persistent page scripts need their own realistic workload, retention and disabled-state tests. No new persistent polling or page observers were introduced by this refactor.
+
+## TanStack and Zod adoption in 0.8.9
+
+One before/after pair on the Kubuntu IdeaPad with Chromium 153.0.8010.12
+and Node 26.13.1 used 15 shortcut-only popup opens per package. The cold open
+measured 139 → 161 ms, warm p50 105 → 103 ms, and warm p95 131 → 135 ms.
+The first-open result is one observation per build. The existing 500- and
+1,000-tab mock command fixtures stayed under 5 ms p95 in both builds.
+
+The dashboard fixture seeded 40,320 metric samples at 15-second intervals in
+a disposable helper directory. Selecting 7 days and waiting for the loaded
+charts took 1.26 s on 0.8.8 and 1.08 s on 0.8.9, including native history
+loading. Twenty successive pointer moves followed by an animation frame took
+34 ms p95 and 40 ms p95 respectively. Both are single runs. The new build
+linked all five chart readouts and supported keyboard time navigation. Dense
+plots retain minimum and maximum values per time bucket and split at missing
+values or recording gaps. The readout and JSON export use the recorded data.
+
+The Tab Discarder browser fixture feeds 1,000 synthetic rows through the
+normal Options screen, checks that it mounts fewer than 19 rows, and verifies
+sorting and offscreen selection. Charts load with the dashboard. Table,
+Virtual and Form load when their settings pages open. Hotkeys activates with
+palette search, and backup validation loads on import. The worker validates
+command messages with Zod Mini. There are no new permissions, polling, or
+tab-wide observation. Idle CPU and memory were not measured.
+
+Run the week fixture after building, with an existing Linux desktop helper
+binary. The fixture installs the binary only into its disposable profile.
+
+```sh
+PERF_TEST_HELPER="$PWD/native/shortcut-helper/target/release/browser-mods-helper" \
+  PERF_TEST_WEEK=1 node tests/performance-browser.cjs
+```

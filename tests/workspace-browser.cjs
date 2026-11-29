@@ -208,6 +208,31 @@ const path = require("node:path");
     await open("Maintenance", "Backups");
     await heading("Interface settings").waitFor();
     await heading("Keyboard shortcuts").waitFor();
+    const interfaceExport = options.waitForEvent("download");
+    await options
+      .getByRole("button", { name: "Export interface settings" })
+      .click();
+    const settingsPath = await (await interfaceExport).path();
+    const settingsFile = options.getByLabel("Import interface settings");
+    await settingsFile.setInputFiles({
+      name: "invalid-settings.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ version: 2, preferences: {} })),
+    });
+    await options
+      .getByRole("alert")
+      .getByText("Invalid settings backup.")
+      .waitFor();
+    await options.getByRole("button", { name: "Dismiss error" }).click();
+    await settingsFile.setInputFiles(settingsPath);
+    await options.getByRole("status").getByText("Imported settings.").waitFor();
+    await options
+      .getByRole("button", { name: "Undo last settings import" })
+      .click();
+    await options
+      .getByRole("status")
+      .getByText("Restored settings from before the last import.")
+      .waitFor();
     await options.goto(base + "options.html#Shortcut%20backup");
     await heading("Backups").waitFor();
     await options.waitForFunction(

@@ -1,6 +1,6 @@
 # Runtime dependency decisions
 
-Reviewed 2026-11-29. This is a recommendation and revisit checklist, not a record of installed packages. Browser Mods ships pinned Redact 0.3.1 for its workspace UI; native React is excluded by bundle checks. Build/check/test tools are development dependencies; the shared package contributes local theme assets.
+Reviewed 2026-11-29. This document records adopted dependencies and remaining candidates. Browser Mods ships pinned Redact 0.3.1 for its workspace UI; native React is excluded by bundle checks. Build/check/test tools are development dependencies; the shared package contributes local theme assets.
 
 The goal is reliable, maintainable functionality with good measured performance. Zero dependencies is not a goal in itself, and a few extra kilobytes are not sufficient reason to prefer a harder-to-maintain implementation.
 
@@ -30,46 +30,25 @@ The packaged build passed the renderer and context checks. On the IdeaPad,
 0.8.7 and 149.2 ms on 0.8.8. Warm p95 measured 113.5 ms and 127.1 ms.
 [Lucide React guide](https://lucide.dev/guide/react/)
 
-- **Validation is first.** The worker message, saved settings, backup import,
-  and desktop helper boundaries use handwritten checks. Start the Zod
-  evaluation with a single worker message and the interface backup schema.
-- **Large lists need a measured threshold.** Benchmark Tab Discarder and
-  bookmark results at 500–1,000 rows. Evaluate TanStack Virtual if the
-  rendered list causes slow filtering, scrolling or focus updates.
-  [TanStack Virtual](https://tanstack.com/virtual/latest/docs/introduction)
 - **Tooltips become more useful as icon actions spread.** Evaluate Radix
   Tooltip when multiple toolbars need consistent hover and keyboard discovery.
   Keep accessible names on the buttons themselves.
   [Radix Tooltip](https://www.radix-ui.com/primitives/docs/components/tooltip)
-- **Performance charts already support time ranges and point inspection.**
-  Compare the current canvas with uPlot when denser traces or synchronized
-  cursors become a requirement. Include keyboard access and redraw costs.
-  [uPlot](https://github.com/leeoniya/uPlot)
 - **Reordering already has move buttons.** Evaluate Pragmatic Drag and Drop
   if more surfaces need dragging, scrolling or cross-list moves. Preserve the
   keyboard alternative and focus behavior.
   [Pragmatic Drag and Drop accessibility](https://atlassian.design/components/pragmatic-drag-and-drop/accessibility-guidelines)
 
-## Next implementation: runtime validation with Zod
+## TanStack and Zod in 0.8.9
 
-**Recommend standard Zod as the next runtime dependency. Not installed yet.**
+| Dependency                                | Where it runs                                                                                                                                                                  |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| TanStack Charts 1.5.0                     | Performance dashboard. Canvas time series share a cursor and time range. The canvas mounts with the dashboard, uses its existing snapshot, and releases resources on teardown. |
+| TanStack Table 8.21.3 and Virtual 3.14.29 | Tab Discarder in Options. Sort the current snapshot and render the visible rows plus overscan. Chrome applies the same protections and batch limits when discarding.           |
+| TanStack Hotkeys 0.29.4                   | Command palette search. The bindings attach to the search input when the palette opens. Chrome still owns extension shortcuts.                                                 |
+| TanStack Form 1.33.6                      | Link opening rule editor. Form state and validation run in Options and use the existing save and site permission flow.                                                         |
 
-A validator checks data while the extension is running. TypeScript checks our source while developing; its types cannot verify a JSON import, a Chrome message or old/corrupt saved settings. For example, a saved pause value of `"fast"` needs a real runtime check, not a TypeScript annotation.
-
-Zod and Valibot are separate alternatives for this same job. Each describes expected data using a schema, validates unknown values, and can derive a TypeScript type from the schema. Valibot is not Zod and is not a wrapper around it. Standard Zod emphasizes a convenient method-based API; Valibot uses modular functions that bundlers can discard when unused. Modern Zod also provides `zod/mini`, a functional, tree-shakable variant, so comparisons must not assume an older Zod build.
-
-Prefer standard Zod initially for readable, discoverable schemas and its documented integrations. There is no measured project-specific runtime advantage supporting the earlier recommendation to choose Valibot primarily for bundle footprint. Do not claim Zod is faster either: compare the actual implementation.
-
-Implementation scope:
-
-- Start with one worker message contract and one settings/import schema before converting all validators.
-- Preserve current behavior for unknown fields, missing fields, defaulting, numeric bounds and malformed values. Saved preferences and old backups must remain compatible.
-- Infer data types from schemas where appropriate; keep validation at message/storage/import boundaries rather than repeatedly parsing trusted internal values.
-- Preserve stable user-facing error codes; do not surface raw payloads or validation details containing sensitive data.
-- Measure actual per-context bundles, validation latency and the existing popup/operation benchmarks. Keep meaningful behavior and failure tests.
-- Use one schema library. Reconsider Valibot or Zod Mini only for a demonstrated footprint/performance need or a concrete integration advantage; do not install both speculatively.
-
-Sources: [Zod introduction](https://zod.dev/), [Zod Mini and tradeoffs](https://zod.dev/packages/mini), [Valibot introduction](https://valibot.dev/guides/introduction/).
+The new libraries require no additional Chrome permissions, background timers, or tab observation. Redact renders the React adapters through the existing WXT alias. WXT builds and packages the extension, `vp` runs project scripts, and npm supplies reproducible installs. Use the same providers on feature surfaces with equivalent requirements. Add schemas at input boundaries and retain the documented defaults and stable error codes.
 
 ## Revisit with a concrete feature
 
@@ -78,7 +57,6 @@ Sources: [Zod introduction](https://zod.dev/), [Zod Mini and tradeoffs](https://
 | UI runtime       | Build stateful popup/options screens from reusable components    | Substantial UI redesign                                                                   | Redact is selected. Keep the tested aliases in the WXT Vite build, verify responsiveness, startup, memory, cleanup and exact third-party controls, and keep renderer code out of worker/content/offscreen bundles.                            |
 | Radix Primitives | Accessible React dialogs, menus, popovers and related controls   | A React-compatible UI needs those interactions                                            | Prefer established primitives over custom focus/keyboard/accessibility infrastructure. Apply the shared theme; import only needed components. Verify actual controls under Preact/Redact; React compatibility is not blanket library support. |
 | Floating UI      | Position anchored menus/overlays and handle scrolling/collisions | Media controls or anchored menus need robust positioning                                  | Already an established positioning option, evolved from Popper. Keep it as the preferred candidate; compare native CSS first and clean up updates on close/navigation. Do not choose older Popper solely for name recognition.                |
-| TanStack Virtual | Render only the visible part of a long list                      | Realistic tab/bookmark/history collections show rendering or scrolling problems           | Keep this candidate. Select a verified adapter for the chosen runtime or framework-free core. `react-window` is an established React-only alternative for simpler list/grid views. Do not add React just to virtualize a list.                |
 | lit-html         | Declarative HTML templates with incremental DOM updates          | A template-only solution has a demonstrated advantage over a component runtime/native DOM | A focused alternative when the redesign needs templates rather than a component ecosystem.                                                                                                                                                    |
 
 Recheck current support, licenses and measured cost at adoption. These candidates are not mandatory installations. Virtualization needs keyboard/focus/accessibility tests and does not speed up the search algorithm itself. Positioning does not solve media-player compatibility or speed arbitration.
