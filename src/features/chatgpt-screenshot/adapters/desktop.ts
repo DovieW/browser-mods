@@ -3,7 +3,15 @@ export const desktopPermission: chrome.permissions.Permissions = {
 };
 
 type DesktopRequest =
-  | { action: "chatgpt-status" | "chatgpt-track" | "chatgpt-untrack" }
+  | {
+      action:
+        | "chatgpt-status"
+        | "chatgpt-track"
+        | "chatgpt-untrack"
+        | "chatgpt-web-status"
+        | "chatgpt-web-focus";
+    }
+  | { action: "chatgpt-web-paste"; window: string; expiresAt: number }
   | { action: "chatgpt-recent"; seconds: number }
   | {
       action: "chatgpt-paste";
@@ -26,7 +34,7 @@ type ErrorCode =
   | "chatgpt_desktop_host"
   | "chatgpt_desktop_unavailable";
 type Reply =
-  | { ok: true; at?: number; canCompare?: boolean }
+  | { ok: true; at?: number; canCompare?: boolean; window?: string }
   | { ok: false; error: ErrorCode };
 
 function nativeError(message: string): ErrorCode {
@@ -64,6 +72,10 @@ export async function desktopCommand(request: DesktopRequest): Promise<Reply> {
             const at = "at" in raw ? raw.at : undefined;
             if (typeof at === "number" && Number.isSafeInteger(at)) {
               finish({ ok: true, at });
+              return;
+            }
+            if ("window" in raw && typeof raw.window === "string") {
+              finish({ ok: true, window: raw.window });
               return;
             }
             finish({

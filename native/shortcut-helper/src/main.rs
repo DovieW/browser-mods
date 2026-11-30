@@ -57,15 +57,17 @@ fn handle(
             Ok(active) => json!({"ok":true,"active":active}),
             Err(_) => json!({"ok":false,"code":"rdp_status_unavailable"}),
         },
-        Ok(value) => match chatgpt::request(&value) {
-            Some(Ok(Some(at))) => json!({"ok":true,"at":at}),
-            Some(Ok(None)) if value["action"] == "chatgpt-status" => {
-                json!({"ok":true,"protocol":2})
-            }
-            Some(Ok(None)) => json!({"ok":true}),
-            Some(Err(code)) => json!({"ok":false,"code":code}),
-            None => json!({"ok":false,"code":"invalid_request"}),
-        },
+        Ok(value) => {
+            chatgpt::web_request(&value).unwrap_or_else(|| match chatgpt::request(&value) {
+                Some(Ok(Some(at))) => json!({"ok":true,"at":at}),
+                Some(Ok(None)) if value["action"] == "chatgpt-status" => {
+                    json!({"ok":true,"protocol":2})
+                }
+                Some(Ok(None)) => json!({"ok":true}),
+                Some(Err(code)) => json!({"ok":false,"code":code}),
+                None => json!({"ok":false,"code":"invalid_request"}),
+            })
+        }
         _ => json!({"ok":false,"code":"invalid_request"}),
     }
 }

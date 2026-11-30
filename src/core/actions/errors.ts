@@ -83,6 +83,8 @@ const COMMAND_ERROR_MESSAGES = {
     "Screenshot copied. The desktop helper could not send a paste command.",
   chatgpt_desktop_target:
     "Screenshot copied. Desktop paste could not be confirmed. Check the draft before pasting.",
+  chatgpt_browser_keyboard:
+    "Screenshot copied. Chrome keyboard paste could not be confirmed. Check the ChatGPT draft before pasting.",
   chatgpt_uncertain:
     "Screenshot copied. ChatGPT attachment could not be confirmed. Check the draft before pasting.",
   chatgpt_both_failed:

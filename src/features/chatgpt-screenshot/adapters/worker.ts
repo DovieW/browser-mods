@@ -25,13 +25,15 @@ const script = "chatgpt-screenshot.js";
 const disabledFeaturesKey = "mods.ui.v1.disabled";
 const maxRecords = 64;
 
-type Activity = {
+type ChatTarget = {
   tab: number;
   conversation: string;
-  document: string;
   at: number;
   incognito: boolean;
 };
+
+type Activity = ChatTarget & { document: string };
+type KeyboardTarget = ChatTarget & { keyboard: true };
 
 function isActivity(value: unknown): value is Activity {
   return (
@@ -230,7 +232,7 @@ export function createChatgptScreenshot(
       args: [chatgptActivityProbeKey, conversation],
       func: (key: string, conversation: string) => {
         const probeKey = Symbol.for(key);
-        const local = window as Window & {
+        const local = window as unknown as {
           [probeKey]?: (id: string) => number | "no_composer" | null;
         };
         const probe = local[probeKey];
@@ -273,7 +275,12 @@ export function createChatgptScreenshot(
     };
   }
 
-  async function destination(incognito: boolean, now: number, seconds: number) {
+  async function destination(
+    incognito: boolean,
+    now: number,
+    seconds: number,
+    copyToClipboard: boolean,
+  ) {
     await queue;
     if (!(await canAttach())) return { error: "chatgpt_access" } as const;
     const cutoff = now - seconds * 1000;
@@ -314,6 +321,30 @@ export function createChatgptScreenshot(
           : "chatgpt_browser_no_chat",
       } as const;
 
+    if (
+      !incognito &&
+      copyToClipboard &&
+      (await chrome.runtime.getPlatformInfo()).os === "linux" &&
+      (await chrome.permissions.contains(desktopPermission)) &&
+      (await desktopCommand({ action: "chatgpt-web-status" })).ok
+    ) {
+      const at = latest.tab.lastAccessed;
+      if (at >= cutoff && at <= now) {
+        const current: KeyboardTarget = {
+          keyboard: true,
+          at,
+          tab: latest.tab.id,
+          conversation: latest.conversation,
+          incognito,
+        };
+        return { current };
+      }
+      return {
+        error: "chatgpt_recent",
+        detail: "chatgpt_browser_activity_old",
+      } as const;
+    }
+
     // The content-side record can be fresher than the worker's throttled
     // snapshot. Check the latest accessed tab and the cached winner in parallel.
     const cachedTab =
@@ -344,7 +375,7 @@ export function createChatgptScreenshot(
     } as const;
   }
 
-  async function recheck(target: Activity) {
+  async function recheck(target: ChatTarget) {
     const tab = await chrome.tabs.get(target.tab);
     if (
       tab.incognito !== target.incognito ||
@@ -389,12 +420,104 @@ export function createChatgptScreenshot(
     }
   }
 
-  async function revealChat(target: Activity) {
+  async function revealChat(target: ChatTarget) {
     const tab = await recheck(target);
     if (tab.groupId >= 0)
       await chrome.tabGroups.update(tab.groupId, { collapsed: false });
     await chrome.tabs.update(tab.id, { active: true });
     await chrome.windows.update(tab.windowId, { focused: true });
+  }
+
+  async function pasteWithKeyboard(
+    target: KeyboardTarget,
+    sourceWindow: number,
+  ) {
+    if (
+      !(await canAttach()) ||
+      !(await chrome.permissions.contains(desktopPermission))
+    )
+      return false;
+    if (!(await chrome.windows.get(sourceWindow)).focused) return false;
+    await revealChat(target);
+    const focus = await desktopCommand({ action: "chatgpt-web-focus" });
+    if (!focus.ok || !focus.window) return false;
+
+    const tab = await recheck(target);
+    if (!tab.active || !(await chrome.windows.get(tab.windowId)).focused)
+      return false;
+    const expected = new URL(tab.url);
+    const ticket = crypto.randomUUID();
+    const [armed] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      args: [expected.origin, expected.pathname, ticket],
+      func: (origin: string, pathname: string, ticket: string) => {
+        if (
+          location.origin !== origin ||
+          location.pathname !== pathname ||
+          document.visibilityState !== "visible" ||
+          !document.hasFocus()
+        )
+          return false;
+        const state = window as unknown as {
+          [key: symbol]: Promise<boolean> | undefined;
+        };
+        const key = Symbol.for("browser-mods-web-paste:" + ticket);
+        state[key] = new Promise<boolean>((resolve) => {
+          const controller = new AbortController();
+          const timer = setTimeout(() => {
+            controller.abort();
+            resolve(false);
+          }, 1800);
+          document.addEventListener(
+            "paste",
+            (event) => {
+              if (!event.isTrusted) return;
+              controller.abort();
+              clearTimeout(timer);
+              resolve(
+                document.hasFocus() &&
+                  location.origin === origin &&
+                  location.pathname === pathname &&
+                  event.clipboardData?.types.includes("Files") === true &&
+                  [...event.clipboardData.files].some(
+                    (file) => file.type === "image/png",
+                  ),
+              );
+            },
+            { capture: true, signal: controller.signal },
+          );
+        });
+        setTimeout(() => {
+          Reflect.deleteProperty(state, key);
+        }, 2500);
+        return true;
+      },
+    });
+    if (!armed?.result || !armed.documentId) return false;
+    const active = await recheck(target);
+    if (
+      !active.active ||
+      active.windowId !== tab.windowId ||
+      active.url !== tab.url
+    )
+      return false;
+    const result = await desktopCommand({
+      action: "chatgpt-web-paste",
+      window: focus.window,
+      expiresAt: Date.now() + 1000,
+    });
+    if (!result.ok) return false;
+    const [confirmed] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, documentIds: [armed.documentId] },
+      args: [ticket],
+      func: (ticket: string) => {
+        const state = window as unknown as {
+          [key: symbol]: Promise<boolean> | undefined;
+        };
+        return state[Symbol.for("browser-mods-web-paste:" + ticket)] ?? false;
+      },
+    });
+    return confirmed?.result === true;
   }
 
   async function desktopActivity(
@@ -423,9 +546,12 @@ export function createChatgptScreenshot(
     const seconds = prefs.chatgptActivitySeconds;
     const [capture, selected, desktop] = await Promise.all([
       clipboard.takeScreenshot(context, true, invokedTab),
-      destination(context.window.incognito, at, seconds).catch(
-        () => ({ error: "chatgpt_uncertain" }) as const,
-      ),
+      destination(
+        context.window.incognito,
+        at,
+        seconds,
+        prefs.chatgptCopyClipboard,
+      ).catch(() => ({ error: "chatgpt_uncertain" }) as const),
       desktopActivity(at, seconds, context.window.incognito).catch(
         () => ({ error: "chatgpt_desktop_unavailable" }) as const,
       ),
@@ -454,6 +580,18 @@ export function createChatgptScreenshot(
         expiresAt: Date.now() + 5000,
       });
       if (!result.ok) throw commandError(result.error);
+      return;
+    }
+    if (target && "keyboard" in target) {
+      try {
+        await clipboard.copyImage(capture);
+      } catch {
+        throw commandError("clipboard_failed");
+      }
+      if (
+        !(await pasteWithKeyboard(target, context.window.id).catch(() => false))
+      )
+        throw commandError("chatgpt_browser_keyboard");
       return;
     }
     const dataUrl = target

@@ -7,6 +7,8 @@ import {
   type ChatgptScreenshotSettings,
 } from "../../../contracts/chatgpt-screenshot";
 import {
+  allowBrowserKeyboard,
+  browserKeyboardAccess,
   canAttach,
   desktopSelected,
   selectDesktop,
@@ -27,6 +29,7 @@ export function ChatgptScreenshotOptions({
 }) {
   const [allowed, setAllowed] = useState<boolean>();
   const [desktop, setDesktop] = useState(false);
+  const [keyboardAllowed, setKeyboardAllowed] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(
     String(settings.chatgptActivitySeconds),
@@ -34,11 +37,12 @@ export function ChatgptScreenshotOptions({
 
   useEffect(() => {
     let alive = true;
-    void Promise.all([canAttach(), desktopSelected()])
-      .then(([allowed, desktop]) => {
+    void Promise.all([canAttach(), desktopSelected(), browserKeyboardAccess()])
+      .then(([allowed, desktop, keyboardAllowed]) => {
         if (alive) {
           setAllowed(allowed);
           setDesktop(desktop);
+          setKeyboardAllowed(keyboardAllowed);
         }
       })
       .catch(fail);
@@ -68,6 +72,19 @@ export function ChatgptScreenshotOptions({
     try {
       await selectDesktop(enabled);
       setDesktop(enabled);
+      if (enabled) setKeyboardAllowed(true);
+    } catch (reason) {
+      fail(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function enableKeyboard() {
+    setBusy(true);
+    try {
+      await allowBrowserKeyboard();
+      setKeyboardAllowed(true);
     } catch (reason) {
       fail(reason);
     } finally {
@@ -136,6 +153,17 @@ export function ChatgptScreenshotOptions({
           Also copy to clipboard
         </label>
       )}
+      {allowed &&
+        settings.chatgptCopyClipboard &&
+        keyboardAllowed === false && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void enableKeyboard()}
+          >
+            Allow keyboard paste in Chrome
+          </button>
+        )}
       <p className="muted">
         If attachment cannot be confirmed, the shortcut copies the screenshot to
         the clipboard.

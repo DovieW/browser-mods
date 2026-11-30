@@ -478,6 +478,7 @@ async function until(read, predicate, reason) {
       const requests = path.join(root, "native-requests.jsonl");
       const helper = path.join(root, "native-helper");
       const desktopAt = path.join(root, "desktop-at");
+      const webEnabled = path.join(root, "web-keyboard-enabled");
       await fs.writeFile(
         helper,
         `#!${process.execPath}
@@ -492,6 +493,14 @@ process.stdin.on("data", chunk => {
   const result = { ok: true, protocol: 2 };
   if (request.action === "chatgpt-recent")
     result.at = Number(fs.readFileSync(${JSON.stringify(desktopAt)}, "utf8"));
+  if (request.action.startsWith("chatgpt-web-")) {
+    if (!fs.existsSync(${JSON.stringify(webEnabled)})) {
+      result.ok = false;
+      result.code = "invalid_request";
+    } else if (request.action === "chatgpt-web-focus") {
+      result.window = "{11111111-2222-4333-8444-555555555555}";
+    }
+  }
   const body = Buffer.from(JSON.stringify(result));
   const size = Buffer.alloc(4);
   size.writeUInt32LE(body.length);
@@ -514,12 +523,16 @@ process.stdin.on("data", chunk => {
       await worker.evaluate(() =>
         chrome.storage.local.remove("mods.chatgptScreenshot.desktop"),
       );
-      const readRequests = async () =>
+      const readAllRequests = async () =>
         (await fs.readFile(requests, "utf8").catch(() => ""))
           .trim()
           .split("\n")
           .filter(Boolean)
           .map((line) => JSON.parse(line));
+      const readRequests = async () =>
+        (await readAllRequests()).filter(
+          ({ action }) => action !== "chatgpt-web-status",
+        );
       await until(
         readRequests,
         (messages) => messages[0]?.action === "chatgpt-untrack",
@@ -622,6 +635,52 @@ process.stdin.on("data", chunk => {
           expectedAt: at,
         });
       }
+      await fs.writeFile(webEnabled, "");
+      await worker.evaluate(() =>
+        chrome.storage.sync.set({ "mods.ui.v1.chatgptCopyClipboard": true }),
+      );
+      const keyboardChat = await context.newPage();
+      await keyboardChat.goto("https://chatgpt.com/c/keyboard");
+      await keyboardChat.evaluate(() => {
+        document.querySelector("form").remove();
+        document.addEventListener("paste", (event) => {
+          window.received.push({
+            trusted: event.isTrusted,
+            type: event.clipboardData.files[0]?.type,
+          });
+        });
+      });
+      await keyboardChat.bringToFront();
+      const outcome = run();
+      const webPaste = await until(
+        async () =>
+          (await readAllRequests()).find(
+            ({ action }) => action === "chatgpt-web-paste",
+          ),
+        Boolean,
+        "The recently active ChatGPT tab did not request keyboard paste.",
+      );
+      assert.equal(webPaste.window, "{11111111-2222-4333-8444-555555555555}");
+      assert.ok(Number.isSafeInteger(webPaste.expiresAt));
+      assert.equal(
+        await keyboardChat.evaluate(() => document.hasFocus()),
+        true,
+      );
+      await keyboardChat.keyboard.press("Control+V");
+      assert.deepEqual(await outcome, { ok: true });
+      assert.deepEqual(await keyboardChat.evaluate(() => window.received), [
+        { trusted: true, type: "image/png" },
+      ]);
+      assert.deepEqual(await run(), {
+        ok: false,
+        code: "chatgpt_browser_keyboard",
+      });
+      assert.ok((await paste()).pixels.length > 100);
+      await keyboardChat.close();
+      await fs.unlink(webEnabled);
+      await worker.evaluate(() =>
+        chrome.storage.sync.set({ "mods.ui.v1.chatgptCopyClipboard": false }),
+      );
     }
     // Reload a newer package while the ChatGPT tab stays open.
     const manager = await context.newPage();

@@ -111,3 +111,13 @@ best tab in its saved activity, and uses the newest confirmed timestamp.
 Clicks elsewhere in the conversation count. The extension attaches the
 image to the draft through the existing paste event and checks for the
 attachment. These checks run on demand.
+
+In 0.8.13 with helper 0.4.3, the regular Chrome destination on Kubuntu can use
+tab activation time directly. This requires site access, native messaging
+access and clipboard copying. The screenshot command copies the image, brings
+the selected conversation to the foreground and checks the active tab and
+focused document. The helper checks the compositor window again before sending
+one Ctrl+V. A temporary listener confirms receipt of a trusted PNG paste in the
+same document and expires after the attempt. There is no additional idle work.
+The packaged test exercises a real Chromium paste on a page without a composer
+and checks clipboard fallback when paste is not confirmed.

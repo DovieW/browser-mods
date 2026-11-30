@@ -52,6 +52,14 @@ and send it yourself. If Chrome is no longer focused, the destination has
 changed, or the helper cannot send the keystroke, use the clipboard manually.
 Enable both destinations to use whichever had the most recent activity. Turning off desktop paste keeps any enabled browser destination available.
 
+Helper 0.4.3 also supports Chrome tabs. In Screenshots, enable **ChatGPT tab
+attachment**, **Also copy to clipboard**, and helper access with **Allow
+keyboard paste in Chrome** if prompted. Select the ChatGPT conversation tab,
+return to the tab you want to capture, and run the screenshot shortcut. The
+helper verifies that the selected Chrome window is still in front and sends
+Ctrl+V once. Chrome checks that the selected conversation received the PNG paste
+event.
+
 ## Build and release
 
 Run `cargo test --locked` and `cargo build --release --locked` in this directory. A `helper-v*` tag matching `Cargo.toml` builds both platform archives and publishes their SHA-256 checksums. The extension keeps its own version and release tags.

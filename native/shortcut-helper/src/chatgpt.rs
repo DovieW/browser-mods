@@ -30,6 +30,34 @@ pub fn request(value: &serde_json::Value) -> Option<Result<Option<u64>, &'static
     }
 }
 
+/// The web route receives a compositor window ID only. Chrome validates the
+/// conversation and active tab before asking the helper for a keystroke.
+pub fn web_request(value: &serde_json::Value) -> Option<serde_json::Value> {
+    let object = value.as_object()?;
+    let action = object.get("action")?.as_str()?;
+    #[cfg(target_os = "linux")]
+    let result = match action {
+        "chatgpt-web-status" if object.len() == 1 => {
+            plasma::status().map(|()| serde_json::json!({"ok":true}))
+        }
+        "chatgpt-web-focus" if object.len() == 1 => {
+            plasma::chrome_focus().map(|window| serde_json::json!({"ok":true,"window":window}))
+        }
+        "chatgpt-web-paste" if object.len() == 3 => {
+            let window = object.get("window")?.as_str()?;
+            let expires = object.get("expiresAt")?.as_u64()?;
+            plasma::paste_in_chrome(window, expires).map(|()| serde_json::json!({"ok":true}))
+        }
+        _ => return None,
+    };
+    #[cfg(not(target_os = "linux"))]
+    let result: Result<serde_json::Value, &'static str> = match action {
+        "chatgpt-web-status" | "chatgpt-web-focus" | "chatgpt-web-paste" => Err("unsupported"),
+        _ => return None,
+    };
+    Some(result.unwrap_or_else(|code| serde_json::json!({"ok":false,"code":code})))
+}
+
 fn status() -> Result<(), &'static str> {
     #[cfg(target_os = "linux")]
     return plasma::status();

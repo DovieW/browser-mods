@@ -20,14 +20,23 @@ export async function setChatgptAccess(enabled: boolean) {
   await chrome.storage.local.set({ [enabledKey]: enabled });
 }
 
+export async function browserKeyboardAccess() {
+  if ((await chrome.runtime.getPlatformInfo()).os === "linux")
+    return chrome.permissions.contains(desktopPermission);
+}
+
+export async function allowBrowserKeyboard() {
+  if (!(await chrome.permissions.request(desktopPermission)))
+    throw Error("Desktop helper access was declined.");
+}
+
 export async function desktopSelected() {
   return (await chrome.storage.local.get(desktopKey))[desktopKey] === true;
 }
 
 export async function selectDesktop(enabled: boolean) {
   if (enabled) {
-    if (!(await chrome.permissions.request(desktopPermission)))
-      throw Error("Desktop helper access was declined.");
+    await allowBrowserKeyboard();
     const status = await desktopCommand({ action: "chatgpt-status" });
     if (!status.ok) {
       if (status.error === "chatgpt_desktop_access")

@@ -312,6 +312,72 @@ pub(super) fn recent(seconds: u64) -> Result<u64, &'static str> {
     Ok(observe(seconds)?.at)
 }
 
+fn active_chrome() -> Result<(String, u64), &'static str> {
+    if !backend::ready() {
+        return Err("input_unavailable");
+    }
+    let name = format!("browser-mods-chrome-focus-{}", std::process::id());
+    let marker = format!("BModsChromeFocus{}", std::process::id());
+    let body = format!(
+        r#"
+const window = workspace.activeWindow;
+if (window && window.normalWindow && !window.transient &&
+    /^google-chrome(-stable)?$/i.test(String(window.resourceClass)))
+    print("{marker} " + String(window.internalId) + " " + window.pid + " " + Date.now());
+else
+    print("{marker} none");
+"#
+    );
+    let script = Script::new(&name, &body)?;
+    let started = epoch()?;
+    let observed = script.start().and_then(|()| reply(&marker, started, 3));
+    let _ = scripting("unloadScript", &[&name]);
+    let response = observed?;
+    let mut fields = response.split_ascii_whitespace();
+    let window = fields
+        .next()
+        .filter(|window| window_id(window))
+        .ok_or("focus_unconfirmed")?;
+    let pid = fields
+        .next()
+        .and_then(|value| value.parse::<u32>().ok())
+        .ok_or("focus_unconfirmed")?;
+    let at = fields
+        .next()
+        .and_then(|value| value.parse::<u64>().ok())
+        .ok_or("focus_unconfirmed")?;
+    if fields.next().is_some()
+        || !fs::read_link(format!("/proc/{pid}/exe"))
+            .is_ok_and(|exe| exe.as_os_str() == "/opt/google/chrome/chrome")
+    {
+        return Err("focus_unconfirmed");
+    }
+    Ok((window.into(), at))
+}
+
+pub(super) fn chrome_focus() -> Result<String, &'static str> {
+    active_chrome().map(|(window, _)| window)
+}
+
+pub(super) fn paste_in_chrome(window: &str, expires: u64) -> Result<(), &'static str> {
+    if !window_id(window) {
+        return Err("focus_unconfirmed");
+    }
+    let now = epoch()?.as_millis() as u64;
+    if expires < now || expires - now > 1200 {
+        return Err("expired");
+    }
+    let (active, confirmed_at) = active_chrome()?;
+    let now = epoch()?.as_millis() as u64;
+    if active != window || !now.checked_sub(confirmed_at).is_some_and(|age| age <= 250) {
+        return Err("focus_unconfirmed");
+    }
+    if now > expires {
+        return Err("expired");
+    }
+    backend::paste()
+}
+
 pub(super) fn paste(seconds: u64, expires: u64, expected: Option<u64>) -> Result<(), &'static str> {
     let now = epoch()?.as_millis() as u64;
     if expires < now || expires - now > 5000 {
@@ -374,7 +440,16 @@ if (Date.now() <= {expires} && source && String(source.internalId) === "{source}
 
 #[cfg(test)]
 mod tests {
-    use super::target;
+    use super::{paste_in_chrome, target};
+
+    #[test]
+    fn chrome_paste_rejects_invalid_or_expired_requests() {
+        assert_eq!(paste_in_chrome("invalid", 1), Err("focus_unconfirmed"));
+        assert_eq!(
+            paste_in_chrome("{11111111-1111-1111-1111-111111111111}", 1),
+            Err("expired")
+        );
+    }
 
     #[test]
     fn recent_window_response_requires_exact_ids_and_fresh_timestamp() {

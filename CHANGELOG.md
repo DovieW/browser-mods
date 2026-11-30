@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.13 — 2026-11-29
+
+- On Kubuntu, switch to the most recently active eligible ChatGPT conversation and paste the screenshot with Ctrl+V when clipboard copying and helper access are enabled. Requires desktop helper 0.4.3.
+
 ## 0.8.12 — 2026-11-29
 
 - Attach screenshots to ChatGPT web drafts with temporary local IDs.
