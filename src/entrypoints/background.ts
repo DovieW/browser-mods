@@ -7,7 +7,9 @@ import { registerLinkRules } from "../features/link-rules/public";
 import { registerMiddleClickSearch } from "../features/middle-click-search/public";
 import { registerDomainWarning } from "../features/domain-warning/public";
 export default defineBackground(() => {
-  createWorker(createBrowserPort(chrome)).register();
+  const customNewTab =
+    chrome.runtime.getManifest().chrome_url_overrides?.newtab === "newtab.html";
+  createWorker(createBrowserPort(chrome), customNewTab).register();
   registerShortcutHistory();
   registerRdpHelper();
   registerLinkRules();

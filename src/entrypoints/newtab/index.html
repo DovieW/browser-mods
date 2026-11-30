@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>New Tab — Dovie’s Browser Mods</title>
+    <link rel="stylesheet" href="../../features/new-tab/ui/new-tab.css" />
+  </head>
+  <body>
+    <div class="artwork" aria-hidden="true">
+      <div class="artwork-sheet"><span class="logo-highlight"></span></div>
+    </div>
+    <main>
+      <h1>
+        <img
+          src="../../features/new-tab/ui/chatgpt-logo.svg"
+          alt="ChatGPT"
+          width="118"
+          height="28"
+        />
+      </h1>
+      <form id="prompt" aria-label="Ask ChatGPT">
+        <div class="composer">
+          <label class="sr-only" for="question">Ask ChatGPT</label>
+          <textarea
+            id="question"
+            rows="1"
+            placeholder="Ask ChatGPT"
+            spellcheck="true"
+          ></textarea>
+          <div class="composer-actions">
+            <input
+              id="images"
+              type="file"
+              accept="image/png,image/jpeg"
+              multiple
+              hidden
+            />
+            <button
+              id="attach"
+              type="button"
+              class="icon"
+              aria-label="Attach images"
+              title="Attach images"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+            <button
+              id="send"
+              type="submit"
+              class="send icon"
+              aria-label="Send to ChatGPT"
+              title="Send to ChatGPT"
+              disabled
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 19V5m-6 6 6-6 6 6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <ul id="attachments" aria-label="Attached images" hidden></ul>
+        <div id="feedback">
+          <p id="status" role="status"></p>
+          <button id="manual" type="button" hidden>Open ChatGPT</button>
+          <button id="copy" type="button" hidden>Copy prompt</button>
+          <button id="retry" type="button" hidden>Enable retry</button>
+        </div>
+      </form>
+      <figure class="daily-quote">
+        <blockquote id="quote"></blockquote>
+        <figcaption id="quote-credit" hidden>
+          <a id="quote-source"></a>
+        </figcaption>
+      </figure>
+    </main>
+    <nav aria-label="ChatGPT shortcuts" class="shortcuts">
+      <a href="https://platform.openai.com/">API Platform</a>
+      <a href="https://chatgpt.com/images/">Images</a>
+      <button
+        type="button"
+        class="icon"
+        popovertarget="products"
+        aria-label="Open ChatGPT products"
+        title="ChatGPT products"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            stroke-width="3"
+            d="M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01"
+          />
+        </svg>
+      </button>
+      <div id="products" popover="auto" aria-label="ChatGPT products">
+        <a href="https://chatgpt.com/">ChatGPT</a>
+        <a href="https://chatgpt.com/work">Work</a>
+        <a href="https://chatgpt.com/codex/cloud">Codex</a>
+        <a href="https://chatgpt.com/images/">Images</a>
+        <a href="https://chatgpt.com/gpts">Explore GPTs</a>
+        <a href="https://platform.openai.com/">API Platform</a>
+      </div>
+      <a
+        class="profile icon"
+        href="https://chatgpt.com/settings"
+        aria-label="ChatGPT Settings"
+        title="ChatGPT Settings"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="8" r="3" />
+          <path d="M5 19a7 7 0 0 1 14 0" />
+        </svg>
+      </a>
+    </nav>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

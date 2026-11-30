@@ -34,14 +34,18 @@ const sourceSensitiveCommands = [
   "copy-full-page-scroll",
 ];
 
-export function createWorker(chrome: BrowserPort) {
+export function createWorker(chrome: BrowserPort, customNewTab = false) {
   const scope = listenerScope();
   const NONE = -1;
   const { commandContext, resolveWindow } = createContextService(chrome);
   const performance = createPerformance(chrome);
-  const tabs = createTabs(chrome, (count, incognito) => {
-    performance.confirmed(count, incognito);
-  });
+  const tabs = createTabs(
+    chrome,
+    (count, incognito) => {
+      performance.confirmed(count, incognito);
+    },
+    customNewTab,
+  );
   const {
     enqueueHistory,
     finishTabWalk,

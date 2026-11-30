@@ -1,0 +1,218 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
+  <div id="prompt-textarea" contenteditable="true"></div>
+  <div data-composer-attachments></div>
+  <button type="button" data-testid="send-button" disabled>Send</button>
+</form><script>
+  const editor = document.querySelector('#prompt-textarea');
+  const tray = document.querySelector('[data-composer-attachments]');
+  const send = document.querySelector('button');
+  const update = () => { send.disabled = !editor.innerText.trim() && !tray.children.length };
+  editor.addEventListener('input', update);
+  editor.addEventListener('paste', event => {
+    for (const file of event.clipboardData.files) {
+      const card = document.createElement('div');
+      if ('${mode}' === 'blob-preview') {
+        const preview = document.createElement('img');
+        preview.src = URL.createObjectURL(file);
+        card.append(preview);
+      } else {
+        card.dataset.filename = file.name;
+        card.textContent = file.name;
+      }
+      card.setAttribute('aria-busy','true');
+      tray.append(card);
+      setTimeout(() => {
+        card.removeAttribute('aria-busy');
+        if ('${mode}' === 'upload-error') card.dataset.state = 'error';
+        update();
+      }, 100);
+    }
+  });
+  send.addEventListener('click', () => {
+    if ('${mode}' === 'uncertain') return;
+    const message = document.createElement('div');
+    message.dataset.messageAuthorRole = 'user';
+    const text = document.createElement('div');
+    text.textContent = editor.innerText;
+    message.append(text, ...tray.children);
+    document.body.append(message);
+    editor.textContent = '';
+    update();
+  });
+</script>`;
+
+(async () => {
+  const run = await fs.mkdtemp(path.join(os.tmpdir(), "new-tab-browser-"));
+  const source = path.resolve(".output/new-tab-preview/chrome-mv3");
+  const extension = path.join(run, "extension");
+  await fs.cp(source, extension, { recursive: true });
+  const file = path.join(extension, "manifest.json");
+  const manifest = JSON.parse(await fs.readFile(file, "utf8"));
+  assert.equal(manifest.chrome_url_overrides.newtab, "newtab.html");
+  manifest.host_permissions = ["https://chatgpt.com/*"];
+  await fs.writeFile(file, JSON.stringify(manifest));
+  const context = await chromium.launchPersistentContext(
+    path.join(run, "profile"),
+    {
+      channel: "chromium",
+      headless: true,
+      args: [
+        `--disable-extensions-except=${extension}`,
+        `--load-extension=${extension}`,
+        "--host-resolver-rules=MAP chatgpt.com ~NOTFOUND",
+      ],
+    },
+  );
+  const sample = path.join(source, "logo48.png");
+  let mode = "normal";
+  let requests = 0;
+  await context.route(/^https:\/\/chatgpt\.com\//, (route) => {
+    requests++;
+    if (mode === "sign-in" && route.request().url() === "https://chatgpt.com/")
+      return route.fulfill({
+        status: 302,
+        headers: { location: "/auth/login" },
+      });
+    return route.fulfill({ contentType: "text/html", body: fixture(mode) });
+  });
+  try {
+    const page = context.pages()[0];
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.clock.install({ time: new Date(2026, 10, 30, 23, 59, 40) });
+    await page.clock.pauseAt(new Date(2026, 10, 30, 23, 59, 45));
+    await page.goto("chrome://newtab/");
+    const prompt = page.getByRole("textbox", { name: "Ask ChatGPT" });
+    const status = page.getByRole("status");
+    const submit = page.getByRole("button", { name: "Send to ChatGPT" });
+    await prompt.waitFor();
+    await page.getByRole("heading", { name: "ChatGPT", exact: true }).waitFor();
+    await page
+      .getByRole("img", { name: "ChatGPT", exact: true })
+      .evaluate((logo) => logo.decode());
+    assert.equal(await page.locator(".composer img, footer").count(), 0);
+    const today = await page.locator("#quote").textContent();
+    const second = await context.newPage();
+    await second.goto("chrome://newtab/");
+    assert.equal(await second.locator("#quote").textContent(), today);
+    await second.close();
+    await page.bringToFront();
+    await page.clock.runFor(16000);
+    assert.notEqual(await page.locator("#quote").textContent(), today);
+    await page.clock.resume();
+    const menu = page.getByRole("button", { name: "Open ChatGPT products" });
+    await menu.press("Enter");
+    await page.getByRole("link", { name: "Explore GPTs" }).waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#products").isVisible(), false);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(
+      await page
+        .locator(".logo-highlight")
+        .evaluate((el) => el.getAnimations().length),
+      0,
+    );
+    await page.setViewportSize({ width: 400, height: 500 });
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+    );
+    assert.equal(requests, 0);
+
+    async function send(text, attachImage) {
+      await prompt.fill(text);
+      if (attachImage) await page.locator("#images").setInputFiles(sample);
+      const [target] = await Promise.all([
+        context.waitForEvent("page"),
+        prompt.press("Enter"),
+      ]);
+      await page
+        .getByText("Sent to ChatGPT.", { exact: true })
+        .waitFor({ timeout: 12000 })
+        .catch(async (error) => {
+          console.error(
+            "Send state:",
+            await status.textContent(),
+            "target:",
+            target.url(),
+            "routed:",
+            requests,
+            (await target.content()).slice(0, 800),
+          );
+          throw error;
+        });
+      const users = target.locator('[data-message-author-role="user"]');
+      assert.equal(await users.count(), 1);
+      if (text) assert.ok((await users.textContent()).includes(text));
+      assert.equal(
+        await users.locator("[data-filename], img").count(),
+        attachImage ? 1 : 0,
+      );
+      await target.close();
+    }
+    await prompt.fill("IME draft");
+    await prompt.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+    assert.equal(requests, 0);
+    await send("Fixture text", false);
+    await send("", true);
+    await send("Fixture combined", true);
+    mode = "blob-preview";
+    await send("Fixture image preview", true);
+
+    mode = "sign-in";
+    await prompt.fill("Keep my draft");
+    await page.locator("#images").setInputFiles(sample);
+    const [login] = await Promise.all([
+      context.waitForEvent("page"),
+      submit.click(),
+    ]);
+    await status.getByText(/wasn’t ready/).waitFor();
+    assert.equal(await prompt.inputValue(), "Keep my draft");
+    assert.equal(await page.locator("#attachments li").count(), 1);
+    await login.close();
+
+    mode = "upload-error";
+    const [failed] = await Promise.all([
+      context.waitForEvent("page"),
+      submit.click(),
+    ]);
+    await page.getByText(/couldn’t confirm every upload/).waitFor();
+    assert.equal(await prompt.inputValue(), "Keep my draft");
+    assert.equal(await page.locator("#attachments li").count(), 1);
+    assert.equal(
+      await failed.locator('[data-message-author-role="user"]').count(),
+      0,
+    );
+    await failed.close();
+
+    mode = "uncertain";
+    await page.getByRole("button", { name: "Remove logo48.png" }).click();
+    const [unknown] = await Promise.all([
+      context.waitForEvent("page"),
+      submit.click(),
+    ]);
+    await status.getByText(/may already have been sent/).waitFor();
+    assert.equal(await submit.isEnabled(), false);
+    await page.getByRole("button", { name: "Enable retry" }).click();
+    assert.equal(await submit.isEnabled(), true);
+    await unknown.close();
+    assert.deepEqual(errors, []);
+    console.log(
+      "PASS New Tab override, local quotes, navigation, IME, text and image sends, and draft recovery",
+    );
+  } finally {
+    await context.close();
+    await fs.rm(run, { recursive: true, force: true });
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

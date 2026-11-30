@@ -5,10 +5,11 @@ import { createTabOperations } from "./operations";
 export function createTabs(
   chrome: Pick<BrowserPort, "tabs" | "windows" | "tabGroups" | "storage">,
   confirmed?: (count: number, incognito: boolean) => void,
+  customNewTab = false,
 ) {
   return {
     ...createTabHistory(chrome),
-    ...createTabOperations(chrome, confirmed),
+    ...createTabOperations(chrome, confirmed, customNewTab),
     ...createBatchDiscard(chrome, confirmed),
   };
 }

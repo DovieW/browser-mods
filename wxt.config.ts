@@ -12,6 +12,7 @@ import { validateShortcutSnapshot } from "./src/features/shortcut-setup/adapters
 import { verifyOutput } from "./scripts/checks/wxt-output.mjs";
 
 const { manifest_version: manifestVersion, ...manifest } = sourceManifest;
+const newTabPreview = process.env.BROWSER_MODS_NEW_TAB_PREVIEW === "1";
 const labelsPath = process.env.BROWSER_MODS_SHORTCUT_LABELS;
 const preferred = labelsPath
   ? validateShortcutSnapshot(JSON.parse(readFileSync(labelsPath, "utf8")))
@@ -34,6 +35,7 @@ const manifestCommands = Object.fromEntries(
 
 export default defineConfig({
   srcDir: "src",
+  ...(newTabPreview ? { outDir: ".output/new-tab-preview" } : {}),
   manifestVersion: manifestVersion as 3,
   imports: false,
   manifest: { ...manifest, commands: manifestCommands },
@@ -61,6 +63,10 @@ export default defineConfig({
     plugins: [verifyOutput()],
   }),
   hooks: {
+    "entrypoints:resolved": (_wxt, entries) => {
+      const entry = entries.find(({ name }) => name === "newtab");
+      if (entry && !newTabPreview) entry.skipped = true;
+    },
     "build:publicAssets": (_wxt, files) => {
       for (const name of [
         "popup.css",
@@ -90,13 +96,21 @@ export default defineConfig({
     "build:manifestGenerated": (_wxt, generated) => {
       // This is our shortcut history page, never a Chrome history override.
       delete generated.chrome_url_overrides;
+      if (newTabPreview)
+        generated.chrome_url_overrides = { newtab: "newtab.html" };
       generated.options_ui = sourceManifest.options_ui;
       if (generated.action)
         generated.action.default_title = sourceManifest.action.default_title;
     },
     "build:done": (wxt, output) => {
       if (wxt.config.command !== "build") return;
-      const expected = { ...sourceManifest, commands: manifestCommands };
+      const expected = {
+        ...sourceManifest,
+        commands: manifestCommands,
+        ...(newTabPreview
+          ? { chrome_url_overrides: { newtab: "newtab.html" } }
+          : {}),
+      };
       const generated = JSON.parse(JSON.stringify(output.manifest));
       if (!isDeepStrictEqual(generated, expected))
         throw Error(

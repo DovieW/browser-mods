@@ -10,6 +10,7 @@ import { createContextService } from "../../../platform/chrome/context";
 export function createTabOperations(
   chrome: Pick<BrowserPort, "tabs" | "windows" | "tabGroups" | "storage">,
   confirmed?: (count: number, incognito: boolean) => void,
+  customNewTab = false,
 ) {
   const NONE = -1;
   const { normalWindows, safeGetTab } = createContextService(chrome);
@@ -27,7 +28,10 @@ export function createTabOperations(
       position === "near" || (position === "group" && groupId === NONE)
         ? context.tabs[index]
         : context.tabs[index - 1];
-    const reusable = isBlankTab(candidate) && candidate.groupId === groupId;
+    const reusable =
+      (!customNewTab || context.window.incognito) &&
+      isBlankTab(candidate) &&
+      candidate.groupId === groupId;
     // Create and group before closing anything: one-tab windows/groups stay alive.
     const created = await chrome.tabs.create({
       windowId: context.window.id,
