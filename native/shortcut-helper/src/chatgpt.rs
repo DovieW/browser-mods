@@ -52,6 +52,25 @@ pub fn web_request(value: &serde_json::Value) -> Option<serde_json::Value> {
             plasma::paste(seconds, expires, Some(at), Some(window))
                 .map(|()| serde_json::json!({"ok":true}))
         }
+        "terminal-track" | "terminal-untrack" if object.len() == 1 => {
+            plasma::track_terminal(action == "terminal-track")
+                .map(|()| serde_json::json!({"ok":true}))
+        }
+        "terminal-candidates" if object.len() == 2 => {
+            let seconds = object.get("seconds")?.as_u64()?;
+            (1..=3600).contains(&seconds).then_some(())?;
+            plasma::terminal_candidates(seconds)
+                .map(|candidates| serde_json::json!({"ok":true,"candidates":candidates}))
+        }
+        "terminal-paste" if object.len() == 5 => {
+            let seconds = object.get("seconds")?.as_u64()?;
+            (1..=3600).contains(&seconds).then_some(())?;
+            let expires = object.get("expiresAt")?.as_u64()?;
+            let at = object.get("expectedAt")?.as_u64()?;
+            let window = object.get("key")?.as_str()?;
+            plasma::paste_terminal(seconds, expires, at, window)
+                .map(|()| serde_json::json!({"ok":true}))
+        }
         "chatgpt-web-status" if object.len() == 1 => {
             plasma::status().map(|()| serde_json::json!({"ok":true}))
         }

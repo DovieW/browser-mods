@@ -9,16 +9,18 @@ type DesktopRequest =
         | "chatgpt-track"
         | "chatgpt-untrack"
         | "chatgpt-web-status"
-        | "chatgpt-web-focus";
+        | "chatgpt-web-focus"
+        | "terminal-track"
+        | "terminal-untrack";
     }
   | { action: "chatgpt-web-paste"; window: string; expiresAt: number }
   | {
       action:
-        "chatgpt-recent" | "chatgpt-desktop-candidates" | "codex-candidates";
+        "chatgpt-recent" | "chatgpt-desktop-candidates" | "terminal-candidates";
       seconds: number;
     }
   | {
-      action: "chatgpt-desktop-paste" | "codex-paste";
+      action: "chatgpt-desktop-paste" | "terminal-paste";
       key: string;
       seconds: number;
       expiresAt: number;
@@ -38,7 +40,6 @@ const errors = {
   invalid_request: "chatgpt_desktop_upgrade",
   expired: "chatgpt_desktop_expired",
   target_unavailable: "chatgpt_desktop_target",
-  codex_paste_uncertain: "codex_paste_uncertain",
 } as const;
 
 type ErrorCode =

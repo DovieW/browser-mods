@@ -1,5 +1,5 @@
 use std::{
-    env, fs, io,
+    env, fs,
     os::unix::fs::OpenOptionsExt,
     path::PathBuf,
     process::{Command, Stdio},
@@ -12,42 +12,103 @@ use crate::backend;
 const TRACKER: &str = "browser-mods-chatgpt-recency-v3";
 const PREVIOUS_TRACKER: &str = "browser-mods-chatgpt-recency-v2";
 const LEGACY_TRACKER: &str = "browser-mods-chatgpt-recency";
+const TERMINAL_TRACKER: &str = "browser-mods-terminal-recency";
+const TERMINAL_CLASSES: &str = r"/^(com\.mitchellh\.)?ghostty$|^(org\.kde\.)?konsole$|^(kitty|alacritty|wezterm|org\.wezfurlong\.wezterm|foot|gnome-terminal|org\.gnome\.terminal|org\.gnome\.console)$/i";
 const KWIN: &str = "org.kde.KWin";
 const SCRIPTING: &str = "org.kde.kwin.Scripting";
 const TRACKING_SCRIPT: &str = r#"
-function chatGPTWindow(window) {
+function trackedWindow(window) {
     if (!window || !window.normalWindow || window.transient ||
-        String(window.resourceClass).toLowerCase() !== "chatgpt") return null;
+        !CLASS_PATTERN.test(String(window.resourceClass))) return null;
     return { id: String(window.internalId), pid: window.pid };
 }
 
-let activeChat = chatGPTWindow(workspace.activeWindow);
+let activeTarget = trackedWindow(workspace.activeWindow);
 let recent = [];
 workspace.windowActivated.connect(window => {
-    const next = chatGPTWindow(window);
-    if (activeChat && (!next || next.id !== activeChat.id)) {
+    const next = trackedWindow(window);
+    if (activeTarget && (!next || next.id !== activeTarget.id)) {
         const at = Date.now();
-        recent = [{ id: activeChat.id, pid: activeChat.pid, at }, ...recent
-            .filter(entry => entry.id !== activeChat.id && at - entry.at <= 3600000)]
+        recent = [{ id: activeTarget.id, pid: activeTarget.pid, at }, ...recent
+            .filter(entry => entry.id !== activeTarget.id && at - entry.at <= 3600000)]
             .slice(0, 32);
     }
-    activeChat = next;
+    activeTarget = next;
 });
-if (registerShortcut("browser-mods-chatgpt-recency-v3", "Browser Mods ChatGPT window lookup", "", () => {
+if (registerShortcut("TRACKER_NAME", "Browser Mods recent window lookup", "", () => {
     const source = workspace.activeWindow;
     if (!recent.length || !source || !source.normalWindow || source.transient ||
         !/^google-chrome(-stable)?$/i.test(String(source.resourceClass))) {
-        print("BModsChatGPTRecent none");
+        print("RECENT_MARKER none");
         return;
     }
     const windows = workspace.windowList();
-    print("BModsChatGPTRecent " + JSON.stringify(recent
+    print("RECENT_MARKER " + JSON.stringify(recent
         .filter(entry => windows.some(window =>
             String(window.internalId) === entry.id && window.pid === entry.pid))
         .map(entry => entry.id + " " + entry.pid + " " + entry.at +
             " " + String(source.internalId))));
-})) print("BModsChatGPTTracker ready");
+})) print("READY_MARKER ready");
 "#;
+
+#[derive(Clone, Copy)]
+enum WindowKind {
+    ChatGpt,
+    Terminal,
+}
+
+impl WindowKind {
+    fn tracker(self) -> &'static str {
+        match self {
+            Self::ChatGpt => TRACKER,
+            Self::Terminal => TERMINAL_TRACKER,
+        }
+    }
+
+    fn recent_marker(self) -> &'static str {
+        match self {
+            Self::ChatGpt => "BModsChatGPTRecent",
+            Self::Terminal => "BModsTerminalRecent",
+        }
+    }
+
+    fn ready_marker(self) -> &'static str {
+        match self {
+            Self::ChatGpt => "BModsChatGPTTracker",
+            Self::Terminal => "BModsTerminalTracker",
+        }
+    }
+
+    fn pattern(self) -> &'static str {
+        match self {
+            Self::ChatGpt => "/^chatgpt$/i",
+            Self::Terminal => TERMINAL_CLASSES,
+        }
+    }
+
+    fn matches_process(self, pid: u32) -> bool {
+        let Ok(executable) = fs::read_link(format!("/proc/{pid}/exe")) else {
+            return false;
+        };
+        match self {
+            Self::ChatGpt => executable.as_os_str() == "/usr/lib/chatgpt/ChatGPT",
+            Self::Terminal => matches!(
+                executable.file_name().and_then(|name| name.to_str()),
+                Some(
+                    "ghostty"
+                        | "konsole"
+                        | "kitty"
+                        | "alacritty"
+                        | "wezterm"
+                        | "wezterm-gui"
+                        | "foot"
+                        | "gnome-terminal-server"
+                        | "kgx"
+                )
+            ),
+        }
+    }
+}
 
 fn run(program: &str, args: &[&str]) -> Result<String, &'static str> {
     let result = Command::new("/usr/bin/timeout")
@@ -180,24 +241,38 @@ pub(super) fn track(enabled: bool) -> Result<(), &'static str> {
             unload_tracker(name)?;
         }
     }
-    match (enabled, scripting("isScriptLoaded", &[TRACKER])?.as_str()) {
+    track_window(WindowKind::ChatGpt, enabled)
+}
+
+pub(super) fn track_terminal(enabled: bool) -> Result<(), &'static str> {
+    track_window(WindowKind::Terminal, enabled)
+}
+
+fn track_window(kind: WindowKind, enabled: bool) -> Result<(), &'static str> {
+    let tracker = kind.tracker();
+    match (enabled, scripting("isScriptLoaded", &[tracker])?.as_str()) {
         (false, "true" | "false") => {
-            unload_tracker(TRACKER)?;
+            unload_tracker(tracker)?;
         }
         (true, "false") => {
             if !backend::ready() {
                 return Err("input_unavailable");
             }
-            let script = Script::new(TRACKER, TRACKING_SCRIPT)?;
+            let body = TRACKING_SCRIPT
+                .replace("CLASS_PATTERN", kind.pattern())
+                .replace("TRACKER_NAME", tracker)
+                .replace("READY_MARKER", kind.ready_marker())
+                .replace("RECENT_MARKER", kind.recent_marker());
+            let script = Script::new(tracker, &body)?;
             let started = epoch()?;
             // KWin reads scripts asynchronously. Keep the file until the
             // tracker has registered its callback and acknowledged startup.
             let ready = script
                 .start()
-                .and_then(|()| reply("BModsChatGPTTracker", started, 12))
+                .and_then(|()| reply(kind.ready_marker(), started, 12))
                 .is_ok_and(|message| message == "ready");
             if !ready {
-                let _ = unload_tracker(TRACKER);
+                let _ = unload_tracker(tracker);
                 return Err("desktop_unavailable");
             }
         }
@@ -290,22 +365,27 @@ fn target(response: &str, now: u64, seconds: u64) -> Option<Target> {
     })
 }
 
-fn chatgpt_process(pid: u32) -> io::Result<bool> {
-    Ok(fs::read_link(format!("/proc/{pid}/exe"))?.as_os_str() == "/usr/lib/chatgpt/ChatGPT")
-}
-
-fn observe(seconds: u64) -> Result<Vec<Target>, &'static str> {
+fn observe(kind: WindowKind, seconds: u64) -> Result<Vec<Target>, &'static str> {
     let requested = epoch()?;
-    track(true)?;
+    match kind {
+        WindowKind::ChatGpt => track(true)?,
+        WindowKind::Terminal if scripting("isScriptLoaded", &[kind.tracker()])? != "true" => {
+            return Ok(Vec::new())
+        }
+        WindowKind::Terminal => {}
+    }
     dbus(&[
         "org.kde.kglobalaccel",
         "/component/kwin",
         "org.kde.kglobalaccel.Component.invokeShortcut",
-        TRACKER,
+        kind.tracker(),
     ])?;
-    let response = reply("BModsChatGPTRecent", requested, 3)?;
+    let response = reply(kind.recent_marker(), requested, 3)?;
+    if response == "none" {
+        return Ok(Vec::new());
+    }
     let records =
-        serde_json::from_str::<Vec<String>>(&response).map_err(|_| "no_recent_chatgpt")?;
+        serde_json::from_str::<Vec<String>>(&response).map_err(|_| "desktop_unavailable")?;
     let now = epoch()?.as_millis() as u64;
     if !backend::ready() {
         return Err("input_unavailable");
@@ -314,19 +394,30 @@ fn observe(seconds: u64) -> Result<Vec<Target>, &'static str> {
         .iter()
         .take(32)
         .filter_map(|record| target(record, now, seconds))
-        .filter(|target| chatgpt_process(target.pid).unwrap_or(false))
+        .filter(|target| kind.matches_process(target.pid))
         .collect())
 }
 
 pub(super) fn candidates(seconds: u64) -> Result<Vec<serde_json::Value>, &'static str> {
-    Ok(observe(seconds)?
+    window_candidates(WindowKind::ChatGpt, seconds)
+}
+
+pub(super) fn terminal_candidates(seconds: u64) -> Result<Vec<serde_json::Value>, &'static str> {
+    window_candidates(WindowKind::Terminal, seconds)
+}
+
+fn window_candidates(
+    kind: WindowKind,
+    seconds: u64,
+) -> Result<Vec<serde_json::Value>, &'static str> {
+    Ok(observe(kind, seconds)?
         .into_iter()
         .map(|target| serde_json::json!({"key":target.id,"at":target.at}))
         .collect())
 }
 
 pub(super) fn recent(seconds: u64) -> Result<u64, &'static str> {
-    observe(seconds)?
+    observe(WindowKind::ChatGpt, seconds)?
         .first()
         .map(|target| target.at)
         .ok_or("no_recent_chatgpt")
@@ -404,11 +495,36 @@ pub(super) fn paste(
     expected: Option<u64>,
     window: Option<&str>,
 ) -> Result<(), &'static str> {
+    paste_window(WindowKind::ChatGpt, seconds, expires, expected, window)
+}
+
+pub(super) fn paste_terminal(
+    seconds: u64,
+    expires: u64,
+    expected: u64,
+    window: &str,
+) -> Result<(), &'static str> {
+    paste_window(
+        WindowKind::Terminal,
+        seconds,
+        expires,
+        Some(expected),
+        Some(window),
+    )
+}
+
+fn paste_window(
+    kind: WindowKind,
+    seconds: u64,
+    expires: u64,
+    expected: Option<u64>,
+    window: Option<&str>,
+) -> Result<(), &'static str> {
     let now = epoch()?.as_millis() as u64;
     if expires < now || expires - now > 5000 {
         return Err("expired");
     }
-    let target = observe(seconds)
+    let target = observe(kind, seconds)
         .map_err(|_| "target_unavailable")?
         .into_iter()
         .find(|target| {
@@ -426,7 +542,7 @@ const isTarget = window => window && String(window.internalId) === "{id}";
 const target = workspace.windowList().find(window =>
     isTarget(window) && window.pid === {pid} &&
     window.normalWindow && !window.transient &&
-    String(window.resourceClass).toLowerCase() === "chatgpt");
+    {class_pattern}.test(String(window.resourceClass)));
 if (Date.now() <= {expires} && source && String(source.internalId) === "{source}" && target) {{
     workspace.activeWindow = target;
     if (isTarget(workspace.activeWindow)) {{
@@ -443,6 +559,7 @@ if (Date.now() <= {expires} && source && String(source.internalId) === "{source}
 "#,
         id = target.id,
         pid = target.pid,
+        class_pattern = kind.pattern(),
         source = target.source
     );
     let script = Script::new(&name, &body)?;

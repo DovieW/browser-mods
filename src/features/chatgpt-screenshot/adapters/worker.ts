@@ -13,7 +13,8 @@ import type { createClipboard } from "../../clipboard/public";
 import {
   activityKey,
   canAttach,
-  codexSelected,
+  terminalSelected,
+  terminalKey,
   desktopKey,
   desktopSelected,
   enabledKey,
@@ -35,7 +36,7 @@ type ChatTarget = {
 
 type Activity = ChatTarget & { document: string };
 type KeyboardTarget = ChatTarget & { keyboard: true };
-type NativeTarget = { kind: "desktop" | "codex"; at: number; key?: string };
+type NativeTarget = { kind: "desktop" | "terminal"; at: number; key?: string };
 
 function isActivity(value: unknown): value is Activity {
   return (
@@ -149,18 +150,34 @@ export function createChatgptScreenshot(
     });
   }
 
+  async function reconcileTerminal(selectionChanged = false) {
+    const selected = await terminalSelected();
+    if (!selected && !selectionChanged) return;
+    if (!(await chrome.permissions.contains(desktopPermission))) return;
+    const enabled =
+      selected && !(await settings()).disabled.includes("Clipboard");
+    await desktopCommand({
+      action: enabled ? "terminal-track" : "terminal-untrack",
+    });
+  }
+
   function register(scope: ReturnType<typeof listenerScope>) {
     scope.listen(chrome.runtime.onInstalled, () => {
       enqueue(() => reconcile(true));
       enqueue(reconcileDesktop);
+      enqueue(reconcileTerminal);
     });
     scope.listen(chrome.runtime.onStartup, () => {
       enqueue(reconcile);
       enqueue(reconcileDesktop);
+      enqueue(reconcileTerminal);
     });
     scope.listen(chrome.permissions.onAdded, ({ permissions }) => {
       enqueue(reconcile);
-      if (permissions?.includes("nativeMessaging")) enqueue(reconcileDesktop);
+      if (permissions?.includes("nativeMessaging")) {
+        enqueue(reconcileDesktop);
+        enqueue(reconcileTerminal);
+      }
     });
     scope.listen(chrome.permissions.onRemoved, () => {
       enqueue(reconcile);
@@ -173,8 +190,13 @@ export function createChatgptScreenshot(
         enqueue(reconcile);
       if (area === "local" && desktopKey in changes)
         enqueue(() => reconcileDesktop(true));
-      else if (area === "sync" && disabledFeaturesKey in changes)
+      if (area === "local" && terminalKey in changes)
+        enqueue(() => reconcileTerminal(true));
+      if (area === "sync" && disabledFeaturesKey in changes) {
         enqueue(reconcileDesktop);
+        enqueue(reconcileTerminal);
+      }
+      enqueue(reconcileTerminal);
     });
     scope.listen(chrome.runtime.onMessage, (raw: unknown, sender) => {
       if (
@@ -573,22 +595,26 @@ export function createChatgptScreenshot(
     return { targets };
   }
 
-  async function codexActivity(
+  async function terminalActivity(
     at: number,
     seconds: number,
     incognito: boolean,
   ) {
     if (
       incognito ||
-      !(await codexSelected()) ||
+      !(await terminalSelected()) ||
       !(await chrome.permissions.contains(desktopPermission))
     )
-      return [];
-    const list = await desktopCommand({ action: "codex-candidates", seconds });
+      return;
+    await queue;
+    const list = await desktopCommand({
+      action: "terminal-candidates",
+      seconds,
+    });
     const targets: NativeTarget[] = list.ok
       ? (list.candidates ?? [])
           .filter((entry) => entry.at <= at && entry.at >= at - seconds * 1000)
-          .map((entry) => ({ kind: "codex", ...entry }))
+          .map((entry) => ({ kind: "terminal", ...entry }))
       : [];
     return targets;
   }
@@ -598,7 +624,7 @@ export function createChatgptScreenshot(
     const prefs = await settings();
     const seconds = prefs.chatgptActivitySeconds;
     const incognito = context.window.incognito;
-    const [capture, selected, desktop, codex] = await Promise.all([
+    const [capture, selected, desktop, terminal] = await Promise.all([
       clipboard.takeScreenshot(context, true, invokedTab),
       destination(incognito, at, seconds, prefs.chatgptCopyClipboard).catch(
         () => ({ error: "chatgpt_uncertain" }) as const,
@@ -606,12 +632,12 @@ export function createChatgptScreenshot(
       desktopActivity(at, seconds, incognito).catch(
         () => ({ error: "chatgpt_desktop_unavailable" }) as const,
       ),
-      codexActivity(at, seconds, incognito).catch(() => []),
+      terminalActivity(at, seconds, incognito).catch(() => undefined),
     ]);
     const candidates = [
       ...("current" in selected ? selected.current : []),
       ...(desktop && "targets" in desktop ? (desktop.targets ?? []) : []),
-      ...codex,
+      ...(terminal ?? []),
     ].sort((a, b) => b.at - a.at);
     let clipboardReady = false;
     async function ensureClipboard() {
@@ -630,8 +656,8 @@ export function createChatgptScreenshot(
       if ("kind" in candidate) {
         if (
           !(await chrome.permissions.contains(desktopPermission)) ||
-          !(await (candidate.kind === "codex"
-            ? codexSelected()
+          !(await (candidate.kind === "terminal"
+            ? terminalSelected()
             : desktopSelected()))
         )
           continue;
@@ -653,14 +679,18 @@ export function createChatgptScreenshot(
               ...request,
               key: candidate.key,
               action:
-                candidate.kind === "codex"
-                  ? "codex-paste"
+                candidate.kind === "terminal"
+                  ? "terminal-paste"
                   : "chatgpt-desktop-paste",
             })
           : await desktopCommand({ ...request, action: "chatgpt-paste" });
         if (result.ok) return;
         if (result.retryable) continue;
-        throw commandError(result.error);
+        throw commandError(
+          candidate.kind === "terminal"
+            ? "terminal_paste_uncertain"
+            : result.error,
+        );
       }
       if (
         !(await canAttach()) ||
@@ -726,12 +756,14 @@ export function createChatgptScreenshot(
       throw commandError(
         target
           ? "chatgpt_uncertain"
-          : desktop?.error === "chatgpt_desktop_recent" &&
-              "error" in selected &&
-              selected.error === "chatgpt_recent"
-            ? "chatgpt_neither_recent"
-            : (desktop?.error ??
-              ("error" in selected ? selected.error : "chatgpt_recent")),
+          : terminal
+            ? "chatgpt_or_terminal_recent"
+            : desktop?.error === "chatgpt_desktop_recent" &&
+                "error" in selected &&
+                selected.error === "chatgpt_recent"
+              ? "chatgpt_neither_recent"
+              : (desktop?.error ??
+                ("error" in selected ? selected.error : "chatgpt_recent")),
       );
     }
     const focused = await revealChat(target).then(

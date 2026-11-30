@@ -10,8 +10,8 @@ import {
   allowBrowserKeyboard,
   browserKeyboardAccess,
   canAttach,
-  codexSelected,
-  selectCodex,
+  terminalSelected,
+  selectTerminal,
   desktopSelected,
   selectDesktop,
   setChatgptAccess,
@@ -31,7 +31,7 @@ export function ChatgptScreenshotOptions({
 }) {
   const [allowed, setAllowed] = useState<boolean>();
   const [desktop, setDesktop] = useState(false);
-  const [codex, setCodex] = useState(false);
+  const [terminal, setTerminal] = useState(false);
   const [keyboardAllowed, setKeyboardAllowed] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(
@@ -44,14 +44,14 @@ export function ChatgptScreenshotOptions({
       canAttach(),
       desktopSelected(),
       browserKeyboardAccess(),
-      codexSelected(),
+      terminalSelected(),
     ])
-      .then(([allowed, desktop, keyboardAllowed, codex]) => {
+      .then(([allowed, desktop, keyboardAllowed, terminal]) => {
         if (alive) {
           setAllowed(allowed);
           setDesktop(desktop);
           setKeyboardAllowed(keyboardAllowed);
-          setCodex(codex);
+          setTerminal(terminal);
         }
       })
       .catch(fail);
@@ -101,11 +101,11 @@ export function ChatgptScreenshotOptions({
     }
   }
 
-  async function updateCodex(enabled: boolean) {
+  async function updateTerminal(enabled: boolean) {
     setBusy(true);
     try {
-      await selectCodex(enabled);
-      setCodex(enabled);
+      await selectTerminal(enabled);
+      setTerminal(enabled);
       if (enabled) setKeyboardAllowed(true);
     } catch (reason) {
       fail(reason);
@@ -156,17 +156,17 @@ export function ChatgptScreenshotOptions({
       {keyboardAllowed !== undefined && (
         <label className="check">
           <Checkbox
-            checked={codex}
+            checked={terminal}
             disabled={busy}
-            onCheckedChange={(checked) => void updateCodex(checked === true)}
+            onCheckedChange={(checked) => void updateTerminal(checked === true)}
           />
-          Paste into remembered local Codex panes
+          Paste into recent terminal windows on Kubuntu
         </label>
       )}
-      {codex && (
+      {terminal && (
         <p className="muted">
-          Remember the idle Codex pane with your Herdr screenshot binding before
-          returning to Chrome.
+          The shortcut brings the terminal forward and sends Ctrl+V to whatever
+          is selected there.
         </p>
       )}
       {allowed !== undefined && (
@@ -207,7 +207,7 @@ export function ChatgptScreenshotOptions({
         the clipboard.
       </p>
       <label className="field">
-        Recent ChatGPT activity window (seconds, also used for Codex)
+        Recent ChatGPT activity window (seconds, also used for terminal paste)
         <Input
           type="number"
           min={chatgptActivityLimits.min}

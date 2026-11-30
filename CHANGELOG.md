@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.16 — 2026-11-30
+
+- Replace the Herdr pane-marking shortcut with a terminal-window option. It raises the most recently used supported terminal and sends Ctrl+V once.
+
 ## 0.8.15 — 2026-11-30
 
 - Clear the toolbar error and badge after 10 seconds. Keep the error available while the toolbar popup is open and clear it on close if its time has elapsed.

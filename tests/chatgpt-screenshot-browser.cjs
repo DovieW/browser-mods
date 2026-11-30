@@ -502,16 +502,16 @@ process.stdin.on("data", chunk => {
       result.window = "{11111111-2222-4333-8444-555555555555}";
     }
   }
-  if (request.action === "codex-candidates" || request.action === "chatgpt-desktop-candidates") {
+  if (request.action === "terminal-candidates" || request.action === "chatgpt-desktop-candidates") {
     const file = ${JSON.stringify(nativeDestinations)};
     if (fs.existsSync(file)) {
       const routes = JSON.parse(fs.readFileSync(file, "utf8"));
-      result.candidates = request.action === "codex-candidates" ? routes.codex : routes.desktop;
+      result.candidates = request.action === "terminal-candidates" ? routes.terminal : routes.desktop;
     }
   }
-  if (request.action === "codex-paste" && request.key !== "deliver") {
+  if (request.action === "terminal-paste" && request.key !== "deliver") {
     result.ok = false;
-    result.code = request.key === "ambiguous" ? "codex_paste_uncertain" : "target_unavailable";
+    result.code = request.key === "ambiguous" ? "input_unavailable" : "target_unavailable";
   }
   const body = Buffer.from(JSON.stringify(result));
   const size = Buffer.alloc(4);
@@ -694,14 +694,14 @@ process.stdin.on("data", chunk => {
       await keyboardChat.close();
       await fs.unlink(webEnabled);
       await worker.evaluate(() =>
-        chrome.storage.local.set({ "mods.chatgptScreenshot.codex": true }),
+        chrome.storage.local.set({ "mods.chatgptScreenshot.terminal": true }),
       );
       let stamp = Date.now();
       await fs.writeFile(
         nativeDestinations,
         JSON.stringify({
           desktop: [],
-          codex: [
+          terminal: [
             { key: "gone", at: stamp },
             { key: "deliver", at: stamp - 1 },
           ],
@@ -710,7 +710,7 @@ process.stdin.on("data", chunk => {
       assert.deepEqual(await run(), { ok: true });
       const sent = async () =>
         (await readAllRequests())
-          .filter(({ action }) => action === "codex-paste")
+          .filter(({ action }) => action === "terminal-paste")
           .map(({ key }) => key);
       assert.deepEqual(await sent(), ["gone", "deliver"]);
       stamp = Date.now();
@@ -718,7 +718,7 @@ process.stdin.on("data", chunk => {
         nativeDestinations,
         JSON.stringify({
           desktop: [],
-          codex: [
+          terminal: [
             { key: "ambiguous", at: stamp },
             { key: "deliver", at: stamp - 1 },
           ],
@@ -726,12 +726,12 @@ process.stdin.on("data", chunk => {
       );
       assert.deepEqual(await run(), {
         ok: false,
-        code: "codex_paste_uncertain",
+        code: "terminal_paste_uncertain",
       });
       assert.deepEqual(await sent(), ["gone", "deliver", "ambiguous"]);
       await fs.unlink(nativeDestinations);
       await worker.evaluate(() =>
-        chrome.storage.local.remove("mods.chatgptScreenshot.codex"),
+        chrome.storage.local.remove("mods.chatgptScreenshot.terminal"),
       );
 
       await worker.evaluate(() =>

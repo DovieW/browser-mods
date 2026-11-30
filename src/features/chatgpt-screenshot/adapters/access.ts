@@ -54,21 +54,22 @@ export async function selectDesktop(enabled: boolean) {
   await chrome.storage.local.set({ [desktopKey]: enabled });
 }
 
-const codexKey = "mods.chatgptScreenshot.codex";
+export const terminalKey = "mods.chatgptScreenshot.terminal";
 
-export async function codexSelected() {
-  return (await chrome.storage.local.get(codexKey))[codexKey] === true;
+export async function terminalSelected() {
+  return (await chrome.storage.local.get(terminalKey))[terminalKey] === true;
 }
 
-export async function selectCodex(enabled: boolean) {
+export async function selectTerminal(enabled: boolean) {
   if (enabled) {
     await allowBrowserKeyboard();
     const status = await desktopCommand({
-      action: "codex-candidates",
-      seconds: 1,
+      action: "terminal-track",
     });
-    if (!status.ok || !status.candidates)
-      throw Error("Codex paste requires desktop helper 0.4.4 on Kubuntu.");
+    if (!status.ok)
+      throw Error(
+        "Terminal paste requires desktop helper 0.4.5 and the keyboard input service on Kubuntu.",
+      );
   }
-  await chrome.storage.local.set({ [codexKey]: enabled });
+  await chrome.storage.local.set({ [terminalKey]: enabled });
 }

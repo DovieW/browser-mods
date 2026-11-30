@@ -151,3 +151,16 @@ On the IdeaPad, the 15-open disposable Chromium 153.0.8010.12 popup fixture
 measured first open at 127.1 → 135.7 ms and warm p95 at 115.7 → 118.9 ms.
 This comparison measures the popup. A disposable local Herdr session also
 accepted the same bracketed PNG path into the Codex draft as an image.
+
+In 0.8.16, the separate terminal-window option replaces explicit Codex pane
+marking. It keeps a bounded in-memory KWin focus history only while enabled.
+The helper checks the supported terminal class and process, raises the exact
+window and sends one Ctrl+V after confirming focus. The terminal owns pane
+selection and clipboard delivery. No extra keybinding, terminal inspection,
+additional permissions, or polling is required. The option is opt-in because
+any selected input in the terminal can receive the keystroke.
+
+One IdeaPad before-and-after pair used Chromium 153.0.8010.12 and the
+15-open shortcut popup fixture. First open was 138.2 → 131.6 ms and warm p95
+was 117.7 → 99.8 ms. This measures ordinary popup use. The matching KWin
+tracker was also started, queried and unloaded on the live Plasma session.
