@@ -26,7 +26,8 @@ function scrollMetrics() {
 
 async function moveViewport(x: number, y: number) {
   const host = (window as PanelWindow).__modsFullPagePanel;
-  if (host) host.style.visibility = "hidden";
+  // Keep Cancel clickable while excluding the panel from the captured pixels.
+  if (host) host.style.opacity = "0";
   window.scrollTo({ left: x, top: y, behavior: "instant" });
   await new Promise<void>((resolve) => setTimeout(resolve, 90));
   return {
@@ -42,12 +43,12 @@ async function moveViewport(x: number, y: number) {
 function restoreViewport(x: number, y: number) {
   window.scrollTo({ left: x, top: y, behavior: "instant" });
   const host = (window as PanelWindow).__modsFullPagePanel;
-  if (host) host.style.visibility = "";
+  if (host) host.style.opacity = "";
 }
 
 function revealProgress() {
   const host = (window as PanelWindow).__modsFullPagePanel;
-  if (host) host.style.visibility = "";
+  if (host) host.style.opacity = "";
 }
 
 export function createFullPageEngine(chrome: BrowserPort) {
