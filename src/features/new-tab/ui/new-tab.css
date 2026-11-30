@@ -170,7 +170,7 @@ h1 img {
   background: #161b22;
   box-shadow: 0 0.5rem 2rem #01040950;
 }
-.composer:focus-within,
+.composer:has(textarea:focus),
 form[data-dragging] .composer {
   border-color: #58a6ff;
 }
@@ -191,6 +191,9 @@ textarea {
 textarea::placeholder {
   color: #9ba6b1;
   opacity: 1;
+}
+textarea:focus-visible {
+  outline: none;
 }
 .composer-actions {
   display: flex;

@@ -97,6 +97,17 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       .getByRole("img", { name: "ChatGPT", exact: true })
       .evaluate((logo) => logo.decode());
     assert.equal(await page.locator(".composer img, footer").count(), 0);
+    await prompt.focus();
+    assert.equal(
+      await prompt.evaluate((input) => getComputedStyle(input).outlineStyle),
+      "none",
+    );
+    assert.equal(
+      await page
+        .locator(".composer")
+        .evaluate((composer) => getComputedStyle(composer).borderColor),
+      "rgb(88, 166, 255)",
+    );
     const today = await page.locator("#quote").textContent();
     const second = await context.newPage();
     await second.goto("chrome://newtab/");
