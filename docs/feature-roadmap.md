@@ -61,6 +61,12 @@ Add rules that send a matching page or URL to a chosen destination. Match an exa
 
 Review this alongside [Link opening rules](ui-interaction.md), which control where a link opens. Define precedence for overlapping rules, prevent redirect loops, and give each rule an on/off toggle. Pattern syntax and how to handle paths and query parameters remain open.
 
+### Automatic URL stripping
+
+Apply enabled stripping rules automatically on every matching navigation by default. Give each rule its own URL scope (all sites, a domain with optional subdomains, a path prefix, or an exact URL), exceptions, and optional trigger filters shared with automatic redirects where Chrome can distinguish them reliably.
+
+Let each rule choose what to remove, such as named query parameters, parameter names matching a prefix, the entire query string, the fragment, or specific path segments. Include a per-rule keep list for query parameters and a before-and-after preview. Preserve untouched components, including parameter order, duplicate values, and encoding. Define how stripping and redirect rules interact, and ensure that reapplying a rule to the cleaned URL leaves it stable.
+
 ### Full image clipboard and large-page PDF
 
 Implemented in 0.8.17. See the [full-page screenshot decision](decisions/2026-11-30-full-page-screenshots.md) for the shipped workflow, permissions, and measurements.
