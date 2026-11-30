@@ -60,9 +60,9 @@ Initializing a fresh signing key creates a different extension ID.
 
 ```sh
 cf auth login
-vp run release:self-hosted -- --init --origin YOUR_WORKERS_DEV_ORIGIN --account YOUR_CLOUDFLARE_ACCOUNT_ID
-vp run release:self-hosted -- --backup
-vp run release:self-hosted -- --prepare
+npm run release:self-hosted -- --init --origin YOUR_WORKERS_DEV_ORIGIN --account YOUR_CLOUDFLARE_ACCOUNT_ID
+npm run release:self-hosted -- --backup
+npm run release:self-hosted -- --prepare
 vp run release:self-hosted
 ```
 
