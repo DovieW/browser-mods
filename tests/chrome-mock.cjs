@@ -356,13 +356,16 @@ function createHarness(options = {}) {
     runtime: {
       id: "test-extension",
       onMessage: event(),
+      onConnect: event(),
       onInstalled: event(),
       onStartup: event(),
       getURL(path) {
         return `chrome-extension://test-extension/${path}`;
       },
-      async getContexts() {
-        return offscreen ? [{ contextType: "OFFSCREEN_DOCUMENT" }] : [];
+      async getContexts(filter) {
+        return offscreen && !filter?.contextTypes?.includes("POPUP")
+          ? [{ contextType: "OFFSCREEN_DOCUMENT" }]
+          : [];
       },
       async sendMessage(message) {
         calls.push(["message", clone(message)]);

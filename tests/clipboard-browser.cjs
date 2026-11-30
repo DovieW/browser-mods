@@ -348,6 +348,42 @@ const { execFileSync } = require("node:child_process");
     console.log(
       "PASS worker failures retain a safe reason and show an actionable popup message",
     );
+    await popup.close();
+    const readErrorState = () =>
+      worker.evaluate(async () => ({
+        last: (await chrome.storage.session.get("lastError")).lastError ?? null,
+        badge: await chrome.action.getBadgeText({}),
+      }));
+    async function expectBadgeCleared() {
+      await worker.evaluate(async () => {
+        const deadline = Date.now() + 12_000;
+        do {
+          const { lastError } = await chrome.storage.session.get("lastError");
+          if (!lastError && !(await chrome.action.getBadgeText({}))) return;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        } while (Date.now() < deadline);
+        throw Error("The transient error and badge did not clear.");
+      });
+    }
+    await worker.evaluate(() => reportError("go-home", { code: "no_web_url" }));
+    assert.equal((await readErrorState()).badge, "!");
+    const { last } = await readErrorState();
+    await expectBadgeCleared();
+    assert.ok(Date.now() - last.at >= 10_000);
+
+    await worker.evaluate(() => reportError("go-home", { code: "no_web_url" }));
+    const toolbar = await context.newPage();
+    await toolbar.goto(`chrome-extension://${id}/popup.html`);
+    await toolbar.getByText("Select a web page first.").waitFor();
+    await toolbar.waitForTimeout(10_200);
+    assert.equal((await readErrorState()).badge, "!");
+    assert.ok((await readErrorState()).last);
+    await toolbar.getByText("Select a web page first.").waitFor();
+    await toolbar.close();
+    await expectBadgeCleared();
+    console.log(
+      "PASS toolbar failures clear after 10 seconds and stay while the popup is open",
+    );
     const splitPartner = await worker.evaluate(async (source) => {
       if (!chrome.tabs.createSplit) return undefined;
       await chrome.windows.update(source.windowId, { focused: true });

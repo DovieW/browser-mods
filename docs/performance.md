@@ -121,3 +121,12 @@ binary. The fixture installs the binary only into its disposable profile.
 PERF_TEST_HELPER="$PWD/native/shortcut-helper/target/release/browser-mods-helper" \
   PERF_TEST_WEEK=1 node tests/performance-browser.cjs
 ```
+
+## Toolbar error expiry in 0.8.15
+
+Three alternating IdeaPad runs compared the signed 0.8.14 package and the
+0.8.15 build with Chromium 153.0.8010.12 and 15 shortcut-only popup opens
+per run. Median first open was 128.9 → 125.2 ms and median warm p95 was
+109.5 → 108.4 ms. The popup opens one lifetime connection and sends a
+close notification. The worker uses one timeout for a pending error,
+restores it from session storage when needed, and does no idle polling.

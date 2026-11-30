@@ -12,6 +12,7 @@ import { MEDIA_ORIGINS } from "../contracts/media";
 import { parseWorkerMessage } from "../contracts/worker-messages";
 import type { BrowserPort } from "../platform/chrome/browser";
 import type { CommandHandler } from "../contracts/browser";
+import { createCommandFeedback } from "../platform/chrome/command-feedback";
 import { createActionLog } from "../platform/chrome/action-log";
 import { createContextService } from "../platform/chrome/context";
 import { commandError, commandErrorCode } from "../core/actions/errors";
@@ -70,20 +71,8 @@ export function createWorker(chrome: BrowserPort) {
     commandQueue = result.catch(() => undefined);
     return result;
   }
-  async function reportError(command: string, error: unknown) {
-    // Store no URLs, tab titles, or raw browser errors.
-    console.error(`Simple Shortcuts: ${command} failed`);
-    await chrome.storage.session.set({
-      lastError: { command, code: commandErrorCode(error), at: Date.now() },
-    });
-    await chrome.action.setBadgeText({ text: "!" });
-    await chrome.action.setBadgeBackgroundColor({ color: "#b42318" });
-  }
-
-  async function clearError() {
-    await chrome.storage.session.remove("lastError");
-    await chrome.action.setBadgeText({ text: "" });
-  }
+  const feedback = createCommandFeedback(chrome);
+  const { report: reportError, clear: clearError } = feedback;
   function captureDiscardSource() {
     return chrome.tabs
       .query({ active: true, lastFocusedWindow: true, windowType: "normal" })
@@ -389,6 +378,7 @@ export function createWorker(chrome: BrowserPort) {
       });
       return true;
     });
+    feedback.register(scope);
     performance.register(scope);
     chatgptScreenshot.register(scope);
   }
@@ -396,6 +386,7 @@ export function createWorker(chrome: BrowserPort) {
     ...tabs,
     dispose: () => {
       scope.dispose();
+      feedback.dispose();
       tabs.dispose();
     },
     register,

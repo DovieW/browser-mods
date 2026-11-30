@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.15 — 2026-11-30
+
+- Clear the toolbar error and badge after 10 seconds. Keep the error available while the toolbar popup is open and clear it on close if its time has elapsed.
+
 ## 0.8.14 — 2026-11-30
 
 - Consider recent ChatGPT tabs, desktop windows and remembered local Herdr Codex panes together. Try the next candidate if the first becomes unavailable before paste. Requires helper 0.4.4 for desktop window history and Codex.
