@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.10 — 2026-11-29
+
+- Put the Options gear to the right of the Chrome extension details wrench.
+
 ## 0.8.9 — 2026-11-29
 
 - Link time inspection across Performance charts and add keyboard navigation.

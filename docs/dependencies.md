@@ -23,7 +23,7 @@ The toolbar item picker uses the shadcn Command and Popover pattern with pinned 
 Lucide is the standard for extension UI icons. Browser Mods pins
 `lucide-react` 1.84.0 and imports individual named icons. The Vite React alias
 renders them through Redact. Preserve visible labels on navigation and
-accessible names on icon-only controls. The toolbar gear precedes the wrench.
+accessible names on icon-only controls. The toolbar wrench precedes the gear.
 The shared form indicators and Options navigation use the same icon set.
 The packaged build passed the renderer and context checks. On the IdeaPad,
 15 shortcut-only popup opens per package measured first opens at 142.8 ms on

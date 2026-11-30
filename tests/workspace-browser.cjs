@@ -48,7 +48,7 @@ const path = require("node:path");
     const gear = popup.getByRole("button", { name: "Options", exact: true });
     await gear.waitFor();
     assert.ok(
-      (await gear.boundingBox()).x < (await detailsButton.boundingBox()).x,
+      (await detailsButton.boundingBox()).x < (await gear.boundingBox()).x,
     );
     const detailsOpened = context.waitForEvent("page");
     await detailsButton.click();
