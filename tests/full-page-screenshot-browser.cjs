@@ -251,8 +251,26 @@ ${Array.from({ length: 10 }, (_, index) => `<div class="range">Selectable marker
     await click("Cancel");
     await waitText("Full-page capture canceled.");
     assert.equal(await source.evaluate(() => scrollY), 120);
+    await worker.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({
+        active: true,
+        lastFocusedWindow: true,
+      });
+      await chrome.tabs.setZoom(tab.id, 1.25);
+    });
+    assert.equal((await invoke("copy-full-page-fast")).ok, true);
+    await waitText("Full-page screenshot copied.");
+    const zoomed = sharp(Buffer.from((await paste()).bytes));
+    const zoomedSize = await zoomed.metadata();
+    assert.ok(zoomedSize.height > 6000);
+    const lastPixel = await zoomed
+      .extract({ left: 300, top: zoomedSize.height - 70, width: 1, height: 1 })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    assert.deepEqual([...lastPixel], [156, 65, 24]);
     console.log(
-      "PASS full-page capture, clipboard limits, cancellation, crop, and both PDF layouts",
+      "PASS full-page capture, browser zoom, clipboard limits, cancellation, crop, and both PDF layouts",
     );
   } finally {
     await context?.close();

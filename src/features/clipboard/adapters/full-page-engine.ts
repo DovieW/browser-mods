@@ -84,12 +84,17 @@ export function createFullPageEngine(chrome: BrowserPort) {
   }
 
   async function fast(owner: Owner, check: Check): Promise<FullPageImage> {
-    // The isolated-world read fixes ownership to a document and measures the output scale.
-    const [source] = await execute(owner, scrollMetrics);
+    // Lay out the capture grid in CSS coordinates, using an estimate of
+    // the compositor scale to keep each request within the pixel budget.
+    const [[source], zoom] = await Promise.all([
+      execute(owner, scrollMetrics),
+      chrome.tabs.getZoom(owner.tab.id),
+    ]);
     if (!source?.result || !source.documentId)
       throw Error("Chrome cannot capture this page.");
     owner.documentId = source.documentId;
     const scale = source.result.scale;
+    const clipScale = zoom / scale;
     return attach(owner.tab, async (target) => {
       await check();
       const { cssContentSize: size } = (await chrome.debugger.sendCommand(
@@ -111,6 +116,9 @@ export function createFullPageEngine(chrome: BrowserPort) {
               Math.floor(limits.stripPixels / stripWidth),
             );
       let bytes = 0;
+      let pixelRatio: number | undefined;
+      let outputWidth = width;
+      let outputHeight = height;
       for (let y = 0; y < height; y += stripHeight) {
         for (let x = 0; x < width; x += stripWidth) {
           await check();
@@ -124,10 +132,12 @@ export function createFullPageEngine(chrome: BrowserPort) {
               fromSurface: true,
               captureBeyondViewport: true,
               clip: {
-                x: size.x + x / scale,
-                y: size.y + y / scale,
-                width: w / scale,
-                height: h / scale,
+                // The clip uses device-independent pixels. Layout metrics
+                // are CSS pixels and need the browser zoom applied.
+                x: size.x * zoom + x * clipScale,
+                y: size.y * zoom + y * clipScale,
+                width: w * clipScale,
+                height: h * clipScale,
                 scale: 1,
               },
             },
@@ -136,11 +146,33 @@ export function createFullPageEngine(chrome: BrowserPort) {
           bytes += blob.size;
           if (bytes > limits.captureBytes)
             throw Error("This page exceeds the full-page capture size limit.");
-          tiles.push(await normalizeTile(blob, x, y, w, h));
+          const natural = await pngDimensions(blob);
+          if (pixelRatio === undefined) {
+            // CDP uses the compositor's scale. Browser zoom or device
+            // emulation can give JavaScript a different devicePixelRatio.
+            pixelRatio = natural.width / w;
+            outputWidth = Math.round(width * pixelRatio);
+            outputHeight = Math.round(height * pixelRatio);
+            validateSize(outputWidth, outputHeight);
+          }
+          const left = Math.round(x * pixelRatio);
+          const top = Math.round(y * pixelRatio);
+          const right = Math.round((x + w) * pixelRatio);
+          const bottom = Math.round((y + h) * pixelRatio);
+          tiles.push(
+            await normalizeTile(
+              blob,
+              natural,
+              left,
+              top,
+              right - left,
+              bottom - top,
+            ),
+          );
         }
       }
       await check();
-      return { width, height, tiles };
+      return { width: outputWidth, height: outputHeight, tiles };
     });
   }
 
@@ -263,30 +295,34 @@ function validateSize(width: number, height: number) {
     throw Error("This page exceeds the full-page capture size limit.");
 }
 
+async function pngDimensions(blob: Blob) {
+  const header = new DataView(await blob.slice(0, 24).arrayBuffer());
+  if (header.byteLength !== 24 || header.getUint32(0) !== 0x89504e47)
+    throw Error("Chrome did not return a PNG screenshot.");
+  return { width: header.getUint32(16), height: header.getUint32(20) };
+}
+
 async function normalizeTile(
   blob: Blob,
+  natural: { width: number; height: number },
   x: number,
   y: number,
   width: number,
   height: number,
 ): Promise<CaptureTile> {
-  // PNG's IHDR gives the dimensions without decoding a potentially large bitmap.
-  const header = new DataView(await blob.slice(0, 24).arrayBuffer());
   if (
-    header.byteLength === 24 &&
-    header.getUint32(16) === width &&
-    header.getUint32(20) === height
+    width < 1 ||
+    height < 1 ||
+    Math.abs(natural.width - width) > 2 ||
+    Math.abs(natural.height - height) > 2
   )
+    throw Error(
+      "Chrome returned an incomplete screenshot. Try scroll and stitch.",
+    );
+  if (natural.width === width && natural.height === height)
     return { x, y, width, height, blob };
   const bitmap = await createImageBitmap(blob);
   try {
-    if (
-      Math.abs(bitmap.width - width) > 2 ||
-      Math.abs(bitmap.height - height) > 2
-    )
-      throw Error(
-        "Chrome returned an incomplete screenshot. Try scroll and stitch.",
-      );
     const { target, context } = canvas(width, height);
     context.drawImage(bitmap, 0, 0, width, height);
     return {

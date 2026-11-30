@@ -11,7 +11,7 @@ The full-page shortcut uses the method and result chosen in Screenshots settings
 
 ## Verification
 
-The packaged browser fixture checks both engines against a tall, colored page and validates pixels from its bottom edge after a real paste. It also exercises the crop and PDF outputs. The performance fixture uses a disposable profile on the IdeaPad and times invocation through clipboard confirmation. A headed Wayland run on Chromium 153 took 1.02 s for Fast and 7.45 s for Scroll and stitch. A headless run took 0.72 s and 8.46 s respectively. These are individual runs of the same fixture. They include capture, local staging, and clipboard work. They exclude on-demand PDF generation.
+The packaged browser fixture checks both engines against a tall, colored page and validates pixels from its bottom edge after a real paste. The suite also verifies bottom-edge pixels at 125% browser zoom, cancellation, clipboard limits, crop, and both PDF exports. A separate Chromium run exercised the two capture methods with a 2× emulated display scale. The performance fixture uses a disposable profile on the IdeaPad and times invocation through clipboard confirmation. A headed Wayland run on Chromium 153 took 1.02 s for Fast and 7.45 s for Scroll and stitch. A headless run took 0.72 s and 8.46 s respectively. These are individual runs of the same fixture. They include capture, local staging, and clipboard work. They exclude on-demand PDF generation.
 
 The 15-open shortcut-only popup benchmark against `4946e7f` measured 182.1 → 179.6 ms on first open, 117.1 → 123.8 ms for warm p50, and 140.1 → 145.1 ms for warm p95. The repository’s performance comparison flagged no regressions for review. The PDF exporter is outside the worker and ordinary popup startup.
 
