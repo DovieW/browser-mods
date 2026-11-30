@@ -49,7 +49,7 @@ a:hover {
 .artwork-sheet {
   position: absolute;
   inset: 50% auto auto 50%;
-  inline-size: max(100vw, 177.778vh);
+  inline-size: max(150vw, 222.222vh);
   aspect-ratio: 16 / 9;
   translate: -50% -50%;
   background: url("./logos.png") center / 100% 100%;
@@ -57,15 +57,40 @@ a:hover {
 .logo-highlight {
   display: block;
   position: absolute;
-  inset: 42.5% auto auto 27.0703%;
-  inline-size: 1.40625%;
-  block-size: 2.5%;
-  background: url("./gemini.png") center / 100% 100%;
+  background: center / 100% 100%;
   opacity: 0;
 }
+.highlight-gemini {
+  inset: 42.5% auto auto 27.07031%;
+  inline-size: 1.40625%;
+  block-size: 2.5%;
+  background-image: url("./gemini.png");
+  --delay: 0ms;
+}
+.highlight-replit {
+  inset: 60.55556% auto auto 47.69531%;
+  inline-size: 1.40625%;
+  block-size: 2.5%;
+  background-image: url("./replit.png");
+  --delay: 1200ms;
+}
+.highlight-meta {
+  inset: 51.59722% auto auto 64.92188%;
+  inline-size: 1.5625%;
+  block-size: 2.77778%;
+  background-image: url("./meta.png");
+  --delay: 2400ms;
+}
+.highlight-nvidia {
+  inset: 75.34722% auto auto 79.45312%;
+  inline-size: 1.48438%;
+  block-size: 2.63889%;
+  background-image: url("./nvidia.png");
+  --delay: 3600ms;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .logo-highlight.play {
-    animation: color-pass 3600ms ease-in-out;
+  .artwork-sheet.play .logo-highlight {
+    animation: color-pass 1200ms ease-in-out var(--delay);
   }
 }
 @keyframes color-pass {
@@ -173,6 +198,15 @@ a:hover {
   stroke-width: 1.65;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.product-icon img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+.product-api img {
+  inline-size: 87%;
 }
 .product-chat {
   --accent: #7ee2b7;

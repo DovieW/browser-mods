@@ -128,7 +128,19 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     const products = page.getByRole("group", { name: "ChatGPT products" });
     await products.getByRole("link", { name: "Explore GPTs" }).waitFor();
     assert.equal(await products.getByRole("link").count(), 6);
-    assert.equal(await products.locator("a svg").count(), 6);
+    assert.equal(await products.locator("a :is(img, svg)").count(), 6);
+    const loadedMarks = await products
+      .locator("img")
+      .evaluateAll(async (marks) =>
+        Promise.all(
+          marks.map(async (mark) => {
+            await mark.decode();
+            return mark.naturalWidth;
+          }),
+        ),
+      );
+    assert.equal(loadedMarks.length, 3);
+    assert.ok(loadedMarks.every((width) => width > 0));
     assert.equal(
       await products.evaluate(
         (panel) =>
@@ -143,11 +155,18 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     );
     await page.keyboard.press("Escape");
     assert.equal(await page.locator("#products").isVisible(), false);
+    const highlights = page.locator(".logo-highlight");
+    assert.deepEqual(
+      await highlights.evaluateAll((logos) =>
+        logos.map((logo) => getComputedStyle(logo).animationDelay),
+      ),
+      ["0s", "1.2s", "2.4s", "3.6s"],
+    );
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal(
-      await page
-        .locator(".logo-highlight")
-        .evaluate((el) => el.getAnimations().length),
+      await highlights.evaluateAll(
+        (logos) => logos.flatMap((logo) => logo.getAnimations()).length,
+      ),
       0,
     );
     await page.setViewportSize({ width: 400, height: 500 });
