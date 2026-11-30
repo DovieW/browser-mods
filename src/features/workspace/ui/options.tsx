@@ -356,6 +356,7 @@ export function Options({
                     "Tab switching": "mod-settings",
                     "Quick Bookmark": "quick-bookmark-settings",
                     "Tab Discarder": "tab-discarder-settings",
+                    "Chrome theme": "chrome-theme",
                     "Site access": "site-settings",
                     Logs: "action-logs",
                     "Middle-click search": "middle-click-search",
@@ -373,6 +374,37 @@ export function Options({
                   save={(items, modes) => port.savePopupLayout(items, modes)}
                   fail={fail}
                 />
+              )}
+              {page === "Chrome theme" && (
+                <>
+                  <h3>GitHub Dark Default</h3>
+                  <p>
+                    A dark color palette for Chrome’s tabs, toolbar, and new tab
+                    page.
+                  </p>
+                  <p>
+                    Download and extract the ZIP. In Chrome Extensions, turn on
+                    Developer mode, choose Load unpacked, and select the folder
+                    containing <code>manifest.json</code>.
+                  </p>
+                  <div className="settings-actions chrome-theme-actions">
+                    <a href="themes/github-dark-default.zip" download>
+                      Download theme ZIP
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void port.open("chrome://extensions/").catch(fail)
+                      }
+                    >
+                      Open Chrome Extensions
+                    </button>
+                  </div>
+                  <p className="muted">
+                    To remove the theme, use Reset to default in Chrome’s
+                    Appearance settings.
+                  </p>
+                </>
               )}
               {page === "Command palette" && (
                 <>

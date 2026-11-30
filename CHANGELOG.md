@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.19 — 2026-11-30
+
+- Add a custom GitHub Dark Default Chrome theme download under Appearance & controls.
+
 ## 0.8.18 — 2026-11-30
 
 - Explain how to get started with the toolbar popup or recover when its saved actions do not apply to the current tab.

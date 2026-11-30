@@ -39,7 +39,7 @@ export const optionsSections = {
     "Unicode domain warning",
   ],
   Shortcuts: ["Keyboard shortcuts", "Assignment history"],
-  "Appearance & controls": ["Toolbar popup", "Command palette"],
+  "Appearance & controls": ["Toolbar popup", "Command palette", "Chrome theme"],
   Maintenance: ["Backups", "Site access", "Logs"],
 } as const;
 export const defaultOptionsPage = featureRoutes.Tabs[1];
@@ -117,6 +117,11 @@ export const settings = [
     label: "Choose and reorder toolbar popup items",
     page: "Toolbar popup",
     control: "popup-items",
+  },
+  {
+    label: "GitHub Dark Default Chrome theme",
+    page: "Chrome theme",
+    control: "chrome-theme",
   },
   {
     label: "Keyboard shortcuts",

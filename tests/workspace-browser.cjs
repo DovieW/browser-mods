@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 (async () => {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), "mods-workspace-"));
   const extension = path.resolve(
@@ -548,6 +549,39 @@ const path = require("node:path");
     await options.waitForFunction(
       () => document.activeElement?.textContent === "Quick Bookmark",
     );
+    await searchSettings.fill("github dark");
+    await options
+      .getByRole("button", { name: /GitHub Dark Default Chrome theme/ })
+      .click();
+    await heading("Chrome theme").waitFor();
+    assert.ok(
+      await options.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    const [themeDownload] = await Promise.all([
+      options.waitForEvent("download"),
+      options.getByRole("link", { name: "Download theme ZIP" }).click(),
+    ]);
+    assert.equal(themeDownload.suggestedFilename(), "github-dark-default.zip");
+    const themeManifest = "github-dark-default/manifest.json";
+    assert.deepEqual(
+      JSON.parse(
+        execFileSync("unzip", [
+          "-p",
+          await themeDownload.path(),
+          themeManifest,
+        ]),
+      ),
+      JSON.parse(await fs.readFile(path.join("themes", themeManifest), "utf8")),
+    );
+    const chromeExtensionsOpened = context.waitForEvent("page");
+    await options
+      .getByRole("button", { name: "Open Chrome Extensions" })
+      .click();
+    const chromeExtensions = await chromeExtensionsOpened;
+    await chromeExtensions.waitForURL("chrome://extensions/");
+    await chromeExtensions.close();
     await popup.setViewportSize({ width: 390, height: 430 });
     assert.ok(
       await popup.evaluate(

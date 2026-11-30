@@ -313,6 +313,9 @@ kbd {
   gap: 8px;
   margin: 8px 0;
 }
+.chrome-theme-actions {
+  align-items: center;
+}
 .inline-tab-settings {
   border: 0;
   padding: 0;
