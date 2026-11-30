@@ -98,3 +98,16 @@ occupied IDs with temporary inert reservations. It waits for the desktop
 tracker to acknowledge that it registered its lookup callback before removing
 its temporary script. Upgrading replaces the old tracker at the next opted-in
 lookup. Reservations and acknowledgments are bounded and run on demand.
+
+In 0.8.12, a ChatGPT conversation may expose a temporary local draft ID. The
+content script accepts that ID on ChatGPT’s composer and keeps the exact form
+and draft identity with the trusted interaction. Only the conversation and
+timestamp go to the extension worker. A changed local draft must receive
+another interaction before it can receive the screenshot.
+
+On each shortcut invocation, the worker checks the live activity of up to
+two loaded ChatGPT tabs. It compares the most recently accessed tab and the
+best tab in its saved activity, and uses the newest confirmed timestamp.
+Clicks elsewhere in the conversation count. The extension attaches the
+image to the draft through the existing paste event and checks for the
+attachment. These checks run on demand.

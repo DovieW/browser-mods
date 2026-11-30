@@ -301,6 +301,12 @@ async function until(read, predicate, reason) {
     );
     await plainClipboard();
     await interact(second, "beta", true);
+    await worker.evaluate(async (key) => {
+      const records = (await chrome.storage.session.get(key))[key];
+      await chrome.storage.session.set({
+        [key]: records.filter((entry) => entry.conversation === "alpha"),
+      });
+    }, activityKey);
     assert.deepEqual(await run(), { ok: true });
     assert.equal((await paste()).text, "keep this text");
     assert.equal(await first.evaluate(() => window.received.length), 1);
@@ -319,14 +325,8 @@ async function until(read, predicate, reason) {
     assert.equal(await second.evaluate(() => window.received.length), 1);
     await second.evaluate(() => history.replaceState({}, "", "/c/beta"));
 
-    // Keep the recent record timestamp controlled so the 5-second setting
-    // can be proved without sleeping or making test speed change eligibility.
-    await worker.evaluate(async (key) => {
-      const records = (await chrome.storage.session.get(key))[key];
-      await chrome.storage.session.set({
-        [key]: records.map((entry) => ({ ...entry, at: Date.now() - 6000 })),
-      });
-    }, activityKey);
+    // Expire the live record as well as the worker's snapshot.
+    await new Promise((resolve) => setTimeout(resolve, 5100));
     assert.deepEqual(await run(), { ok: false, code: "chatgpt_recent" });
     assert.ok((await paste()).pixels.length > 100);
     assert.equal(await second.evaluate(() => window.received.length), 1);
@@ -680,6 +680,46 @@ process.stdin.on("data", chunk => {
       await first.evaluate(() => window.received.length),
       before + 2,
     );
+
+    const local = await context.newPage();
+    await local.goto("https://chatgpt.com/c/local-draft");
+    await local.evaluate(() => {
+      const form = document.querySelector("form");
+      form.setAttribute("data-chatgpt-composer", "");
+      const marker = form.querySelector(
+        "[data-above-composer-conversation-id]",
+      );
+      marker.setAttribute(
+        "data-above-composer-conversation-id",
+        "chatgpt:local-chatgpt:11111111-2222-4333-8444-555555555555",
+      );
+      const outside = document.createElement("button");
+      outside.textContent = "Outside the composer";
+      document.body.append(outside);
+    });
+    await local.bringToFront();
+    await local.getByRole("button", { name: "Outside the composer" }).click();
+    await until(
+      readActivity,
+      (records) => records[0]?.conversation === "local-draft",
+      "Activity outside the local draft composer did not count.",
+    );
+    assert.deepEqual(await run(), { ok: true });
+    assert.equal(await local.evaluate(() => window.received.length), 1);
+    assert.equal(await local.evaluate(() => window.submits), 0);
+
+    // The page stayed on the same URL, but Chrome must not paste into a new
+    // local draft using earlier activity from the previous draft.
+    await local.evaluate(() => {
+      document
+        .querySelector("[data-above-composer-conversation-id]")
+        .setAttribute(
+          "data-above-composer-conversation-id",
+          "chatgpt:local-chatgpt:11111111-2222-4333-8444-555555555556",
+        );
+    });
+    assert.deepEqual(await run(), { ok: false, code: "chatgpt_recent" });
+    assert.equal(await local.evaluate(() => window.received.length), 1);
 
     console.log(
       "PASS ChatGPT screenshot browser attachment, clipboard fallback, and desktop helper handoff",

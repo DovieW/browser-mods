@@ -20,6 +20,8 @@ const composerSelector =
 const attachmentSelector = "[data-composer-attachments]";
 const markerSelector = "[data-above-composer-conversation-id]";
 const stableNameAttributes = ["alt", "title", "aria-label", "data-filename"];
+const localDraftMarker =
+  /^chatgpt:local-chatgpt:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const unsettled =
   '[aria-busy="true"], [role="progressbar"], [data-state="uploading"], [data-state="error"]';
 
@@ -32,16 +34,35 @@ function composer(id: string) {
   const renderedId = form
     ?.querySelector(markerSelector)
     ?.getAttribute("data-above-composer-conversation-id");
+  if (!editor || !form) return;
+  if (!renderedId || renderedId === id || renderedId === `chatgpt:${id}`)
+    return { editor, form, localId: undefined };
+  // ChatGPT can give the active draft a local ID on an existing conversation.
   if (
-    editor &&
-    form &&
-    (!renderedId || renderedId === id || renderedId === `chatgpt:${id}`)
+    form.hasAttribute("data-chatgpt-composer") &&
+    localDraftMarker.test(renderedId)
   )
-    return { editor, form };
+    return { editor, form, localId: renderedId };
 }
 
-function attach(id: string, dataUrl: string, signal: AbortSignal) {
+type Composer = NonNullable<ReturnType<typeof composer>>;
+type BrowserActivity = { conversation: string; at: number; draft: Composer };
+
+function sameDraft(current: Composer, previous: Composer | undefined) {
+  if (!current.localId && !previous?.localId) return true;
+  return (
+    current.localId === previous?.localId && current.form === previous?.form
+  );
+}
+
+function attach(
+  id: string,
+  dataUrl: string,
+  signal: AbortSignal,
+  activityFor: (id: string, draft: Composer) => BrowserActivity | undefined,
+) {
   const initial = composer(id);
+  if (initial?.localId && !activityFor(id, initial)) return false;
   if (
     !initial ||
     signal.aborted ||
@@ -58,7 +79,7 @@ function attach(id: string, dataUrl: string, signal: AbortSignal) {
   const file = new File([bytes], name, { type: "image/png" });
   const transfer = new DataTransfer();
   transfer.items.add(file);
-  const { form, editor } = initial;
+  const { form, editor, localId } = initial;
   const previousPreviews = new Set(
     [
       ...form.querySelectorAll<HTMLImageElement>(`${attachmentSelector} img`),
@@ -89,7 +110,12 @@ function attach(id: string, dataUrl: string, signal: AbortSignal) {
     }
     function check() {
       const current = composer(id);
-      if (!current || current.form !== form || signal.aborted) {
+      if (
+        !current ||
+        current.form !== form ||
+        (localId && current.localId && current.localId !== localId) ||
+        signal.aborted
+      ) {
         finish(false);
         return;
       }
@@ -148,6 +174,7 @@ function attach(id: string, dataUrl: string, signal: AbortSignal) {
           if (
             matches &&
             live?.form === form &&
+            (!localId || !live.localId || live.localId === localId) &&
             img.src === src &&
             form.querySelector(attachmentSelector) === attachments &&
             attachments.contains(img) &&
@@ -192,20 +219,32 @@ export function startChatgptScreenshotContent() {
   let inFlight = false;
   let lastSent = 0;
   let sentChat = "";
-  let pending: { conversation: string; at: number } | undefined;
+  let pending: BrowserActivity | undefined;
   let lastObserved: typeof pending;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  function activityFor(conversation: string, draft: Composer) {
+    return [pending, lastObserved].find(
+      (entry) =>
+        entry?.conversation === conversation && sameDraft(draft, entry.draft),
+    );
+  }
   function flush() {
     clearTimeout(timer);
     timer = undefined;
     const entry = pending;
     pending = undefined;
-    if (disposed || !entry || !composer(entry.conversation)) return;
+    if (disposed || !entry) return;
+    const current = composer(entry.conversation);
+    if (!current || !sameDraft(current, entry.draft)) return;
     lastObserved = entry;
     lastSent = Date.now();
     sentChat = entry.conversation;
     void chrome.runtime
-      .sendMessage({ type: "mods.chatgpt.activity", ...entry })
+      .sendMessage({
+        type: "mods.chatgpt.activity",
+        conversation: entry.conversation,
+        at: entry.at,
+      })
       .catch(() => {});
   }
   function track(event: Event) {
@@ -231,7 +270,9 @@ export function startChatgptScreenshotContent() {
       conversationId(link.href) !== conversation
     )
       return;
-    pending = { conversation, at: Date.now() };
+    const draft = composer(conversation);
+    if (!draft) return;
+    pending = { conversation, at: Date.now(), draft };
     const elapsed = pending.at - lastSent;
     if (sentChat !== conversation || elapsed >= 4000) flush();
     else timer ??= setTimeout(flush, 4000 - elapsed);
@@ -268,7 +309,7 @@ export function startChatgptScreenshotContent() {
     const signal = controller.signal;
     const { conversation, dataUrl } = raw;
     void Promise.resolve()
-      .then(() => attach(conversation, dataUrl, signal))
+      .then(() => attach(conversation, dataUrl, signal, activityFor))
       .then(
         (ok) => {
           respond(ok);
@@ -283,7 +324,7 @@ export function startChatgptScreenshotContent() {
       });
     return true;
   };
-  const events = ["pointerdown", "keydown", "wheel", "input"] as const;
+  const events = ["pointerdown", "click", "keydown", "wheel", "input"] as const;
   function scopeChanged(
     changes: Record<string, chrome.storage.StorageChange>,
     area: string,
@@ -324,11 +365,10 @@ export function startChatgptScreenshotContent() {
         return;
       }
       page[probeKey] = (conversation) => {
-        if (!composer(conversation)) return "no_composer";
-        if (pending?.conversation === conversation) return pending.at;
-        return lastObserved?.conversation === conversation
-          ? lastObserved.at
-          : null;
+        const draft = composer(conversation);
+        return draft
+          ? (activityFor(conversation, draft)?.at ?? null)
+          : "no_composer";
       };
       for (const event of events)
         document.addEventListener(event, track, {

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.8.12 — 2026-11-29
+
+- Attach screenshots to ChatGPT web drafts with temporary local IDs.
+- Verify recent activity in the live tab, including clicks outside the composer, before selecting the newest destination.
+
 ## 0.8.11 — 2026-11-29
 
 - Restore preferred shortcut hints in Chrome’s extension shortcut descriptions on the signed update feed.

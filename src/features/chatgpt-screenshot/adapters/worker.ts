@@ -303,7 +303,6 @@ export function createChatgptScreenshot(
             tab.id === entry.tab && conversation === entry.conversation,
         ),
     );
-    if (current) return { current };
     const latest = available.sort(
       (a, b) => b.tab.lastAccessed - a.tab.lastAccessed,
     )[0];
@@ -314,25 +313,35 @@ export function createChatgptScreenshot(
           ? "chatgpt_browser_tab_unavailable"
           : "chatgpt_browser_no_chat",
       } as const;
-    if (
-      records.some(
-        (entry) =>
-          entry.tab === latest.tab.id &&
-          entry.conversation === latest.conversation,
-      )
-    )
-      return {
-        error: "chatgpt_recent",
-        detail: "chatgpt_browser_activity_old",
-      } as const;
-    const probed = await probeBrowserActivity(
-      latest.tab,
-      latest.conversation,
-      now,
-      cutoff,
-    ).catch(() => ({ detail: "chatgpt_browser_no_script" }) as const);
-    if ("current" in probed) return probed;
-    return { error: "chatgpt_recent", detail: probed.detail } as const;
+
+    // The content-side record can be fresher than the worker's throttled
+    // snapshot. Check the latest accessed tab and the cached winner in parallel.
+    const cachedTab =
+      current && available.find(({ tab }) => tab.id === current.tab);
+    const probeTargets =
+      cachedTab && cachedTab.tab.id !== latest.tab.id
+        ? [latest, cachedTab]
+        : [latest];
+    const probes = await Promise.all(
+      probeTargets.map(({ tab, conversation }) =>
+        probeBrowserActivity(tab, conversation, now, cutoff).catch(
+          () => ({ detail: "chatgpt_browser_no_script" }) as const,
+        ),
+      ),
+    );
+    const confirmed = probes.flatMap((probed) =>
+      "current" in probed ? [probed.current] : [],
+    );
+    const newest = confirmed.sort((a, b) => b.at - a.at)[0];
+    if (newest) return { current: newest };
+    const failure = probes[0];
+    return {
+      error: "chatgpt_recent",
+      detail:
+        failure && "detail" in failure
+          ? failure.detail
+          : "chatgpt_browser_no_activity",
+    } as const;
   }
 
   async function recheck(target: Activity) {

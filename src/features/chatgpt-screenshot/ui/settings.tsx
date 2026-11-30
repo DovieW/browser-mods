@@ -92,9 +92,10 @@ export function ChatgptScreenshotOptions({
     >
       <h3>Attach screenshot to ChatGPT</h3>
       <p>
-        Use this command from the toolbar or assign a keyboard shortcut.
-        Attaching a screenshot can upload it to ChatGPT before you send the
-        draft.
+        Use this command from the toolbar or assign a keyboard shortcut. Use the
+        ChatGPT conversation before returning to the tab you want to capture.
+        The screenshot is attached to the draft, which can upload the image to
+        ChatGPT before you send it.
       </p>
       <label className="check">
         <Checkbox
