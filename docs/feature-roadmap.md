@@ -67,6 +67,12 @@ Apply enabled stripping rules automatically on every matching navigation by defa
 
 Let each rule choose what to remove, such as named query parameters, parameter names matching a prefix, the entire query string, the fragment, or specific path segments. Include a per-rule keep list for query parameters and a before-and-after preview. Preserve untouched components, including parameter order, duplicate values, and encoding. Define how stripping and redirect rules interact, and ensure that reapplying a rule to the cleaned URL leaves it stable.
 
+### Extension performance profiling and alerts
+
+Add a dedicated page in Browser Mods for investigating how other installed extensions affect this Chrome instance. Show a per-extension timeline and let the user start a profiling session, inspect spikes, and compare a repeatable browsing task with an extension enabled and disabled. Explore CPU, memory, background activity, and delays from scripts running in tabs. Verify which signals Chrome exposes and which can be attributed reliably to a specific extension before designing the charts.
+
+Offer opt-in alerts for sustained resource use or unusually frequent background activity, with configurable thresholds and cooldowns. Each alert should identify the extension, the measured signal, and the time window, with a link to the relevant profile. Label ambiguous activity as unattributed and measure the profiler's own overhead before enabling ongoing monitoring.
+
 ### Full image clipboard and large-page PDF
 
 Implemented in 0.8.17. See the [full-page screenshot decision](decisions/2026-11-30-full-page-screenshots.md) for the shipped workflow, permissions, and measurements.
