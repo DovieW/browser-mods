@@ -96,6 +96,15 @@ const path = require("node:path");
     const fullPageSearch = popup.getByRole("combobox", {
       name: "Search Browser Mods",
     });
+    await fullPageSearch.fill("find tab");
+    await popup.getByRole("option", { name: "Find tab", exact: true }).click();
+    const tabSearch = popup.getByRole("combobox", { name: "Search tabs" });
+    await tabSearch.fill("example");
+    await tabSearch.press("Escape");
+    assert.equal(await tabSearch.inputValue(), "");
+    await tabSearch.press("Escape");
+    await fullPageSearch.waitFor();
+
     await fullPageSearch.fill("full");
     await popup
       .getByRole("option", { name: /Fast full-page capture/ })
@@ -481,11 +490,63 @@ const path = require("node:path");
     await heading("Command palette").waitFor();
     await options.goForward();
     await heading("Screenshots").waitFor();
+    await options.getByLabel("Search settings").fill("full page");
+    await options
+      .getByRole("button", { name: /Full-page capture shortcut/ })
+      .click();
+    await options.waitForFunction(
+      () => document.activeElement?.id === "full-page-capture-method",
+    );
+    const captureControls = options.getByRole("group", {
+      name: "Full-page capture",
+    });
+    const method = captureControls.getByRole("combobox", {
+      name: "Capture method",
+    });
+    const output = captureControls.getByRole("combobox", {
+      name: "After capture",
+    });
+    await options.setViewportSize({ width: 1440, height: 900 });
+    const methodWide = await method.boundingBox();
+    const outputWide = await output.boundingBox();
+    assert.ok(
+      methodWide &&
+        outputWide &&
+        outputWide.x > methodWide.x + methodWide.width + 4,
+    );
+    await captureControls.getByText("Download access", { exact: true }).click();
+    await captureControls
+      .getByRole("button", { name: "Allow PDF and PNG downloads" })
+      .waitFor();
+    await captureControls.getByText("Download access", { exact: true }).click();
+    assert.equal(
+      await captureControls
+        .getByRole("button", { name: "Allow PDF and PNG downloads" })
+        .isVisible(),
+      false,
+    );
     await options.setViewportSize({ width: 390, height: 640 });
+    const methodNarrow = await method.boundingBox();
+    const outputNarrow = await output.boundingBox();
+    assert.ok(
+      methodNarrow &&
+        outputNarrow &&
+        outputNarrow.y > methodNarrow.y + methodNarrow.height,
+    );
     assert.ok(
       await options.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
+    );
+    const browse = options.getByRole("button", { name: "Browse settings" });
+    assert.equal(await nav.isVisible(), false);
+    await browse.click();
+    await nav.getByRole("link", { name: "Quick Bookmark" }).click();
+    const bookmarkHeading = heading("Quick Bookmark");
+    await bookmarkHeading.waitFor();
+    assert.equal(await nav.isVisible(), false);
+    await options.waitForFunction(
+      () => document.activeElement?.textContent === "Quick Bookmark",
     );
     await popup.setViewportSize({ width: 390, height: 430 });
     assert.ok(

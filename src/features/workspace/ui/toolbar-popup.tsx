@@ -266,15 +266,27 @@ export function ToolbarPopup({
           className="action-pane curated-popup"
           aria-label="Toolbar popup items"
         >
-          {!items.length && (
-            <button
-              type="button"
-              onClick={() => {
-                void openOptions("Toolbar popup").catch(help);
-              }}
-            >
-              Customize popup
-            </button>
+          {!hasVisibleItem && !contextPending && (
+            <section className="popup-empty">
+              <h1>
+                {prefs?.popupItems.length
+                  ? "No actions for this tab"
+                  : "Make this popup yours"}
+              </h1>
+              <p className="muted">
+                {prefs?.popupItems.length
+                  ? "Choose Command palette to find other actions, or customize the items shown here."
+                  : "Add the actions you use often. Open Command palette to try an action now."}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  void openOptions("Toolbar popup").catch(help);
+                }}
+              >
+                Customize popup
+              </button>
+            </section>
           )}
           {items.map((id) => {
             if (prefs && isPopupTool(id)) {

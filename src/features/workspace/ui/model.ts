@@ -129,6 +129,11 @@ export const settings = [
     control: "shortcut-history",
   },
   {
+    label: "Full-page capture shortcut",
+    page: "Screenshots",
+    control: "full-page-capture-method",
+  },
+  {
     label: "Screenshot URL label",
     page: "Screenshots",
     control: "screenshotLabelCorner",

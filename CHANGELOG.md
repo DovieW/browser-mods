@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.8.18 — 2026-11-30
+
+- Explain how to get started with the toolbar popup or recover when its saved actions do not apply to the current tab.
+- Clarify what the command palette searches, distinguish settings results, and return from tab search before leaving the palette.
+- Keep the current Options page in view on narrow windows and show recorder setup ahead of unavailable system metrics.
+- Group full-page screenshot setup, put download access with export recovery, and separate crop controls from export actions.
+
 ## 0.8.17 — 2026-11-30
 
 - Add fast and scrolling full-page screenshot methods to the command palette and toolbar mini view. Assign one shortcut and choose whether it shows actions, copies quietly, or opens the crop editor.

@@ -55,16 +55,19 @@ function Result({ info }: { info: CapturePanel }) {
       )}
       {info.phase === "ready" && (
         <div className="popup-mini-actions">
-          <select
-            aria-label="PDF layout"
-            value={layout}
-            onChange={(event) => {
-              setLayout(event.currentTarget.value);
-            }}
-          >
-            <option value="screenshot-pdf">Screenshot appearance</option>
-            <option value="print-pdf">Searchable print layout</option>
-          </select>
+          <label className="field result-pdf-layout">
+            PDF layout
+            <select
+              aria-label="PDF layout"
+              value={layout}
+              onChange={(event) => {
+                setLayout(event.currentTarget.value);
+              }}
+            >
+              <option value="screenshot-pdf">Screenshot appearance</option>
+              <option value="print-pdf">Searchable print layout</option>
+            </select>
+          </label>
           <button
             disabled={busy}
             onClick={() => {

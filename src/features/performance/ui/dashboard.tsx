@@ -437,34 +437,45 @@ function Dashboard() {
         className="perf-metrics"
         aria-label="Latest system and browser metrics"
       >
-        {metric("System CPU", latest?.systemCpu, pct, "Total machine capacity")}
-        {metric(
-          "Chrome CPU",
-          latest?.chromeCpu,
-          pct,
-          latest
-            ? `${latest.chromeProcesses} observed processes`
-            : "Total machine capacity",
-        )}
-        {metric(
-          "Available RAM",
-          latest?.ramAvailable,
-          bytes,
-          latest ? `of ${bytes(latest.ramTotal)} physical memory` : undefined,
-        )}
-        {metric(
-          "Chrome resident memory",
-          latest?.chromeResident,
-          bytes,
-          windows ? "Sum of working sets" : "Sum of RSS",
-        )}
-        {metric(
-          windows ? "Pagefile used" : "Swap used",
-          windows ? latest?.pagefilePercent : latest?.swapUsed,
-          windows ? pct : bytes,
-          latest && !windows && latest.swapTotal
-            ? `of ${bytes(latest.swapTotal)} configured`
-            : undefined,
+        {(!aboutHelper || latest) && (
+          <>
+            {metric(
+              "System CPU",
+              latest?.systemCpu,
+              pct,
+              "Total machine capacity",
+            )}
+            {metric(
+              "Chrome CPU",
+              latest?.chromeCpu,
+              pct,
+              latest
+                ? `${latest.chromeProcesses} observed processes`
+                : "Total machine capacity",
+            )}
+            {metric(
+              "Available RAM",
+              latest?.ramAvailable,
+              bytes,
+              latest
+                ? `of ${bytes(latest.ramTotal)} physical memory`
+                : undefined,
+            )}
+            {metric(
+              "Chrome resident memory",
+              latest?.chromeResident,
+              bytes,
+              windows ? "Sum of working sets" : "Sum of RSS",
+            )}
+            {metric(
+              windows ? "Pagefile used" : "Swap used",
+              windows ? latest?.pagefilePercent : latest?.swapUsed,
+              windows ? pct : bytes,
+              latest && !windows && latest.swapTotal
+                ? `of ${bytes(latest.swapTotal)} configured`
+                : undefined,
+            )}
+          </>
         )}
         {metric(
           "Open tabs",

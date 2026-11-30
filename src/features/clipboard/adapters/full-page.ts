@@ -648,7 +648,7 @@ export function createFullPage(
       if (!granted)
         return {
           status:
-            "Allow PDF and PNG downloads in Screenshots settings, then try again.",
+            "Open Download access in Screenshots settings, allow PDF and PNG downloads, then try again.",
         };
       watchDownloads();
       try {

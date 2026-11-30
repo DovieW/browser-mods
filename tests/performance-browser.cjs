@@ -301,6 +301,14 @@ const { chromium } = require("playwright");
       await dashboard
         .getByRole("button", { name: "Connect desktop helper" })
         .waitFor();
+      const metrics = dashboard.locator(
+        'dl[aria-label="Latest system and browser metrics"]',
+      );
+      assert.equal(
+        await metrics.getByText("System CPU", { exact: true }).count(),
+        0,
+      );
+      await metrics.getByText("Open tabs", { exact: true }).waitFor();
     }
 
     await dashboard

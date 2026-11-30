@@ -373,13 +373,25 @@ kbd {
   border: 0;
 }
 
+.settings-nav-toggle {
+  display: none;
+}
+
 @media (max-width: 540px) {
   .settings-layout {
     grid-template-columns: minmax(0, 1fr);
   }
+  .settings-nav-toggle {
+    display: block;
+    justify-self: start;
+    margin-top: 12px;
+  }
+  .settings-layout nav[data-compact-open="false"] {
+    display: none;
+  }
   .settings-layout nav {
     position: static;
-    max-height: none;
+    max-height: min(55dvh, 25rem);
     border-right: 0;
     border-bottom: 1px solid var(--workspace-border);
   }
@@ -404,12 +416,62 @@ kbd {
   }
 }
 
-.screenshot-label-settings {
+.settings-group {
   min-width: 0;
   margin: 0 0 1rem;
   padding: 0.75rem;
   border: 1px solid var(--border, #30363d);
   border-radius: 8px;
+}
+
+.settings-group > legend {
+  font-weight: 650;
+}
+.settings-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 12px;
+  max-width: 42rem;
+}
+.settings-field-grid .field {
+  margin: 4px 0;
+  align-self: start;
+}
+.settings-disclosure {
+  margin-top: 12px;
+}
+.settings-disclosure > summary {
+  cursor: pointer;
+}
+.popup-empty {
+  max-width: 30rem;
+}
+.popup-empty h1 {
+  margin-bottom: 4px;
+}
+.popup-empty p {
+  margin-bottom: 12px;
+}
+
+.result-pdf-layout {
+  margin: 0;
+}
+.crop-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.crop-fields label {
+  display: grid;
+  gap: 3px;
+  width: min(5rem, 25%);
+}
+.crop-fields button,
+.crop-actions button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
 }
 
 .screenshot-label-controls {

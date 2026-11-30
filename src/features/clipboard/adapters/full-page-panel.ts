@@ -24,6 +24,9 @@ export function showCapturePanel(info: CapturePanel) {
     strong { font-size:15px; } p { margin:6px 0 10px; overflow-wrap:anywhere; }
     button,select { font:inherit; color:inherit; background:#232c37; border:1px solid #627184; border-radius:5px;
       padding:5px 8px; margin:2px; cursor:pointer; }
+    .controls { display:flex; flex-wrap:wrap; align-items:end; gap:6px; }
+    label { display:grid; gap:3px; font-size:12px; }
+    .controls button,.controls select { margin:0; }
     button:focus-visible,select:focus-visible { outline:2px solid #90c8ff; }
     button:disabled { opacity:.6; cursor:wait; } [data-close] { float:right; padding:0 6px; }
     @media print { :host { display:none !important; } }
@@ -48,6 +51,7 @@ export function showCapturePanel(info: CapturePanel) {
     }
   };
   const controls = document.createElement("div");
+  controls.className = "controls";
   function button(label: string, action: string | (() => string)) {
     const element = document.createElement("button");
     element.type = "button";
@@ -119,7 +123,9 @@ export function showCapturePanel(info: CapturePanel) {
       option.textContent = label ?? "";
       layout.append(option);
     }
-    controls.append(layout);
+    const format = document.createElement("label");
+    format.append("PDF layout", layout);
+    controls.append(format);
     button("Save PDF & copy path", () => layout.value);
     button("Open crop editor", "editor");
   }

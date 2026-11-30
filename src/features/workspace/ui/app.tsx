@@ -323,6 +323,7 @@ function App({
       ...settings.map((s) => ({
         id: `setting-${s.control}`,
         label: s.label,
+        detail: `Options → ${s.page}`,
         group: "Settings",
         run: () => openOptions(s.page + "|" + s.control),
       })),
@@ -423,6 +424,22 @@ function App({
       results.length ? (index + offset + results.length) % results.length : 0,
     );
   }
+  function goBack() {
+    if (backToToolbar && (!scope || scope === initialScope)) {
+      backToToolbar();
+    } else if (scope) {
+      setScope("");
+      setQuery("");
+      input.current?.focus();
+    } else close();
+  }
+  const searchPlaceholder = scope
+    ? `Search ${scope}…`
+    : prefs.searchMode === "everything"
+      ? "Search actions, settings, tabs, and bookmarks…"
+      : prefs.searchMode === "commands"
+        ? "Search actions…"
+        : "Search actions and settings…";
   useHotkeys(
     [
       {
@@ -441,9 +458,7 @@ function App({
         hotkey: "Escape",
         callback: () => {
           if (query) setQuery("");
-          else if (backToToolbar) backToToolbar();
-          else if (scope) setScope("");
-          else close();
+          else goBack();
         },
       },
     ],
@@ -485,20 +500,7 @@ function App({
       ) : (
         <>
           <header className="workspace-toolbar">
-            {(scope || backToToolbar) && (
-              <button
-                onClick={() => {
-                  if (backToToolbar) backToToolbar();
-                  else {
-                    setScope("");
-                    setQuery("");
-                    input.current?.focus();
-                  }
-                }}
-              >
-                Back
-              </button>
-            )}
+            {(scope || backToToolbar) && <button onClick={goBack}>Back</button>}
             <Input
               ref={input}
               id="search"
@@ -510,7 +512,7 @@ function App({
               aria-activedescendant={
                 results[selected] ? `result-${selected}` : undefined
               }
-              placeholder={scope ? `Search ${scope}…` : "Search actions…"}
+              placeholder={searchPlaceholder}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -602,7 +604,7 @@ function App({
                 ))}
               </div>
               {!results.length && (
-                <p className="muted">
+                <p className="muted" role="status">
                   {bookmarkScope
                     ? !bookmarksEnabled
                       ? "Quick Bookmark is disabled."
@@ -611,7 +613,9 @@ function App({
                         : library
                           ? "No matches."
                           : "Allow bookmarks access to use this picker."
-                    : "No matching actions."}
+                    : scope === "tabs"
+                      ? "No matching tabs."
+                      : "No matches. Try a shorter search."}
                 </p>
               )}
               {bookmarkScope === "bookmarks" && results.length > 0 && (

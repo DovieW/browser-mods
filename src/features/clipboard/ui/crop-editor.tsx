@@ -150,16 +150,13 @@ function CropEditor({ id }: { id: string }) {
         }}
       >
         <h1>Crop screenshot</h1>
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 8,
-            alignItems: "end",
-          }}
-        >
+        <p className="muted">
+          {preview.width} × {preview.height} px · Drag on the preview or enter
+          crop bounds.
+        </p>
+        <div className="crop-fields" role="group" aria-label="Crop bounds">
           {(["x", "y", "width", "height"] as const).map((key) => (
-            <label key={key} style={{ width: 86 }}>
+            <label key={key}>
               {key === "x"
                 ? "Left"
                 : key === "y"
@@ -169,7 +166,6 @@ function CropEditor({ id }: { id: string }) {
                     : "Height"}
               <input
                 type="number"
-                style={{ width: "100%" }}
                 min={key === "x" || key === "y" ? 0 : 1}
                 value={crop[key]}
                 onChange={(event) => {
@@ -178,6 +174,15 @@ function CropEditor({ id }: { id: string }) {
               />
             </label>
           ))}
+          <button
+            onClick={() => {
+              setBox(all(preview));
+            }}
+          >
+            <RotateCcw size={16} /> Reset
+          </button>
+        </div>
+        <div className="settings-actions crop-actions">
           <button
             disabled={busy}
             onClick={() => {
@@ -212,18 +217,8 @@ function CropEditor({ id }: { id: string }) {
               Copy saved path
             </button>
           )}
-          <button
-            onClick={() => {
-              setBox(all(preview));
-            }}
-          >
-            <RotateCcw size={16} /> Reset
-          </button>
         </div>
-        <p role="status">
-          {feedback ||
-            `${preview.width} × ${preview.height} px · Drag to select a crop`}
-        </p>
+        {feedback && <p role="status">{feedback}</p>}
       </header>
       <div
         aria-label="Screenshot preview"
@@ -283,7 +278,14 @@ export function mountCropEditor() {
     id.success ? (
       <CropEditor id={id.data} />
     ) : (
-      <p role="status">No screenshot selected.</p>
+      <main style={{ padding: 22 }}>
+        <h1>Crop screenshot</h1>
+        <p role="status">No screenshot selected.</p>
+        <p>
+          Capture a full page, then choose Open crop editor from the screenshot
+          actions.
+        </p>
+      </main>
     ),
   );
   window.addEventListener(

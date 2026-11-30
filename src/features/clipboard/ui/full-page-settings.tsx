@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Select } from "../../../ui/select";
 import {
   allowScreenshotDownloads,
   hasScreenshotDownloads,
@@ -15,13 +16,15 @@ export function FullPageSettings({
   output,
   setMode,
   setOutput,
-  shortcutsLink,
+  shortcut,
+  editShortcut,
 }: {
   mode: CaptureMode;
   output: CaptureOutput;
   setMode: (mode: CaptureMode) => void;
   setOutput: (output: CaptureOutput) => void;
-  shortcutsLink: string;
+  shortcut: string;
+  editShortcut: () => void;
 }) {
   const [downloadAccess, setDownloadAccess] = useState<boolean>();
   const [accessError, setAccessError] = useState("");
@@ -37,65 +40,88 @@ export function FullPageSettings({
     };
   }, []);
   return (
-    <fieldset>
-      <legend>Full-page screenshot shortcut</legend>
-      <label>
-        Capture method
-        <select
-          value={mode}
-          onChange={(event) => {
-            const value = captureModes.find(
-              (entry) => entry === event.currentTarget.value,
-            );
-            if (value) setMode(value);
-          }}
-        >
-          <option value="fast">Fast</option>
-          <option value="scroll">Scroll and stitch</option>
-        </select>
-      </label>
-      <label>
-        After capture
-        <select
-          value={output}
-          onChange={(event) => {
-            const value = captureOutputs.find(
-              (entry) => entry === event.currentTarget.value,
-            );
-            if (value) setOutput(value);
-          }}
-        >
-          <option value="actions">Copy and show actions</option>
-          <option value="quiet">Copy quietly</option>
-          <option value="editor">Open crop editor</option>
-        </select>
-      </label>
+    <fieldset className="settings-group">
+      <legend>Full-page capture</legend>
       <p>
-        <a href={shortcutsLink}>Assign the Capture full page shortcut</a>
+        Run Fast full-page capture or Scroll and stitch full page from the
+        command palette. Use the options below to set what your shortcut does.
       </p>
-      {downloadAccess === false && (
-        <button
-          type="button"
-          onClick={() => {
-            setAccessError("");
-            void allowScreenshotDownloads()
-              .then((granted) => {
-                setDownloadAccess(granted);
-                if (!granted) setAccessError("Download access was declined.");
-              })
-              .catch(() => {
-                setAccessError("Download access could not be requested.");
-              });
-          }}
-        >
-          Allow PDF and PNG downloads
-        </button>
-      )}
-      {accessError && <p role="alert">{accessError}</p>}
+      <div className="settings-field-grid">
+        <div className="field">
+          <label htmlFor="full-page-capture-method">Capture method</label>
+          <Select
+            id="full-page-capture-method"
+            value={mode}
+            options={[
+              ["fast", "Fast"],
+              ["scroll", "Scroll and stitch"],
+            ]}
+            onValueChange={(value) => {
+              const next = captureModes.find((entry) => entry === value);
+              if (next) setMode(next);
+            }}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="full-page-output">After capture</label>
+          <Select
+            id="full-page-output"
+            value={output}
+            options={[
+              ["actions", "Copy and show actions"],
+              ["quiet", "Copy quietly"],
+              ["editor", "Open crop editor"],
+            ]}
+            onValueChange={(value) => {
+              const next = captureOutputs.find((entry) => entry === value);
+              if (next) setOutput(next);
+            }}
+          />
+        </div>
+      </div>
       <p className="muted">
-        Fast capture briefly uses Chrome’s debugger on the current tab. Scroll
-        and stitch can load more of a lazy-loading page.
+        Fast uses Chrome’s debugger briefly. Scroll and stitch can load content
+        that appears only as you scroll.
       </p>
+      <div className="settings-actions">
+        {shortcut && (
+          <span>
+            Capture full page <kbd>{shortcut}</kbd>
+          </span>
+        )}
+        <button type="button" onClick={editShortcut}>
+          {shortcut ? "Change capture shortcut" : "Assign capture shortcut"}
+        </button>
+      </div>
+      {downloadAccess === false && (
+        <details className="settings-disclosure">
+          <summary>Download access</summary>
+          <p className="muted">
+            Browser Mods asks for access when you save a PDF or PNG. You can
+            also grant access here.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setAccessError("");
+              void allowScreenshotDownloads()
+                .then((granted) => {
+                  setDownloadAccess(granted);
+                  if (!granted) setAccessError("Download access was declined.");
+                })
+                .catch(() => {
+                  setAccessError("Download access could not be requested.");
+                });
+            }}
+          >
+            Allow PDF and PNG downloads
+          </button>
+          {accessError && <p role="alert">{accessError}</p>}
+        </details>
+      )}
+      {downloadAccess === true && (
+        <p className="muted">PDF and PNG downloads allowed.</p>
+      )}
     </fieldset>
   );
 }

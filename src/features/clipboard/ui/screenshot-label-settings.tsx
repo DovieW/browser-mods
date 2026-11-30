@@ -35,7 +35,7 @@ export function ScreenshotLabelSettings({ style, save }: Props) {
     sample.length > limit ? sample.slice(0, limit - 1) + "…" : sample;
 
   return (
-    <fieldset className="screenshot-label-settings">
+    <fieldset className="settings-group">
       <legend>Screenshot URL label</legend>
       <div className="screenshot-label-controls">
         <div className="screenshot-label-control">

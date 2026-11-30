@@ -35,7 +35,7 @@ export type OptionsProps = {
   setNotice: (s: string) => void;
   actions: Result[];
 };
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { parsePreferences, type Preferences } from "../domain/preferences";
 import type { WorkspacePort } from "../adapters/browser";
 import {
@@ -82,6 +82,8 @@ export function Options({
   );
   const { page, control } = route;
   const [shortcutQuery, setShortcutQuery] = useState("");
+  const [compactNavigationOpen, setCompactNavigationOpen] = useState(false);
+  const pageHeading = useRef<HTMLHeadingElement>(null);
   const [muting, setMuting] = useState(false);
   const sectionFor = (target: string) =>
     Object.entries(optionsSections).find(([, leaves]) =>
@@ -224,6 +226,18 @@ export function Options({
   const feature = Object.entries(featureRoutes).find(
     ([, [, name]]) => name === page,
   );
+  const searchTerms = query
+    .toLowerCase()
+    .trim()
+    .split(/[\s-]+/)
+    .filter(Boolean);
+  const matchingSettings = searchTerms.length
+    ? settings.filter(({ label, page }) => {
+        const text = `${label} ${page}`.toLowerCase();
+        return searchTerms.every((term) => text.includes(term));
+      })
+    : [];
+
   return (
     <>
       <header className="settings-header">
@@ -240,7 +254,23 @@ export function Options({
         />
       </header>
       <div className="settings-layout">
-        <nav aria-label="Options sections" className="navigation">
+        <button
+          type="button"
+          className="settings-nav-toggle"
+          aria-controls="options-navigation"
+          aria-expanded={compactNavigationOpen}
+          onClick={() => {
+            setCompactNavigationOpen((open) => !open);
+          }}
+        >
+          Browse settings
+        </button>
+        <nav
+          id="options-navigation"
+          aria-label="Options sections"
+          className="navigation"
+          data-compact-open={compactNavigationOpen}
+        >
           {Object.entries(optionsSections).map(([section, children], index) => {
             const open = expanded.includes(section);
             const id = `settings-group-${index}`;
@@ -277,6 +307,12 @@ export function Options({
                         aria-current={page === child ? "page" : undefined}
                         onClick={() => {
                           setQuery("");
+                          if (compactNavigationOpen) {
+                            setCompactNavigationOpen(false);
+                            requestAnimationFrame(() =>
+                              pageHeading.current?.focus(),
+                            );
+                          }
                         }}
                       >
                         {child}
@@ -291,33 +327,28 @@ export function Options({
         <main>
           {query.trim() ? (
             <section aria-label="Settings results">
-              {settings
-                .filter((entry) =>
-                  `${entry.label} ${entry.page}`
-                    .toLowerCase()
-                    .includes(query.trim().toLowerCase()),
-                )
-                .map((entry) => (
-                  <button
-                    className="feature-link"
-                    key={entry.control}
-                    onClick={() => {
-                      navigate(entry.page, entry.control);
-                    }}
-                  >
-                    {entry.label}
-                    <small>{entry.page}</small>
-                  </button>
-                ))}
-              {!settings.some((entry) =>
-                `${entry.label} ${entry.page}`
-                  .toLowerCase()
-                  .includes(query.trim().toLowerCase()),
-              ) && <p className="muted">No matching settings.</p>}
+              {matchingSettings.map((entry) => (
+                <button
+                  className="feature-link"
+                  key={entry.control}
+                  onClick={() => {
+                    navigate(entry.page, entry.control);
+                  }}
+                >
+                  {entry.label}
+                  <small>{entry.page}</small>
+                </button>
+              ))}
+              {!matchingSettings.length && (
+                <p className="muted" role="status">
+                  No matching settings.
+                </p>
+              )}
             </section>
           ) : (
             <>
               <h2
+                ref={pageHeading}
                 id={
                   {
                     "Keyboard shortcuts": "shortcut-settings",
@@ -576,7 +607,14 @@ export function Options({
                     setOutput={(output) =>
                       void save("fullPageOutput", output).catch(fail)
                     }
-                    shortcutsLink={optionsHash("Keyboard shortcuts")}
+                    shortcut={
+                      allActions.find(
+                        ({ id }) => id === "copy-full-page-screenshot",
+                      )?.key ?? ""
+                    }
+                    editShortcut={() => {
+                      void port.editKeys().catch(fail);
+                    }}
                   />
                   <ScreenshotLabelSettings
                     style={prefs}
@@ -683,6 +721,7 @@ export function Options({
                               .revoke([o])
                               .then(() => {
                                 setOrigins(origins.filter((x) => x !== o));
+                                setNotice(`Revoked site access for ${o}.`);
                               })
                               .catch(fail);
                           }}
