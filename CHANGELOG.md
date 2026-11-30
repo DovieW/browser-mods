@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.11 — 2026-11-29
+
+- Restore preferred shortcut hints in Chrome’s extension shortcut descriptions on the signed update feed.
+
 ## 0.8.10 — 2026-11-29
 
 - Put the Options gear to the right of the Chrome extension details wrench.

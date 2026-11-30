@@ -11,7 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const directory = resolve(
@@ -128,6 +128,10 @@ async function pack(work, manifest, feed) {
   );
   if (packed.version !== manifest.version || packed.update_url !== feed)
     throw Error("Packed manifest has the wrong release metadata.");
+  if (!isDeepStrictEqual(packed.commands, generated.commands))
+    throw Error(
+      "Packed command descriptions or defaults differ from the build.",
+    );
   return crx;
 }
 
@@ -211,6 +215,15 @@ async function release() {
       "Manifest and package versions must match and be valid Chrome versions.",
     );
   const feed = `${config.origin}/browser-mods/updates.xml`;
+  if (process.env.BROWSER_MODS_SHORTCUT_LABELS === undefined) {
+    const labels = join(directory, "shortcut-labels.json");
+    try {
+      await fs.access(labels, constants.R_OK);
+      process.env.BROWSER_MODS_SHORTCUT_LABELS = labels;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
   let previous = null;
   if (values.prepare) {
     run("npm", ["run", "build"]);
