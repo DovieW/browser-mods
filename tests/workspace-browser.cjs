@@ -93,10 +93,10 @@ const path = require("node:path");
     await popup
       .getByRole("button", { name: "Command palette", exact: true })
       .click();
-    const paletteSearch = popup.getByRole("combobox", {
+    const fullPageSearch = popup.getByRole("combobox", {
       name: "Search Browser Mods",
     });
-    await paletteSearch.fill("full-page");
+    await fullPageSearch.fill("full");
     await popup
       .getByRole("option", { name: /Fast full-page capture/ })
       .waitFor();
