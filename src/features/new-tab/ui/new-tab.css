@@ -122,6 +122,13 @@ a:hover {
 }
 .profile {
   border: 1px solid #30363d;
+  background: #161b22;
+}
+.profile svg {
+  inline-size: 1.35rem;
+  block-size: 1.35rem;
+  fill: currentColor;
+  stroke: none;
 }
 #products {
   inset: 4.25rem 1.35rem auto auto;

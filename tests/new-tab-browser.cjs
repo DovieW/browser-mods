@@ -97,6 +97,12 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       .getByRole("img", { name: "ChatGPT", exact: true })
       .evaluate((logo) => logo.decode());
     assert.equal(await page.locator(".composer img, footer").count(), 0);
+    const profile = page.getByRole("link", { name: "ChatGPT Settings" });
+    assert.equal(
+      await profile.getAttribute("href"),
+      "https://chatgpt.com/settings",
+    );
+    await profile.locator("svg").waitFor();
     await prompt.focus();
     assert.equal(
       await prompt.evaluate((input) => getComputedStyle(input).outlineStyle),
