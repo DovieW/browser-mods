@@ -1,3 +1,5 @@
+import { captureId } from "../../../contracts/full-page-messages";
+import { readExport } from "./full-page-store";
 import {
   parseScreenshotLabel,
   type ScreenshotLabelStyle,
@@ -24,6 +26,7 @@ export function registerOffscreen() {
     const message = raw as {
       target?: unknown;
       type?: unknown;
+      id?: unknown;
       dataUrl?: unknown;
       secondDataUrl?: unknown;
       secondUrl?: unknown;
@@ -33,6 +36,38 @@ export function registerOffscreen() {
     };
     if (message.target !== "offscreen" || sender.id !== chrome.runtime.id)
       return;
+    if (
+      typeof message.type === "string" &&
+      [
+        "full-page-copy",
+        "full-page-export-url",
+        "full-page-pdf",
+        "full-page-release",
+      ].includes(message.type)
+    ) {
+      const parsed = captureId.safeParse(message.id);
+      if (!parsed.success) return false;
+      const id = parsed.data;
+      if (message.type === "full-page-release") {
+        releaseExport(id);
+        respond({ ok: true });
+        return;
+      }
+      void (async () => {
+        if (message.type === "full-page-pdf") {
+          const { screenshotPdf } = await import("./full-page-pdf");
+          return { ok: true, url: exportUrl(id, await screenshotPdf(id)) };
+        }
+        const blob = await readExport(id);
+        if (!blob) return { ok: false };
+        return message.type === "full-page-copy"
+          ? { ok: await copyImage(blob) }
+          : { ok: true, url: exportUrl(id, blob) };
+      })().then(respond, () => {
+        respond({ ok: false });
+      });
+      return true;
+    }
     if (message.type === "copy-image" || message.type === "prepare-image") {
       if (
         typeof message.dataUrl !== "string" ||
@@ -181,4 +216,25 @@ async function copyImage(image: Blob) {
     clearTimeout(timer);
     if (!copied) release();
   }
+}
+
+const exportUrls = new Map<
+  string,
+  { url: string; timeout: ReturnType<typeof setTimeout> }
+>();
+function releaseExport(id: string) {
+  const entry = exportUrls.get(id);
+  if (!entry) return;
+  URL.revokeObjectURL(entry.url);
+  clearTimeout(entry.timeout);
+  exportUrls.delete(id);
+}
+function exportUrl(id: string, blob: Blob) {
+  releaseExport(id);
+  const url = URL.createObjectURL(blob);
+  const timeout = setTimeout(() => {
+    releaseExport(id);
+  }, 15 * 60_000);
+  exportUrls.set(id, { url, timeout });
+  return url;
 }

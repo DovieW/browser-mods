@@ -12,6 +12,9 @@ export function createBrowserPort(api: typeof chrome) {
     ...api,
     // Chrome exposes optional APIs when permission changes, even while the
     // service worker stays alive.
+    get downloads() {
+      return api.downloads;
+    },
     get bookmarks() {
       return api.bookmarks;
     },

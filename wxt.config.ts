@@ -3,7 +3,11 @@ import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { defineConfig } from "wxt";
 import sourceManifest from "./manifest.json";
-import { browserCommandId, commands } from "./src/core/actions/catalog";
+import {
+  browserCommandId,
+  commands,
+  isAssignableCommand,
+} from "./src/core/actions/catalog";
 import { validateShortcutSnapshot } from "./src/features/shortcut-setup/adapters/snapshots";
 import { verifyOutput } from "./scripts/checks/wxt-output.mjs";
 
@@ -15,8 +19,9 @@ const preferred = labelsPath
   : {};
 
 const manifestCommands = Object.fromEntries(
-  Object.entries(commands).map(
-    ([id, { shortcutGroup, description, ...binding }]) => [
+  Object.entries(commands)
+    .filter(([id]) => isAssignableCommand(id))
+    .map(([id, { shortcutGroup, description, ...binding }]) => [
       browserCommandId(id, shortcutGroup),
       {
         ...binding,
@@ -24,8 +29,7 @@ const manifestCommands = Object.fromEntries(
           .filter(Boolean)
           .join(" - "),
       },
-    ],
-  ),
+    ]),
 );
 
 export default defineConfig({

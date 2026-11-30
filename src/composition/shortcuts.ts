@@ -1,5 +1,5 @@
 import { authorizeLauncher } from "../features/workspace/public";
-import { commands } from "../core/actions/catalog";
+import { isAssignableCommand } from "../core/actions/catalog";
 import { listenerScope } from "../platform/chrome/listeners";
 import { createShortcutService } from "../core/shortcuts/application";
 import { shortcutHistoryPort } from "../platform/storage/shortcut-history";
@@ -37,7 +37,7 @@ export function registerShortcutHistory() {
           if (
             !("command" in message) ||
             typeof message.command !== "string" ||
-            !Object.hasOwn(commands, message.command)
+            !isAssignableCommand(message.command)
           )
             throw Error("Invalid command");
           await adoptAssignment(message.command);

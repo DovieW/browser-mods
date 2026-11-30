@@ -5,7 +5,10 @@ import {
   adoptShortcut,
   readShortcutSetup,
 } from "../../../platform/messaging/shortcuts";
-import { commands } from "../../../core/actions/catalog";
+import { commands, isAssignableCommand } from "../../../core/actions/catalog";
+const shortcuts = Object.entries(commands).filter(([name]) =>
+  isAssignableCommand(name),
+);
 const status = document.querySelector<HTMLElement>("#status");
 const table = document.querySelector<HTMLTableSectionElement>("#shortcuts");
 listen(document.querySelector("#edit"), "click", () => {
@@ -17,7 +20,7 @@ async function refresh(): Promise<void> {
   running = true;
   try {
     const result = await readShortcutSetup();
-    const rows = Object.entries(commands).map(([name, definition]) => {
+    const rows = shortcuts.map(([name, definition]) => {
       const row = document.createElement("tr");
       for (const value of [
         definition.description,

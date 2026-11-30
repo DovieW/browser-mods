@@ -172,6 +172,17 @@ export function PopupMiniView({
             {expanded && action("Switch windows", () => run("switch-windows"))}
           </>
         );
+      case "full-page-screenshots":
+        return (
+          <>
+            {action("Fast full-page capture", () =>
+              actions?.command("copy-full-page-fast"),
+            )}
+            {action("Scroll and stitch full page", () =>
+              actions?.command("copy-full-page-scroll"),
+            )}
+          </>
+        );
       case "screenshot-tools":
         return (
           <>

@@ -1,4 +1,10 @@
 import {
+  captureModes,
+  captureOutputs,
+  type CaptureMode,
+  type CaptureOutput,
+} from "../../../contracts/full-page-screenshot";
+import {
   parseScreenshotLabel,
   screenshotLabelDefaults,
 } from "../../../core/clipboard/screenshot-label";
@@ -26,6 +32,8 @@ export const preferenceDefaults = {
   bookmarkSearchUrls: false,
   ...screenshotLabelDefaults,
   ...chatgptDefaults,
+  fullPageMode: "fast" as CaptureMode,
+  fullPageOutput: "actions" as CaptureOutput,
   pins: ["copy-url", "copy-screenshot", "switch-to-last-tab", "pause-all-tabs"],
   popupItems: [] as string[],
   popupModes: {} as PopupModes,
@@ -65,6 +73,16 @@ export function parsePreferences(value: unknown): Preferences {
   )
     p.bookmarkSearchUrls = value.bookmarkSearchUrls;
   Object.assign(p, parseScreenshotLabel(value));
+  const mode =
+    "fullPageMode" in value
+      ? captureModes.find((entry) => entry === value.fullPageMode)
+      : undefined;
+  const output =
+    "fullPageOutput" in value
+      ? captureOutputs.find((entry) => entry === value.fullPageOutput)
+      : undefined;
+  if (mode) p.fullPageMode = mode;
+  if (output) p.fullPageOutput = output;
   if (
     "chatgptCopyClipboard" in value &&
     typeof value.chatgptCopyClipboard === "boolean"
@@ -134,6 +152,8 @@ export function validatePreferences(value: unknown): boolean {
         ((k === "popupItems" ||
           k === "popupModes" ||
           k === "bookmarkSearchUrls" ||
+          k === "fullPageMode" ||
+          k === "fullPageOutput" ||
           Object.hasOwn(chatgptDefaults, k) ||
           Object.hasOwn(screenshotLabelDefaults, k)) &&
           !Object.hasOwn(value, k)) ||

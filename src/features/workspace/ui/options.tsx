@@ -6,6 +6,7 @@ import {
   SlidersHorizontal,
   Wrench,
 } from "lucide-react";
+import { isAssignableCommand } from "../../../core/actions/catalog";
 import { TabSettingsPanel } from "../../tabs/public-ui";
 import { MiddleClickSearchSettings } from "../../middle-click-search/public-options";
 import { DomainWarningSettings } from "../../domain-warning/public-options";
@@ -17,7 +18,10 @@ import { Input } from "../../../ui/input";
 import { Checkbox } from "../../../ui/checkbox";
 import { Select } from "../../../ui/select";
 import { RdpSettings } from "../../rdp-download/public-ui";
-import { ScreenshotLabelSettings } from "../../clipboard/public-ui";
+import {
+  FullPageSettings,
+  ScreenshotLabelSettings,
+} from "../../clipboard/public-ui";
 import { ChatgptScreenshotOptions } from "../../chatgpt-screenshot/public-options";
 export type OptionsProps = {
   port: WorkspacePort;
@@ -453,6 +457,7 @@ export function Options({
                   {[...workflows, "Shortcuts"].map((name) => {
                     const matches = allActions.filter(
                       (action) =>
+                        isAssignableCommand(action.id) &&
                         (action.id === "open-palette"
                           ? "Shortcuts"
                           : workflow(action)) === name &&
@@ -562,6 +567,17 @@ export function Options({
               )}
               {page === "Screenshots" && (
                 <>
+                  <FullPageSettings
+                    mode={prefs.fullPageMode}
+                    output={prefs.fullPageOutput}
+                    setMode={(mode) =>
+                      void save("fullPageMode", mode).catch(fail)
+                    }
+                    setOutput={(output) =>
+                      void save("fullPageOutput", output).catch(fail)
+                    }
+                    shortcutsLink={optionsHash("Keyboard shortcuts")}
+                  />
                   <ScreenshotLabelSettings
                     style={prefs}
                     save={(key, value) =>

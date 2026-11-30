@@ -12,6 +12,7 @@ jobs:
       - run: npm ci
       - run: npm run verify
       - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get install -y poppler-utils
       - run: npm run test:browser:packaged
       - run: mkdir -p test-results && npm run test:performance
         env:

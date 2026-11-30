@@ -6,6 +6,7 @@ export const popupExamples: Record<PopupTool, PopupData> = {
     summary: "All browser windows",
     details: ["Fresh switch after 1.5 seconds"],
   },
+  "full-page-screenshots": { summary: "" },
   "screenshot-tools": { summary: "Copy the visible page" },
   "quick-bookmark": { summary: "Save this page or find a bookmark" },
   "media-controls": {

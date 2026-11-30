@@ -295,6 +295,13 @@ const path = require("node:path");
       site + "/changed",
     );
     assert.deepEqual(errors, []);
+    await add("Full-page screenshots");
+    await preview
+      .getByText("Fast full-page capture", { exact: true })
+      .waitFor();
+    await preview
+      .getByText("Scroll and stitch full page", { exact: true })
+      .waitFor();
 
     console.log(
       "PASS mini-view previews, sorting, presentation sync, contextual views, permission state, bookmark return, and scoped discard confirmation",

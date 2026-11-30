@@ -883,7 +883,15 @@ const http = require("node:http");
           1,
         );
       await popup.locator("#search").fill("copy");
-      assert.equal(await popup.locator(".shortcut-item").count(), 4);
+      assert.equal(await popup.locator(".shortcut-item").count(), 5);
+      assert.equal(
+        await popup
+          .getByText(
+            "Capture full page using your screenshot shortcut settings",
+          )
+          .count(),
+        1,
+      );
       assert.equal(
         await popup
           .getByText("Attach screenshot to ChatGPT", { exact: true })

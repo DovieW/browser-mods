@@ -107,6 +107,20 @@ export const commands = {
     suggested_key: "Alt+Shift+S",
     description: "Copy a screenshot of the visible page with URL",
   },
+  "copy-full-page-screenshot": {
+    shortcutGroup: "CLIPBOARD",
+    description: "Capture full page using your screenshot shortcut settings",
+  },
+  "copy-full-page-fast": {
+    shortcutGroup: "CLIPBOARD",
+    description: "Fast full-page capture",
+    paletteOnly: true,
+  },
+  "copy-full-page-scroll": {
+    shortcutGroup: "CLIPBOARD",
+    description: "Scroll and stitch full page",
+    paletteOnly: true,
+  },
   "copy-screenshot-plain": {
     shortcutGroup: "CLIPBOARD",
     description: "Copy a screenshot of the visible page without URL",
@@ -143,6 +157,12 @@ export const commands = {
 
 export type CommandId = keyof typeof commands;
 
+export function isAssignableCommand(id: string): id is CommandId {
+  return (
+    Object.hasOwn(commands, id) && !("paletteOnly" in commands[id as CommandId])
+  );
+}
+
 // Chrome sorts by manifest command ID and uses it to remember assignments.
 export function browserCommandId(
   id: string,
@@ -152,10 +172,12 @@ export function browserCommandId(
 }
 
 const internalIds = new Map(
-  Object.entries(commands).map(([id, { shortcutGroup }]) => [
-    browserCommandId(id, shortcutGroup),
-    id,
-  ]),
+  Object.entries(commands)
+    .filter(([id]) => isAssignableCommand(id))
+    .map(([id, { shortcutGroup }]) => [
+      browserCommandId(id, shortcutGroup),
+      id,
+    ]),
 );
 
 export function internalCommandId(browserId: string): string {

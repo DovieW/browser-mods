@@ -4,6 +4,11 @@ export const popupTools = {
     page: "Tab switching",
     section: "Tabs",
   },
+  "full-page-screenshots": {
+    label: "Full-page screenshots",
+    page: "Screenshots",
+    section: "Clipboard",
+  },
   "screenshot-tools": {
     label: "Screenshots",
     page: "Screenshots",

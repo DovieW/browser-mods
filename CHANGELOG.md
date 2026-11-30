@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.8.17 — 2026-11-30
+
+- Add fast and scrolling full-page screenshot methods to the command palette and toolbar mini view. Assign one shortcut and choose whether it shows actions, copies quietly, or opens the crop editor.
+- Export a PDF that preserves the screenshot or a searchable PDF using Chrome's print layout. Copy the absolute path after the file saves.
+
 ## 0.8.16 — 2026-11-30
 
 - Replace the Herdr pane-marking shortcut with a terminal-window option. It raises the most recently used supported terminal and sends Ctrl+V once.

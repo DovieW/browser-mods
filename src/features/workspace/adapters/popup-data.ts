@@ -218,6 +218,8 @@ export async function loadPopupData(
         ],
       };
     }
+    case "full-page-screenshots":
+      return { summary: "" };
     case "screenshot-tools":
       return { summary: "Copy the visible page" };
     case "quick-bookmark":

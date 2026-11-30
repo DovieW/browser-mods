@@ -3,13 +3,15 @@ import {
   type BookmarkScope,
 } from "../../contracts/quick-bookmark";
 
-export async function consumePaletteRequest(): Promise<
-  boolean | BookmarkScope
-> {
-  const value = await chrome.storage.session.get("mods.palette.open");
-  await chrome.storage.session.remove("mods.palette.open");
+export async function consumePaletteRequest(extraKeys: string[]) {
+  const keys = ["mods.palette.open", ...extraKeys];
+  const value = await chrome.storage.session.get(keys);
+  if (Object.keys(value).length) await chrome.storage.session.remove(keys);
   const request: unknown = value["mods.palette.open"];
-  return isBookmarkScope(request) ? request : request === true;
+  const palette: boolean | BookmarkScope = isBookmarkScope(request)
+    ? request
+    : request === true;
+  return { palette, extra: value };
 }
 
 export async function checkLauncher(): Promise<boolean> {

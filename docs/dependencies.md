@@ -63,6 +63,10 @@ Recheck current support, licenses and measured cost at adoption. These candidate
 
 Sources: [React components](https://react.dev/learn), [Radix introduction](https://www.radix-ui.com/primitives/docs/overview/introduction), [Floating UI and Popper](https://floating-ui.com/docs/migration), [Floating UI cleanup](https://floating-ui.com/docs/autoupdate), [TanStack Virtual](https://tanstack.com/virtual/latest/docs/introduction), [framework adapters/core](https://tanstack.com/virtual/latest/docs/installation), [react-window](https://github.com/bvaughn/react-window), [standalone lit-html](https://lit.dev/docs/libraries/standalone-templates/).
 
+## Full-page screenshot exports
+
+Browser Mods pins jsPDF 4.2.1 for compositing PNG strips into paginated, raster PDF files. It is used only by the offscreen document when the user chooses **Screenshot appearance**. HTML rendering, PDF import, and PDF editing are outside this dependency’s use. Chrome renders **Searchable print layout** directly. The browser package grew from 0.97 MB to about 1.83 MB, mostly in the lazily loaded exporter and its upstream optional rendering chunks. [jsPDF release](https://github.com/parallax/jsPDF/releases/tag/v4.2.1)
+
 ## How to keep this actionable
 
 Before implementing runtime validation, overlays, large lists or a UI redesign, consult the corresponding entry above and record adoption or deferral in the feature decision/PR. Update the status here after a real comparison or installation. These recommendations do not install anything automatically and do not make future projects depend on the same libraries.

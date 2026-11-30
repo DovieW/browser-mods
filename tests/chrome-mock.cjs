@@ -378,6 +378,7 @@ function createHarness(options = {}) {
         offscreen = true;
       },
     },
+    alarms: { onAlarm: event(), async clear() {}, async create() {} },
     permissions: {
       onAdded: event(),
       onRemoved: event(),

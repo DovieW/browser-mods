@@ -144,5 +144,6 @@ export function createClipboard(
     takeScreenshot,
     copyImage,
     prepareImage,
+    offscreen,
   };
 }

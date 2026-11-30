@@ -18,15 +18,20 @@ import { createContextService } from "../platform/chrome/context";
 import { commandError, commandErrorCode } from "../core/actions/errors";
 import { createPerformance } from "../features/performance/public";
 import { createTabs, matchesPopupDiscardScope } from "../features/tabs/public";
-import { createClipboard } from "../features/clipboard/public";
+import { createFullPage, createClipboard } from "../features/clipboard/public";
 import { createMedia } from "../features/media/public";
 import { internalCommandId, type CommandId } from "../core/actions/catalog";
 import { CHATGPT_ATTACHMENT_COMMAND } from "../contracts/chatgpt-screenshot";
 import { createChatgptScreenshot } from "../features/chatgpt-screenshot/public";
 
-const domainDiscardCommands = [
+const sourceSensitiveCommands = [
   "discard-domain-tabs",
   "discard-domain-and-subdomain-tabs",
+  CHATGPT_ATTACHMENT_COMMAND,
+  "profile-current-tab",
+  "copy-full-page-screenshot",
+  "copy-full-page-fast",
+  "copy-full-page-scroll",
 ];
 
 export function createWorker(chrome: BrowserPort) {
@@ -57,6 +62,7 @@ export function createWorker(chrome: BrowserPort) {
     readScreenshotLabelStyle,
     tabs.activateWithoutHistory,
   );
+  const fullPage = createFullPage(chrome, clipboard, readPreferences);
   const log = createActionLog(chrome.storage.local);
   const chatgptScreenshot = createChatgptScreenshot(
     chrome,
@@ -80,6 +86,20 @@ export function createWorker(chrome: BrowserPort) {
         ([tab]) => tab,
         () => undefined,
       );
+  }
+  function fullPageHandler(method?: "fast" | "scroll"): CommandHandler {
+    return ({ active }, _granted, source) => {
+      if (
+        !active ||
+        active.pendingUrl ||
+        (source &&
+          (active.id !== source.id ||
+            active.url !== source.url ||
+            active.windowId !== source.windowId))
+      )
+        throw commandError("invalid_target");
+      return fullPage.run(active, method);
+    };
   }
   const handlers: Record<CommandId, CommandHandler> = {
     "open-palette": () => openPalette(chrome),
@@ -133,6 +153,9 @@ export function createWorker(chrome: BrowserPort) {
     "switch-to-last-tab": switchToLastTab,
     "walk-recent-tabs": (context) => walkRecentTabs(context, 1),
     "walk-recent-tabs-forward": (context) => walkRecentTabs(context, -1),
+    "copy-full-page-screenshot": fullPageHandler(),
+    "copy-full-page-fast": fullPageHandler("fast"),
+    "copy-full-page-scroll": fullPageHandler("scroll"),
     "copy-url": clipboard.copyUrls,
     "copy-screenshot": clipboard.copyScreenshot,
     "copy-screenshot-plain": clipboard.copyPlainScreenshot,
@@ -200,10 +223,7 @@ export function createWorker(chrome: BrowserPort) {
     scope.listen(chrome.commands.onCommand, (browserId, tab) => {
       const command = internalCommandId(browserId);
       const capture =
-        (domainDiscardCommands.includes(command) ||
-          command === CHATGPT_ATTACHMENT_COMMAND ||
-          command === "profile-current-tab") &&
-        !tab
+        sourceSensitiveCommands.includes(command) && !tab
           ? captureDiscardSource()
           : undefined;
       // Request in the user gesture, before awaiting context or the command queue.
@@ -243,11 +263,9 @@ export function createWorker(chrome: BrowserPort) {
       const isLauncher = sender.url.startsWith(
         chrome.runtime.getURL("launcher.html"),
       );
-      const domainSource =
+      const commandSource =
         message.type === "run-command" &&
-        (domainDiscardCommands.includes(message.command) ||
-          message.command === CHATGPT_ATTACHMENT_COMMAND ||
-          message.command === "profile-current-tab")
+        sourceSensitiveCommands.includes(message.command)
           ? isLauncher
             ? Promise.resolve(sender.tab)
             : captureDiscardSource()
@@ -322,12 +340,12 @@ export function createWorker(chrome: BrowserPort) {
             message.command === "pause-all-tabs"
               ? await chrome.permissions.contains({ origins: MEDIA_ORIGINS })
               : undefined;
-          const source = domainSource
-            ? await domainSource
+          const source = commandSource
+            ? await commandSource
             : message.command === "mute-all-tabs"
               ? sender.tab
               : undefined;
-          if (domainSource && !source) throw commandError("no_tab");
+          if (commandSource && !source) throw commandError("no_tab");
           await runCommand(message.command, granted, source);
         } else {
           const context = await commandContext();
@@ -378,6 +396,7 @@ export function createWorker(chrome: BrowserPort) {
       });
       return true;
     });
+    fullPage.register(scope);
     feedback.register(scope);
     performance.register(scope);
     chatgptScreenshot.register(scope);
@@ -387,6 +406,7 @@ export function createWorker(chrome: BrowserPort) {
     dispose: () => {
       scope.dispose();
       feedback.dispose();
+      fullPage.dispose();
       tabs.dispose();
     },
     register,
