@@ -125,7 +125,22 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await page.clock.resume();
     const menu = page.getByRole("button", { name: "Open ChatGPT products" });
     await menu.press("Enter");
-    await page.getByRole("link", { name: "Explore GPTs" }).waitFor();
+    const products = page.getByRole("group", { name: "ChatGPT products" });
+    await products.getByRole("link", { name: "Explore GPTs" }).waitFor();
+    assert.equal(await products.getByRole("link").count(), 6);
+    assert.equal(await products.locator("a svg").count(), 6);
+    assert.equal(
+      await products.evaluate(
+        (panel) =>
+          getComputedStyle(panel).gridTemplateColumns.split(" ").length,
+      ),
+      3,
+    );
+    await page.keyboard.press("Tab");
+    assert.equal(
+      await page.evaluate(() => document.activeElement.textContent.trim()),
+      "ChatGPT",
+    );
     await page.keyboard.press("Escape");
     assert.equal(await page.locator("#products").isVisible(), false);
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -136,6 +151,11 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       0,
     );
     await page.setViewportSize({ width: 400, height: 500 });
+    await menu.click();
+    const bounds = await products.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 400);
+    await page.mouse.click(1, 480);
+    await products.waitFor({ state: "hidden" });
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

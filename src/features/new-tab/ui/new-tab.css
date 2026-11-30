@@ -43,8 +43,7 @@ a:hover {
   position: fixed;
   inset: 0;
   z-index: -1;
-  overflow: hidden;
-  opacity: 0.44;
+  overflow: clip;
   pointer-events: none;
 }
 .artwork-sheet {
@@ -78,16 +77,6 @@ a:hover {
   58% {
     opacity: 1;
   }
-}
-.artwork::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    ellipse min(38rem, 53vw) 15rem at 50% 42%,
-    #0d1117 40%,
-    transparent 100%
-  );
 }
 .shortcuts {
   position: absolute;
@@ -131,27 +120,77 @@ a:hover {
   stroke: none;
 }
 #products {
-  inset: 4.25rem 1.35rem auto auto;
+  inset: 4.25rem min(1.35rem, 4vw) auto auto;
   margin: 0;
-  padding: 0.65rem;
+  padding: 0.75rem;
   border: 1px solid #30363d;
-  border-radius: 0.85rem;
-  background: #161b22;
+  border-radius: 1.25rem;
+  background: #111820;
   color: #e6edf3;
-  box-shadow: 0 0.6rem 1.8rem #010409b0;
-  max-inline-size: calc(100vw - 2rem);
+  box-shadow: 0 1rem 2.5rem #010409a0;
+  inline-size: min(21rem, calc(100% - 2 * min(1.35rem, 4vw)));
+  max-block-size: calc(100dvh - 5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 #products:popover-open {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.3rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+.shortcuts:has(#products:popover-open) [popovertarget="products"] {
+  background: #30363d;
+  color: #f0f6fc;
 }
 #products a {
-  padding: 0.65rem 0.8rem;
-  border-radius: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.7rem 0.3rem;
+  border-radius: 0.75rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 500;
 }
-#products a:hover {
-  background-color: #21262d;
+#products a:is(:hover, :focus-visible) {
+  background: #212a35;
+}
+.product-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2.65rem;
+  block-size: 2.65rem;
+  border-radius: 0.85rem;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, #161b22);
+}
+.product-icon svg {
+  inline-size: 1.4rem;
+  block-size: 1.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.product-chat {
+  --accent: #7ee2b7;
+}
+.product-work {
+  --accent: #e5bf82;
+}
+.product-codex {
+  --accent: #b6a5ff;
+}
+.product-images {
+  --accent: #f0a5ce;
+}
+.product-gpts {
+  --accent: #8bd5df;
+}
+.product-api {
+  --accent: #9cbcff;
 }
 main {
   width: min(38rem, calc(100% - 2rem));
