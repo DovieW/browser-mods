@@ -121,3 +121,7 @@ one Ctrl+V. A temporary listener confirms receipt of a trusted PNG paste in the
 same document and expires after the attempt. There is no additional idle work.
 The packaged test exercises a real Chromium paste on a page without a composer
 and checks clipboard fallback when paste is not confirmed.
+
+The standard 15-open popup benchmark on the IdeaPad used Chromium
+153.0.8010.12. Against 0.8.12, first open was 60.0 → 51.0 ms and warm p95
+was 35.8 → 36.7 ms. This one comparison measures popup workload only.
