@@ -53,3 +53,22 @@ export async function selectDesktop(enabled: boolean) {
   }
   await chrome.storage.local.set({ [desktopKey]: enabled });
 }
+
+const codexKey = "mods.chatgptScreenshot.codex";
+
+export async function codexSelected() {
+  return (await chrome.storage.local.get(codexKey))[codexKey] === true;
+}
+
+export async function selectCodex(enabled: boolean) {
+  if (enabled) {
+    await allowBrowserKeyboard();
+    const status = await desktopCommand({
+      action: "codex-candidates",
+      seconds: 1,
+    });
+    if (!status.ok || !status.candidates)
+      throw Error("Codex paste requires desktop helper 0.4.4 on Kubuntu.");
+  }
+  await chrome.storage.local.set({ [codexKey]: enabled });
+}

@@ -125,3 +125,29 @@ and checks clipboard fallback when paste is not confirmed.
 The standard 15-open popup benchmark on the IdeaPad used Chromium
 153.0.8010.12. Against 0.8.12, first open was 60.0 → 51.0 ms and warm p95
 was 35.8 → 36.7 ms. This one comparison measures popup workload only.
+
+In 0.8.14, Browser Mods orders desktop windows, ChatGPT web conversations
+and remembered local Herdr Codex panes by recent activity. It applies the
+same configurable cutoff to all routes. It skips an expired or unavailable
+target before dispatch and stops after a paste with an unknown outcome.
+Desktop focus history stays in KWin memory, bounded to 32 entries.
+Browser keyboard paste uses Chrome tab activation history and validates
+the current document before dispatch.
+
+Codex attachment is an independent per-device opt-in on Kubuntu. A Herdr
+keybinding explicitly remembers the pane, so terminal window focus alone
+cannot nominate a shell, another client's pane, or an SSH destination.
+The helper checks the local Herdr endpoint, terminal identifier, foreground
+Codex process and process start time, and compares the native session ID
+when Herdr reports one. It reads the clipboard only on dispatch, writes a
+private PNG in the user runtime directory and sends a bracketed path paste
+to that pane. It never presses Enter. It keeps up to 32 recent panes, uses
+no new dependencies or browser permissions, and starts no idle watcher.
+Turning off the option stops Chrome from considering Codex destinations.
+The local records age out and are pruned on later requests. Herdr's remote
+clipboard bridge remains available as a manual workflow.
+
+On the IdeaPad, the 15-open disposable Chromium 153.0.8010.12 popup fixture
+measured first open at 127.1 → 135.7 ms and warm p95 at 115.7 → 118.9 ms.
+This comparison measures the popup. A disposable local Herdr session also
+accepted the same bracketed PNG path into the Codex draft as an image.

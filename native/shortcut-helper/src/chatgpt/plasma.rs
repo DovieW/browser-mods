@@ -9,7 +9,8 @@ use std::{
 
 use crate::backend;
 
-const TRACKER: &str = "browser-mods-chatgpt-recency-v2";
+const TRACKER: &str = "browser-mods-chatgpt-recency-v3";
+const PREVIOUS_TRACKER: &str = "browser-mods-chatgpt-recency-v2";
 const LEGACY_TRACKER: &str = "browser-mods-chatgpt-recency";
 const KWIN: &str = "org.kde.KWin";
 const SCRIPTING: &str = "org.kde.kwin.Scripting";
@@ -21,23 +22,30 @@ function chatGPTWindow(window) {
 }
 
 let activeChat = chatGPTWindow(workspace.activeWindow);
-let recent = null;
+let recent = [];
 workspace.windowActivated.connect(window => {
     const next = chatGPTWindow(window);
     if (activeChat && (!next || next.id !== activeChat.id)) {
-        recent = { id: activeChat.id, pid: activeChat.pid, at: Date.now() };
+        const at = Date.now();
+        recent = [{ id: activeChat.id, pid: activeChat.pid, at }, ...recent
+            .filter(entry => entry.id !== activeChat.id && at - entry.at <= 3600000)]
+            .slice(0, 32);
     }
     activeChat = next;
 });
-if (registerShortcut("browser-mods-chatgpt-recency-v2", "Browser Mods ChatGPT window lookup", "", () => {
+if (registerShortcut("browser-mods-chatgpt-recency-v3", "Browser Mods ChatGPT window lookup", "", () => {
     const source = workspace.activeWindow;
-    if (!recent || !source || !source.normalWindow || source.transient ||
+    if (!recent.length || !source || !source.normalWindow || source.transient ||
         !/^google-chrome(-stable)?$/i.test(String(source.resourceClass))) {
         print("BModsChatGPTRecent none");
         return;
     }
-    print("BModsChatGPTRecent " + recent.id + " " + recent.pid + " " + recent.at +
-        " " + String(source.internalId));
+    const windows = workspace.windowList();
+    print("BModsChatGPTRecent " + JSON.stringify(recent
+        .filter(entry => windows.some(window =>
+            String(window.internalId) === entry.id && window.pid === entry.pid))
+        .map(entry => entry.id + " " + entry.pid + " " + entry.at +
+            " " + String(source.internalId))));
 })) print("BModsChatGPTTracker ready");
 "#;
 
@@ -167,19 +175,18 @@ fn unload_tracker(name: &str) -> Result<(), &'static str> {
 }
 
 pub(super) fn track(enabled: bool) -> Result<(), &'static str> {
+    for name in [LEGACY_TRACKER, PREVIOUS_TRACKER] {
+        if scripting("isScriptLoaded", &[name])? == "true" {
+            unload_tracker(name)?;
+        }
+    }
     match (enabled, scripting("isScriptLoaded", &[TRACKER])?.as_str()) {
         (false, "true" | "false") => {
             unload_tracker(TRACKER)?;
-            if scripting("isScriptLoaded", &[LEGACY_TRACKER])? == "true" {
-                unload_tracker(LEGACY_TRACKER)?;
-            }
         }
         (true, "false") => {
             if !backend::ready() {
                 return Err("input_unavailable");
-            }
-            if scripting("isScriptLoaded", &[LEGACY_TRACKER])? == "true" {
-                unload_tracker(LEGACY_TRACKER)?;
             }
             let script = Script::new(TRACKER, TRACKING_SCRIPT)?;
             let started = epoch()?;
@@ -287,7 +294,7 @@ fn chatgpt_process(pid: u32) -> io::Result<bool> {
     Ok(fs::read_link(format!("/proc/{pid}/exe"))?.as_os_str() == "/usr/lib/chatgpt/ChatGPT")
 }
 
-fn observe(seconds: u64) -> Result<Target, &'static str> {
+fn observe(seconds: u64) -> Result<Vec<Target>, &'static str> {
     let requested = epoch()?;
     track(true)?;
     dbus(&[
@@ -297,19 +304,32 @@ fn observe(seconds: u64) -> Result<Target, &'static str> {
         TRACKER,
     ])?;
     let response = reply("BModsChatGPTRecent", requested, 3)?;
-    let target =
-        target(&response, epoch()?.as_millis() as u64, seconds).ok_or("no_recent_chatgpt")?;
-    if !chatgpt_process(target.pid).unwrap_or(false) {
-        return Err("no_recent_chatgpt");
-    }
+    let records =
+        serde_json::from_str::<Vec<String>>(&response).map_err(|_| "no_recent_chatgpt")?;
+    let now = epoch()?.as_millis() as u64;
     if !backend::ready() {
         return Err("input_unavailable");
     }
-    Ok(target)
+    Ok(records
+        .iter()
+        .take(32)
+        .filter_map(|record| target(record, now, seconds))
+        .filter(|target| chatgpt_process(target.pid).unwrap_or(false))
+        .collect())
+}
+
+pub(super) fn candidates(seconds: u64) -> Result<Vec<serde_json::Value>, &'static str> {
+    Ok(observe(seconds)?
+        .into_iter()
+        .map(|target| serde_json::json!({"key":target.id,"at":target.at}))
+        .collect())
 }
 
 pub(super) fn recent(seconds: u64) -> Result<u64, &'static str> {
-    Ok(observe(seconds)?.at)
+    observe(seconds)?
+        .first()
+        .map(|target| target.at)
+        .ok_or("no_recent_chatgpt")
 }
 
 fn active_chrome() -> Result<(String, u64), &'static str> {
@@ -367,10 +387,10 @@ pub(super) fn paste_in_chrome(window: &str, expires: u64) -> Result<(), &'static
     if expires < now || expires - now > 1200 {
         return Err("expired");
     }
-    let (active, confirmed_at) = active_chrome()?;
+    let (active, confirmed_at) = active_chrome().map_err(|_| "target_unavailable")?;
     let now = epoch()?.as_millis() as u64;
     if active != window || !now.checked_sub(confirmed_at).is_some_and(|age| age <= 250) {
-        return Err("focus_unconfirmed");
+        return Err("target_unavailable");
     }
     if now > expires {
         return Err("expired");
@@ -378,15 +398,23 @@ pub(super) fn paste_in_chrome(window: &str, expires: u64) -> Result<(), &'static
     backend::paste()
 }
 
-pub(super) fn paste(seconds: u64, expires: u64, expected: Option<u64>) -> Result<(), &'static str> {
+pub(super) fn paste(
+    seconds: u64,
+    expires: u64,
+    expected: Option<u64>,
+    window: Option<&str>,
+) -> Result<(), &'static str> {
     let now = epoch()?.as_millis() as u64;
     if expires < now || expires - now > 5000 {
         return Err("expired");
     }
-    let target = observe(seconds)?;
-    if expected.is_some_and(|at| at != target.at) {
-        return Err("focus_unconfirmed");
-    }
+    let target = observe(seconds)
+        .map_err(|_| "target_unavailable")?
+        .into_iter()
+        .find(|target| {
+            expected.is_none_or(|at| at == target.at) && window.is_none_or(|id| id == target.id)
+        })
+        .ok_or("target_unavailable")?;
     let expires = expires.min(target.at + seconds * 1000);
     let now = epoch()?;
     let name = format!("browser-mods-chatgpt-focus-{}", std::process::id());
@@ -432,7 +460,7 @@ if (Date.now() <= {expires} && source && String(source.internalId) === "{source}
     let pasted = if focused {
         backend::paste()
     } else {
-        Err("focus_unconfirmed")
+        Err("target_unavailable")
     };
     let _ = scripting("unloadScript", &[&name]);
     pasted

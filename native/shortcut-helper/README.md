@@ -60,6 +60,28 @@ helper verifies that the selected Chrome window is still in front and sends
 Ctrl+V once. Chrome checks that the selected conversation received the PNG paste
 event.
 
+## Attach screenshots in local Herdr Codex panes
+
+With helper 0.4.4, add a Herdr binding that remembers the idle Codex pane
+you are using. The helper checks the pane and foreground Codex process.
+Each remembered pane has its own timestamp and expires according to the
+activity window in Browser Mods.
+
+```toml
+[[keys.command]]
+key = "prefix+shift+i"
+type = "shell"
+command = "~/.local/lib/browser-mods/browser-mods-helper remember-codex"
+description = "remember this Codex draft for a browser screenshot"
+```
+
+In Browser Mods **Features → Screenshots**, enable **Paste into remembered
+local Codex panes**. Use the Herdr binding in the desired Codex pane, return to
+Chrome and invoke the existing **Attach screenshot to ChatGPT** command. The
+helper stages the PNG in the local runtime directory and inserts only the
+image attachment path. It never presses Enter. Remote Herdr panes still
+use their existing clipboard image bridge.
+
 ## Build and release
 
 Run `cargo test --locked` and `cargo build --release --locked` in this directory. A `helper-v*` tag matching `Cargo.toml` builds both platform archives and publishes their SHA-256 checksums. The extension keeps its own version and release tags.

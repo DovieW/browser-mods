@@ -12,7 +12,18 @@ type DesktopRequest =
         | "chatgpt-web-focus";
     }
   | { action: "chatgpt-web-paste"; window: string; expiresAt: number }
-  | { action: "chatgpt-recent"; seconds: number }
+  | {
+      action:
+        "chatgpt-recent" | "chatgpt-desktop-candidates" | "codex-candidates";
+      seconds: number;
+    }
+  | {
+      action: "chatgpt-desktop-paste" | "codex-paste";
+      key: string;
+      seconds: number;
+      expiresAt: number;
+      expectedAt: number;
+    }
   | {
       action: "chatgpt-paste";
       seconds: number;
@@ -26,6 +37,8 @@ const errors = {
   input_unavailable: "chatgpt_desktop_input",
   invalid_request: "chatgpt_desktop_upgrade",
   expired: "chatgpt_desktop_expired",
+  target_unavailable: "chatgpt_desktop_target",
+  codex_paste_uncertain: "codex_paste_uncertain",
 } as const;
 
 type ErrorCode =
@@ -33,9 +46,30 @@ type ErrorCode =
   | "chatgpt_desktop_access"
   | "chatgpt_desktop_host"
   | "chatgpt_desktop_unavailable";
+type NativeCandidate = { key: string; at: number };
+
 type Reply =
-  | { ok: true; at?: number; canCompare?: boolean; window?: string }
-  | { ok: false; error: ErrorCode };
+  | {
+      ok: true;
+      at?: number;
+      canCompare?: boolean;
+      window?: string;
+      candidates?: NativeCandidate[];
+    }
+  | { ok: false; error: ErrorCode; retryable?: boolean };
+
+function isCandidate(value: unknown): value is NativeCandidate {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    "key" in value &&
+    typeof value.key === "string" &&
+    value.key.length <= 64 &&
+    "at" in value &&
+    typeof value.at === "number" &&
+    Number.isSafeInteger(value.at)
+  );
+}
 
 function nativeError(message: string): ErrorCode {
   if (/host not found/i.test(message)) return "chatgpt_desktop_host";
@@ -69,6 +103,13 @@ export async function desktopCommand(request: DesktopRequest): Promise<Reply> {
       port.onMessage.addListener((raw: unknown) => {
         if (raw && typeof raw === "object") {
           if ("ok" in raw && raw.ok === true) {
+            if ("candidates" in raw && Array.isArray(raw.candidates)) {
+              finish({
+                ok: true,
+                candidates: raw.candidates.filter(isCandidate).slice(0, 32),
+              });
+              return;
+            }
             const at = "at" in raw ? raw.at : undefined;
             if (typeof at === "number" && Number.isSafeInteger(at)) {
               finish({ ok: true, at });
@@ -92,6 +133,7 @@ export async function desktopCommand(request: DesktopRequest): Promise<Reply> {
             finish({
               ok: false,
               error: errors[raw.code as keyof typeof errors],
+              retryable: raw.code === "target_unavailable",
             });
             return;
           }

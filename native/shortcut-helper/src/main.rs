@@ -8,6 +8,7 @@ use std::{
 
 mod backend;
 mod chatgpt;
+mod codex;
 mod performance;
 mod rdp;
 
@@ -57,8 +58,9 @@ fn handle(
             Ok(active) => json!({"ok":true,"active":active}),
             Err(_) => json!({"ok":false,"code":"rdp_status_unavailable"}),
         },
-        Ok(value) => {
-            chatgpt::web_request(&value).unwrap_or_else(|| match chatgpt::request(&value) {
+        Ok(value) => codex::request(&value)
+            .or_else(|| chatgpt::web_request(&value))
+            .unwrap_or_else(|| match chatgpt::request(&value) {
                 Some(Ok(Some(at))) => json!({"ok":true,"at":at}),
                 Some(Ok(None)) if value["action"] == "chatgpt-status" => {
                     json!({"ok":true,"protocol":2})
@@ -66,8 +68,7 @@ fn handle(
                 Some(Ok(None)) => json!({"ok":true}),
                 Some(Err(code)) => json!({"ok":false,"code":code}),
                 None => json!({"ok":false,"code":"invalid_request"}),
-            })
-        }
+            }),
         _ => json!({"ok":false,"code":"invalid_request"}),
     }
 }
@@ -136,6 +137,17 @@ fn main() -> ExitCode {
             }
             Err(error) => {
                 eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        },
+        #[cfg(target_os = "linux")]
+        [command] if command == "remember-codex" => match codex::remember() {
+            Ok(()) => {
+                println!("Remembered this Codex pane for screenshots.");
+                ExitCode::SUCCESS
+            }
+            Err(_) => {
+                eprintln!("Could not verify an idle local Codex pane in Herdr.");
                 ExitCode::FAILURE
             }
         },

@@ -10,6 +10,8 @@ import {
   allowBrowserKeyboard,
   browserKeyboardAccess,
   canAttach,
+  codexSelected,
+  selectCodex,
   desktopSelected,
   selectDesktop,
   setChatgptAccess,
@@ -29,6 +31,7 @@ export function ChatgptScreenshotOptions({
 }) {
   const [allowed, setAllowed] = useState<boolean>();
   const [desktop, setDesktop] = useState(false);
+  const [codex, setCodex] = useState(false);
   const [keyboardAllowed, setKeyboardAllowed] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(
@@ -37,12 +40,18 @@ export function ChatgptScreenshotOptions({
 
   useEffect(() => {
     let alive = true;
-    void Promise.all([canAttach(), desktopSelected(), browserKeyboardAccess()])
-      .then(([allowed, desktop, keyboardAllowed]) => {
+    void Promise.all([
+      canAttach(),
+      desktopSelected(),
+      browserKeyboardAccess(),
+      codexSelected(),
+    ])
+      .then(([allowed, desktop, keyboardAllowed, codex]) => {
         if (alive) {
           setAllowed(allowed);
           setDesktop(desktop);
           setKeyboardAllowed(keyboardAllowed);
+          setCodex(codex);
         }
       })
       .catch(fail);
@@ -92,6 +101,19 @@ export function ChatgptScreenshotOptions({
     }
   }
 
+  async function updateCodex(enabled: boolean) {
+    setBusy(true);
+    try {
+      await selectCodex(enabled);
+      setCodex(enabled);
+      if (enabled) setKeyboardAllowed(true);
+    } catch (reason) {
+      fail(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function saveActivityWindow() {
     const value = Number(seconds);
     if (chatgptActivitySeconds(value)) {
@@ -129,6 +151,22 @@ export function ChatgptScreenshotOptions({
           The shortcut picks the most recently used enabled destination. Leave
           the desktop composer ready before returning to Chrome. Desktop paste
           uses the clipboard.
+        </p>
+      )}
+      {keyboardAllowed !== undefined && (
+        <label className="check">
+          <Checkbox
+            checked={codex}
+            disabled={busy}
+            onCheckedChange={(checked) => void updateCodex(checked === true)}
+          />
+          Paste into remembered local Codex panes
+        </label>
+      )}
+      {codex && (
+        <p className="muted">
+          Remember the idle Codex pane with your Herdr screenshot binding before
+          returning to Chrome.
         </p>
       )}
       {allowed !== undefined && (
@@ -169,7 +207,7 @@ export function ChatgptScreenshotOptions({
         the clipboard.
       </p>
       <label className="field">
-        Recent ChatGPT activity window (seconds)
+        Recent ChatGPT activity window (seconds, also used for Codex)
         <Input
           type="number"
           min={chatgptActivityLimits.min}

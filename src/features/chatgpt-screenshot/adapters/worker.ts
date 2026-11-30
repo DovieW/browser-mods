@@ -13,6 +13,7 @@ import type { createClipboard } from "../../clipboard/public";
 import {
   activityKey,
   canAttach,
+  codexSelected,
   desktopKey,
   desktopSelected,
   enabledKey,
@@ -34,6 +35,7 @@ type ChatTarget = {
 
 type Activity = ChatTarget & { document: string };
 type KeyboardTarget = ChatTarget & { keyboard: true };
+type NativeTarget = { kind: "desktop" | "codex"; at: number; key?: string };
 
 function isActivity(value: unknown): value is Activity {
   return (
@@ -310,9 +312,8 @@ export function createChatgptScreenshot(
             tab.id === entry.tab && conversation === entry.conversation,
         ),
     );
-    const latest = available.sort(
-      (a, b) => b.tab.lastAccessed - a.tab.lastAccessed,
-    )[0];
+    available.sort((a, b) => b.tab.lastAccessed - a.tab.lastAccessed);
+    const latest = available[0];
     if (!latest)
       return {
         error: "chatgpt_recent",
@@ -328,17 +329,19 @@ export function createChatgptScreenshot(
       (await chrome.permissions.contains(desktopPermission)) &&
       (await desktopCommand({ action: "chatgpt-web-status" })).ok
     ) {
-      const at = latest.tab.lastAccessed;
-      if (at >= cutoff && at <= now) {
-        const current: KeyboardTarget = {
+      const current: KeyboardTarget[] = available
+        .filter(
+          ({ tab }) => tab.lastAccessed >= cutoff && tab.lastAccessed <= now,
+        )
+        .slice(0, maxRecords)
+        .map(({ tab, conversation }) => ({
           keyboard: true,
-          at,
-          tab: latest.tab.id,
-          conversation: latest.conversation,
+          at: tab.lastAccessed,
+          tab: tab.id,
+          conversation,
           incognito,
-        };
-        return { current };
-      }
+        }));
+      if (current.length) return { current };
       return {
         error: "chatgpt_recent",
         detail: "chatgpt_browser_activity_old",
@@ -363,8 +366,24 @@ export function createChatgptScreenshot(
     const confirmed = probes.flatMap((probed) =>
       "current" in probed ? [probed.current] : [],
     );
-    const newest = confirmed.sort((a, b) => b.at - a.at)[0];
-    if (newest) return { current: newest };
+    if (confirmed.length) {
+      const seen = new Set(confirmed.map((entry) => entry.tab));
+      return {
+        current: [
+          ...confirmed,
+          ...records.filter(
+            (entry) =>
+              entry.at >= cutoff &&
+              entry.at <= now &&
+              !seen.has(entry.tab) &&
+              available.some(
+                ({ tab, conversation }) =>
+                  tab.id === entry.tab && conversation === entry.conversation,
+              ),
+          ),
+        ],
+      };
+    }
     const failure = probes[0];
     return {
       error: "chatgpt_recent",
@@ -436,15 +455,16 @@ export function createChatgptScreenshot(
       !(await canAttach()) ||
       !(await chrome.permissions.contains(desktopPermission))
     )
-      return false;
-    if (!(await chrome.windows.get(sourceWindow)).focused) return false;
+      return "unavailable" as const;
+    if (!(await chrome.windows.get(sourceWindow)).focused)
+      return "unavailable" as const;
     await revealChat(target);
     const focus = await desktopCommand({ action: "chatgpt-web-focus" });
-    if (!focus.ok || !focus.window) return false;
+    if (!focus.ok || !focus.window) return "unavailable" as const;
 
     const tab = await recheck(target);
     if (!tab.active || !(await chrome.windows.get(tab.windowId)).focused)
-      return false;
+      return "unavailable" as const;
     const expected = new URL(tab.url);
     const ticket = crypto.randomUUID();
     const [armed] = await chrome.scripting.executeScript({
@@ -493,20 +513,20 @@ export function createChatgptScreenshot(
         return true;
       },
     });
-    if (!armed?.result || !armed.documentId) return false;
+    if (!armed?.result || !armed.documentId) return "unavailable" as const;
     const active = await recheck(target);
     if (
       !active.active ||
       active.windowId !== tab.windowId ||
       active.url !== tab.url
     )
-      return false;
+      return "unavailable" as const;
     const result = await desktopCommand({
       action: "chatgpt-web-paste",
       window: focus.window,
       expiresAt: Date.now() + 1000,
     });
-    if (!result.ok) return false;
+    if (!result.ok) return result.retryable ? ("unavailable" as const) : false;
     const [confirmed] = await chrome.scripting.executeScript({
       target: { tabId: tab.id, documentIds: [armed.documentId] },
       args: [ticket],
@@ -529,6 +549,18 @@ export function createChatgptScreenshot(
     await queue;
     if (!(await chrome.permissions.contains(desktopPermission)))
       return { error: "chatgpt_desktop_access" } as const;
+    const list = await desktopCommand({
+      action: "chatgpt-desktop-candidates",
+      seconds,
+    });
+    if (list.ok && list.candidates) {
+      const targets: NativeTarget[] = list.candidates
+        .filter((entry) => entry.at <= at && entry.at >= at - seconds * 1000)
+        .map((entry) => ({ kind: "desktop", ...entry }));
+      return targets.length
+        ? { targets }
+        : { error: "chatgpt_desktop_recent" as const };
+    }
     const result = await desktopCommand({ action: "chatgpt-recent", seconds });
     if (!result.ok) return { error: result.error };
     if (
@@ -537,80 +569,154 @@ export function createChatgptScreenshot(
       result.at < at - seconds * 1000
     )
       return { error: "chatgpt_desktop_recent" } as const;
-    return { at: result.at };
+    const targets: NativeTarget[] = [{ kind: "desktop", at: result.at }];
+    return { targets };
+  }
+
+  async function codexActivity(
+    at: number,
+    seconds: number,
+    incognito: boolean,
+  ) {
+    if (
+      incognito ||
+      !(await codexSelected()) ||
+      !(await chrome.permissions.contains(desktopPermission))
+    )
+      return [];
+    const list = await desktopCommand({ action: "codex-candidates", seconds });
+    const targets: NativeTarget[] = list.ok
+      ? (list.candidates ?? [])
+          .filter((entry) => entry.at <= at && entry.at >= at - seconds * 1000)
+          .map((entry) => ({ kind: "codex", ...entry }))
+      : [];
+    return targets;
   }
 
   const screenshot: CommandHandler = async (context, _granted, invokedTab) => {
     const at = Date.now();
     const prefs = await settings();
     const seconds = prefs.chatgptActivitySeconds;
-    const [capture, selected, desktop] = await Promise.all([
+    const incognito = context.window.incognito;
+    const [capture, selected, desktop, codex] = await Promise.all([
       clipboard.takeScreenshot(context, true, invokedTab),
-      destination(
-        context.window.incognito,
-        at,
-        seconds,
-        prefs.chatgptCopyClipboard,
-      ).catch(() => ({ error: "chatgpt_uncertain" }) as const),
-      desktopActivity(at, seconds, context.window.incognito).catch(
+      destination(incognito, at, seconds, prefs.chatgptCopyClipboard).catch(
+        () => ({ error: "chatgpt_uncertain" }) as const,
+      ),
+      desktopActivity(at, seconds, incognito).catch(
         () => ({ error: "chatgpt_desktop_unavailable" }) as const,
       ),
+      codexActivity(at, seconds, incognito).catch(() => []),
     ]);
-    const target = "current" in selected ? selected.current : undefined;
-    if (desktop && "at" in desktop && (!target || desktop.at > target.at)) {
+    const candidates = [
+      ...("current" in selected ? selected.current : []),
+      ...(desktop && "targets" in desktop ? (desktop.targets ?? []) : []),
+      ...codex,
+    ].sort((a, b) => b.at - a.at);
+    let clipboardReady = false;
+    async function ensureClipboard() {
+      if (clipboardReady) return;
       try {
         await clipboard.copyImage(capture);
       } catch {
         throw commandError("clipboard_failed");
       }
-      if (
-        !(await desktopSelected()) ||
-        !(await chrome.permissions.contains(desktopPermission))
-      )
-        throw commandError("chatgpt_desktop_access");
-      const sourceFocused = await chrome.windows.get(context.window.id).then(
-        (window) => window.focused,
-        () => false,
-      );
-      if (!sourceFocused) throw commandError("chatgpt_desktop_source");
-      const result = await desktopCommand({
-        action: "chatgpt-paste",
-        seconds,
-        expectedAt: desktop.at,
-        expiresAt: Date.now() + 5000,
-      });
-      if (!result.ok) throw commandError(result.error);
-      return;
+      clipboardReady = true;
     }
-    if (target && "keyboard" in target) {
-      try {
-        await clipboard.copyImage(capture);
-      } catch {
-        throw commandError("clipboard_failed");
+
+    let target: Activity | undefined;
+    for (const candidate of candidates) {
+      if (Date.now() - candidate.at > seconds * 1000) continue;
+      if ("kind" in candidate) {
+        if (
+          !(await chrome.permissions.contains(desktopPermission)) ||
+          !(await (candidate.kind === "codex"
+            ? codexSelected()
+            : desktopSelected()))
+        )
+          continue;
+        await ensureClipboard();
+        if (
+          !(await chrome.windows.get(context.window.id).then(
+            (window) => window.focused,
+            () => false,
+          ))
+        )
+          throw commandError("chatgpt_desktop_source");
+        const request = {
+          seconds,
+          expectedAt: candidate.at,
+          expiresAt: Date.now() + 5000,
+        };
+        const result = candidate.key
+          ? await desktopCommand({
+              ...request,
+              key: candidate.key,
+              action:
+                candidate.kind === "codex"
+                  ? "codex-paste"
+                  : "chatgpt-desktop-paste",
+            })
+          : await desktopCommand({ ...request, action: "chatgpt-paste" });
+        if (result.ok) return;
+        if (result.retryable) continue;
+        throw commandError(result.error);
       }
       if (
-        !(await pasteWithKeyboard(target, context.window.id).catch(() => false))
+        !(await canAttach()) ||
+        !(await recheck(candidate).then(
+          () => true,
+          () => false,
+        ))
       )
-        throw commandError("chatgpt_browser_keyboard");
-      return;
+        continue;
+      if ("keyboard" in candidate) {
+        await ensureClipboard();
+        const result = await pasteWithKeyboard(
+          candidate,
+          context.window.id,
+        ).catch(() => false);
+        if (result === "unavailable") continue;
+        if (!result) throw commandError("chatgpt_browser_keyboard");
+        return;
+      }
+      const tab = await recheck(candidate).catch(() => undefined);
+      if (!tab) continue;
+      const probed = await probeBrowserActivity(
+        tab,
+        candidate.conversation,
+        Date.now(),
+        Date.now() - seconds * 1000,
+      ).catch(() => undefined);
+      if (
+        !probed ||
+        !("current" in probed) ||
+        probed.current.document !== candidate.document
+      )
+        continue;
+      target = candidate;
+      break;
     }
     const dataUrl = target
       ? await clipboard.prepareImage(capture).catch(() => undefined)
       : undefined;
     const copy = () =>
-      clipboard.copyImage(dataUrl ? { dataUrl } : capture).then(
-        () => true,
-        () => false,
-      );
+      clipboardReady
+        ? Promise.resolve(true)
+        : clipboard.copyImage(dataUrl ? { dataUrl } : capture).then(
+            () => true,
+            () => false,
+          );
     const initialCopy = prefs.chatgptCopyClipboard
       ? copy()
       : Promise.resolve(false);
-    const attached =
+    const attached = !!(
       target &&
       dataUrl &&
-      (await attachToChat(target, dataUrl).catch(() => false));
+      (await attachToChat(target, dataUrl).catch(() => false))
+    );
     let copied = await initialCopy;
-    if (!attached) {
+    if (!attached || !target) {
       if (!copied) copied = await copy();
       if (!copied) throw commandError("chatgpt_both_failed");
       if (!context.window.incognito && "error" in selected) {

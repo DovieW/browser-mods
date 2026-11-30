@@ -37,6 +37,21 @@ pub fn web_request(value: &serde_json::Value) -> Option<serde_json::Value> {
     let action = object.get("action")?.as_str()?;
     #[cfg(target_os = "linux")]
     let result = match action {
+        "chatgpt-desktop-candidates" if object.len() == 2 => {
+            let seconds = object.get("seconds")?.as_u64()?;
+            (1..=3600).contains(&seconds).then_some(())?;
+            plasma::candidates(seconds)
+                .map(|candidates| serde_json::json!({"ok":true,"candidates":candidates}))
+        }
+        "chatgpt-desktop-paste" if object.len() == 5 => {
+            let seconds = object.get("seconds")?.as_u64()?;
+            (1..=3600).contains(&seconds).then_some(())?;
+            let expires = object.get("expiresAt")?.as_u64()?;
+            let at = object.get("expectedAt")?.as_u64()?;
+            let window = object.get("key")?.as_str()?;
+            plasma::paste(seconds, expires, Some(at), Some(window))
+                .map(|()| serde_json::json!({"ok":true}))
+        }
         "chatgpt-web-status" if object.len() == 1 => {
             plasma::status().map(|()| serde_json::json!({"ok":true}))
         }
@@ -87,7 +102,7 @@ fn recent(seconds: u64) -> Result<u64, &'static str> {
 
 fn paste(seconds: u64, expires: u64, expected: Option<u64>) -> Result<(), &'static str> {
     #[cfg(target_os = "linux")]
-    return plasma::paste(seconds, expires, expected);
+    return plasma::paste(seconds, expires, expected, None);
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (seconds, expires, expected);

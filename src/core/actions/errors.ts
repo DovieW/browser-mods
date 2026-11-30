@@ -89,6 +89,8 @@ const COMMAND_ERROR_MESSAGES = {
     "Screenshot copied. ChatGPT attachment could not be confirmed. Check the draft before pasting.",
   chatgpt_both_failed:
     "ChatGPT attachment could not be confirmed. The clipboard copy also failed.",
+  codex_paste_uncertain:
+    "Screenshot copied. Codex paste could not be confirmed. Check the draft before pasting.",
   chatgpt_copy_failed:
     "Screenshot attached to the ChatGPT draft. The clipboard copy failed.",
   chatgpt_focus_failed:

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.14 — 2026-11-30
+
+- Consider recent ChatGPT tabs, desktop windows and remembered local Herdr Codex panes together. Try the next candidate if the first becomes unavailable before paste. Requires helper 0.4.4 for desktop window history and Codex.
+
 ## 0.8.13 — 2026-11-29
 
 - On Kubuntu, switch to the most recently active eligible ChatGPT conversation and paste the screenshot with Ctrl+V when clipboard copying and helper access are enabled. Requires desktop helper 0.4.3.

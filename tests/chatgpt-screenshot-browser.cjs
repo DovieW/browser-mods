@@ -479,6 +479,7 @@ async function until(read, predicate, reason) {
       const helper = path.join(root, "native-helper");
       const desktopAt = path.join(root, "desktop-at");
       const webEnabled = path.join(root, "web-keyboard-enabled");
+      const nativeDestinations = path.join(root, "native-destinations.json");
       await fs.writeFile(
         helper,
         `#!${process.execPath}
@@ -500,6 +501,17 @@ process.stdin.on("data", chunk => {
     } else if (request.action === "chatgpt-web-focus") {
       result.window = "{11111111-2222-4333-8444-555555555555}";
     }
+  }
+  if (request.action === "codex-candidates" || request.action === "chatgpt-desktop-candidates") {
+    const file = ${JSON.stringify(nativeDestinations)};
+    if (fs.existsSync(file)) {
+      const routes = JSON.parse(fs.readFileSync(file, "utf8"));
+      result.candidates = request.action === "codex-candidates" ? routes.codex : routes.desktop;
+    }
+  }
+  if (request.action === "codex-paste" && request.key !== "deliver") {
+    result.ok = false;
+    result.code = request.key === "ambiguous" ? "codex_paste_uncertain" : "target_unavailable";
   }
   const body = Buffer.from(JSON.stringify(result));
   const size = Buffer.alloc(4);
@@ -531,7 +543,10 @@ process.stdin.on("data", chunk => {
           .map((line) => JSON.parse(line));
       const readRequests = async () =>
         (await readAllRequests()).filter(
-          ({ action }) => action !== "chatgpt-web-status",
+          ({ action }) =>
+            !["chatgpt-web-status", "chatgpt-desktop-candidates"].includes(
+              action,
+            ),
         );
       await until(
         readRequests,
@@ -678,6 +693,47 @@ process.stdin.on("data", chunk => {
       assert.ok((await paste()).pixels.length > 100);
       await keyboardChat.close();
       await fs.unlink(webEnabled);
+      await worker.evaluate(() =>
+        chrome.storage.local.set({ "mods.chatgptScreenshot.codex": true }),
+      );
+      let stamp = Date.now();
+      await fs.writeFile(
+        nativeDestinations,
+        JSON.stringify({
+          desktop: [],
+          codex: [
+            { key: "gone", at: stamp },
+            { key: "deliver", at: stamp - 1 },
+          ],
+        }),
+      );
+      assert.deepEqual(await run(), { ok: true });
+      const sent = async () =>
+        (await readAllRequests())
+          .filter(({ action }) => action === "codex-paste")
+          .map(({ key }) => key);
+      assert.deepEqual(await sent(), ["gone", "deliver"]);
+      stamp = Date.now();
+      await fs.writeFile(
+        nativeDestinations,
+        JSON.stringify({
+          desktop: [],
+          codex: [
+            { key: "ambiguous", at: stamp },
+            { key: "deliver", at: stamp - 1 },
+          ],
+        }),
+      );
+      assert.deepEqual(await run(), {
+        ok: false,
+        code: "codex_paste_uncertain",
+      });
+      assert.deepEqual(await sent(), ["gone", "deliver", "ambiguous"]);
+      await fs.unlink(nativeDestinations);
+      await worker.evaluate(() =>
+        chrome.storage.local.remove("mods.chatgptScreenshot.codex"),
+      );
+
       await worker.evaluate(() =>
         chrome.storage.sync.set({ "mods.ui.v1.chatgptCopyClipboard": false }),
       );
