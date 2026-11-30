@@ -71,7 +71,7 @@ activity window in Browser Mods.
 [[keys.command]]
 key = "prefix+shift+i"
 type = "shell"
-command = "~/.local/lib/browser-mods/browser-mods-helper remember-codex"
+command = 'HERDR_PANE_ID="$HERDR_ACTIVE_PANE_ID" ~/.local/lib/browser-mods/browser-mods-helper remember-codex'
 description = "remember this Codex draft for a browser screenshot"
 ```
 
