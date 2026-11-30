@@ -91,3 +91,10 @@ attaching. The fallback runs only on a screenshot request and has a 750 ms
 deadline. Logs expose fixed reasons for missing or expired browser activity.
 The packaged fixture removes the worker's record after a trusted interaction
 and verifies that the screenshot still reaches that draft.
+
+KWin can allocate a script ID that still belongs to another script after an
+unload. Helper 0.4.2 checks the D-Bus paths before starting a script and skips
+occupied IDs with temporary inert reservations. It waits for the desktop
+tracker to acknowledge that it registered its lookup callback before removing
+its temporary script. Upgrading replaces the old tracker at the next opted-in
+lookup. Reservations and acknowledgments are bounded and run on demand.

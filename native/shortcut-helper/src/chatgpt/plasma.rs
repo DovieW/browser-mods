@@ -9,7 +9,8 @@ use std::{
 
 use crate::backend;
 
-const TRACKER: &str = "browser-mods-chatgpt-recency";
+const TRACKER: &str = "browser-mods-chatgpt-recency-v2";
+const LEGACY_TRACKER: &str = "browser-mods-chatgpt-recency";
 const KWIN: &str = "org.kde.KWin";
 const SCRIPTING: &str = "org.kde.kwin.Scripting";
 const TRACKING_SCRIPT: &str = r#"
@@ -28,7 +29,7 @@ workspace.windowActivated.connect(window => {
     }
     activeChat = next;
 });
-registerShortcut("browser-mods-chatgpt-recency", "Browser Mods ChatGPT window lookup", "", () => {
+if (registerShortcut("browser-mods-chatgpt-recency-v2", "Browser Mods ChatGPT window lookup", "", () => {
     const source = workspace.activeWindow;
     if (!recent || !source || !source.normalWindow || source.transient ||
         !/^google-chrome(-stable)?$/i.test(String(source.resourceClass))) {
@@ -37,7 +38,7 @@ registerShortcut("browser-mods-chatgpt-recency", "Browser Mods ChatGPT window lo
     }
     print("BModsChatGPTRecent " + recent.id + " " + recent.pid + " " + recent.at +
         " " + String(source.internalId));
-});
+})) print("BModsChatGPTTracker ready");
 "#;
 
 fn run(program: &str, args: &[&str]) -> Result<String, &'static str> {
@@ -93,22 +94,52 @@ impl Script {
         Ok(script)
     }
 
-    fn start(&self) -> Result<(), &'static str> {
+    fn load(&self) -> Result<u32, &'static str> {
         let path = self.path.to_str().ok_or("desktop_unavailable")?;
-        let id = scripting("loadScript", &[path, &self.name])?;
-        let id = id.parse::<u32>().map_err(|_| "desktop_unavailable")?;
-        dbus(&[
-            KWIN,
-            &format!("/Scripting/Script{id}"),
-            "org.kde.kwin.Script.run",
-        ])?;
-        Ok(())
+        scripting("loadScript", &[path, &self.name])?
+            .parse()
+            .map_err(|_| "desktop_unavailable")
+    }
+
+    fn start(&self) -> Result<(), &'static str> {
+        let occupied = dbus(&[KWIN])?;
+        let mut reservations = ScriptSlots(Vec::new());
+        for attempt in 0..8 {
+            let id = self.load()?;
+            let path = format!("/Scripting/Script{id}");
+            if !occupied.lines().any(|line| line == path) {
+                dbus(&[KWIN, &path, "org.kde.kwin.Script.run"])?;
+                return Ok(());
+            }
+            if scripting("unloadScript", &[&self.name])? != "true" {
+                return Err("desktop_unavailable");
+            }
+            // KWin allocates script IDs from the number of loaded scripts.
+            // After an unload, an ID can still belong to a different script.
+            // Keep an inert slot occupied until our script has its own path.
+            let name = format!("browser-mods-script-slot-{}-{attempt}", std::process::id());
+            reservations.0.push(Script::new(&name, "void 0;")?);
+            if let Some(slot) = reservations.0.last() {
+                slot.load()?;
+            }
+        }
+        Err("desktop_unavailable")
     }
 }
 
 impl Drop for Script {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.path);
+    }
+}
+
+struct ScriptSlots(Vec<Script>);
+
+impl Drop for ScriptSlots {
+    fn drop(&mut self) {
+        for slot in self.0.iter().rev() {
+            let _ = scripting("unloadScript", &[&slot.name]);
+        }
     }
 }
 
@@ -119,34 +150,52 @@ pub(super) fn status() -> Result<(), &'static str> {
     scripting("isScriptLoaded", &[TRACKER]).map(|_| ())
 }
 
+fn unload_tracker(name: &str) -> Result<(), &'static str> {
+    if scripting("isScriptLoaded", &[name])? == "true"
+        && scripting("unloadScript", &[name])? != "true"
+    {
+        return Err("desktop_unavailable");
+    }
+    dbus(&[
+        "org.kde.kglobalaccel",
+        "/kglobalaccel",
+        "org.kde.KGlobalAccel.unregister",
+        "kwin",
+        name,
+    ])?;
+    Ok(())
+}
+
 pub(super) fn track(enabled: bool) -> Result<(), &'static str> {
     match (enabled, scripting("isScriptLoaded", &[TRACKER])?.as_str()) {
-        (false, "true") => {
-            if scripting("unloadScript", &[TRACKER])? != "true" {
-                return Err("desktop_unavailable");
+        (false, "true" | "false") => {
+            unload_tracker(TRACKER)?;
+            if scripting("isScriptLoaded", &[LEGACY_TRACKER])? == "true" {
+                unload_tracker(LEGACY_TRACKER)?;
             }
         }
         (true, "false") => {
             if !backend::ready() {
                 return Err("input_unavailable");
             }
+            if scripting("isScriptLoaded", &[LEGACY_TRACKER])? == "true" {
+                unload_tracker(LEGACY_TRACKER)?;
+            }
             let script = Script::new(TRACKER, TRACKING_SCRIPT)?;
-            if let Err(error) = script.start() {
-                let _ = scripting("unloadScript", &[TRACKER]);
-                return Err(error);
+            let started = epoch()?;
+            // KWin reads scripts asynchronously. Keep the file until the
+            // tracker has registered its callback and acknowledged startup.
+            let ready = script
+                .start()
+                .and_then(|()| reply("BModsChatGPTTracker", started, 12))
+                .is_ok_and(|message| message == "ready");
+            if !ready {
+                let _ = unload_tracker(TRACKER);
+                return Err("desktop_unavailable");
             }
         }
-        (_, "true" | "false") => {}
+        (true, "true") => {}
         _ => return Err("desktop_unavailable"),
-    }
-    if !enabled {
-        dbus(&[
-            "org.kde.kglobalaccel",
-            "/kglobalaccel",
-            "org.kde.KGlobalAccel.unregister",
-            "kwin",
-            TRACKER,
-        ])?;
     }
     Ok(())
 }
@@ -157,9 +206,9 @@ fn epoch() -> Result<Duration, &'static str> {
         .map_err(|_| "desktop_unavailable")
 }
 
-fn reply(prefix: &str, since: Duration) -> Result<String, &'static str> {
+fn reply(prefix: &str, since: Duration, attempts: usize) -> Result<String, &'static str> {
     let since = format!("@{}.{:06}", since.as_secs(), since.subsec_micros());
-    for attempt in 0..3 {
+    for attempt in 0..attempts {
         if attempt > 0 {
             thread::sleep(Duration::from_millis(45));
         }
@@ -247,7 +296,7 @@ fn observe(seconds: u64) -> Result<Target, &'static str> {
         "org.kde.kglobalaccel.Component.invokeShortcut",
         TRACKER,
     ])?;
-    let response = reply("BModsChatGPTRecent", requested)?;
+    let response = reply("BModsChatGPTRecent", requested, 3)?;
     let target =
         target(&response, epoch()?.as_millis() as u64, seconds).ok_or("no_recent_chatgpt")?;
     if !chatgpt_process(target.pid).unwrap_or(false) {
@@ -305,7 +354,7 @@ if (Date.now() <= {expires} && source && String(source.internalId) === "{source}
     let script = Script::new(&name, &body)?;
     let focused = script
         .start()
-        .and_then(|()| reply(&marker, now))
+        .and_then(|()| reply(&marker, now, 3))
         .ok()
         .and_then(|value| value.parse::<u128>().ok())
         .is_some_and(|focused_at| {
