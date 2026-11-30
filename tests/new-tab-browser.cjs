@@ -124,9 +124,19 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     assert.notEqual(await page.locator("#quote").textContent(), today);
     await page.clock.resume();
     const menu = page.getByRole("button", { name: "Open ChatGPT products" });
+    assert.equal(
+      await page.getByRole("link", { name: "API Platform" }).count(),
+      0,
+    );
+    assert.equal(
+      await page.getByRole("link", { name: "Images", exact: true }).count(),
+      0,
+    );
     await menu.press("Enter");
     const products = page.getByRole("group", { name: "ChatGPT products" });
     await products.getByRole("link", { name: "Explore GPTs" }).waitFor();
+    await products.getByRole("link", { name: "API Platform" }).waitFor();
+    await products.getByRole("link", { name: "Images", exact: true }).waitFor();
     assert.equal(await products.getByRole("link").count(), 6);
     assert.equal(await products.locator("a :is(img, svg)").count(), 6);
     const loadedMarks = await products
