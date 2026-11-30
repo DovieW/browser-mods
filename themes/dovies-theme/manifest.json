@@ -1,0 +1,149 @@
+{
+  "manifest_version": 3,
+  "name": "Dovie's Theme",
+  "version": "1.0.29",
+  "description": "A Chrome theme inspired by GitHub’s Dark Default colors.",
+  "theme": {
+    "colors": {
+      "frame": [
+        13,
+        17,
+        23
+      ],
+      "frame_inactive": [
+        22,
+        27,
+        34
+      ],
+      "background_tab": [
+        13,
+        17,
+        23
+      ],
+      "background_tab_inactive": [
+        22,
+        27,
+        34
+      ],
+      "tab_background_text": [
+        201,
+        209,
+        217
+      ],
+      "tab_background_text_inactive": [
+        139,
+        148,
+        158
+      ],
+      "toolbar": [
+        33,
+        38,
+        45
+      ],
+      "toolbar_text": [
+        201,
+        209,
+        217
+      ],
+      "toolbar_button_icon": [
+        201,
+        209,
+        217
+      ],
+      "tab_text": [
+        240,
+        246,
+        252
+      ],
+      "bookmark_text": [
+        201,
+        209,
+        217
+      ],
+      "omnibox_background": [
+        13,
+        17,
+        23
+      ],
+      "omnibox_text": [
+        240,
+        246,
+        252
+      ],
+      "ntp_background": [
+        13,
+        17,
+        23
+      ],
+      "ntp_text": [
+        201,
+        209,
+        217
+      ],
+      "ntp_link": [
+        88,
+        166,
+        255
+      ],
+      "frame_incognito": [
+        1,
+        4,
+        9
+      ],
+      "frame_incognito_inactive": [
+        13,
+        17,
+        23
+      ],
+      "background_tab_incognito": [
+        1,
+        4,
+        9
+      ],
+      "background_tab_incognito_inactive": [
+        13,
+        17,
+        23
+      ],
+      "tab_background_text_incognito": [
+        201,
+        209,
+        217
+      ],
+      "tab_background_text_incognito_inactive": [
+        139,
+        148,
+        158
+      ],
+      "button_background": [
+        48,
+        54,
+        61
+      ],
+      "ntp_header": [
+        33,
+        38,
+        45
+      ]
+    },
+    "properties": {
+      "ntp_logo_alternate": 1,
+      "ntp_background_alignment": "center",
+      "ntp_background_repeat": "no-repeat"
+    },
+    "images": {
+      "theme_ntp_background": "ai-logos-dark-default.png",
+      "theme_frame": {
+        "100": "sidebar-activation-tiles-active-1x.png",
+        "200": "sidebar-activation-tiles-active-2x.png"
+      },
+      "theme_frame_inactive": {
+        "100": "sidebar-activation-tiles-inactive-1x.png",
+        "200": "sidebar-activation-tiles-inactive-2x.png"
+      }
+    }
+  },
+  "icons": {
+    "128": "icon.png"
+  }
+}

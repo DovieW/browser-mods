@@ -70,7 +70,7 @@ export default defineConfig({
         "logo16.png",
         "logo48.png",
         "logo128.png",
-        "themes/github-dark-default.zip",
+        "themes/dovies-theme.zip",
       ]) {
         files.push({ absoluteSrc: resolve(name), relativeDest: name });
       }

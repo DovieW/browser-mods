@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.20 — 2026-11-30
+
+- Bundle Dovie’s Theme 1.0.29 in Options with the activation-tile sidebar and AI logo wallpaper.
+
 ## 0.8.19 — 2026-11-30
 
 - Add a custom GitHub Dark Default Chrome theme download under Appearance & controls.

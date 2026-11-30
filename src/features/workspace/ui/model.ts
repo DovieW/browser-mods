@@ -119,7 +119,7 @@ export const settings = [
     control: "popup-items",
   },
   {
-    label: "GitHub Dark Default Chrome theme",
+    label: "Dovie’s Theme — GitHub Dark Default Chrome theme",
     page: "Chrome theme",
     control: "chrome-theme",
   },

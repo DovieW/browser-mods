@@ -377,10 +377,10 @@ export function Options({
               )}
               {page === "Chrome theme" && (
                 <>
-                  <h3>GitHub Dark Default</h3>
+                  <h3>Dovie’s Theme</h3>
                   <p>
-                    A dark color palette for Chrome’s tabs, toolbar, and new tab
-                    page.
+                    GitHub Dark Default colors, a subtle pattern behind vertical
+                    tabs, and an AI logo wallpaper for New Tab.
                   </p>
                   <p>
                     Download and extract the ZIP. In Chrome Extensions, turn on
@@ -388,7 +388,7 @@ export function Options({
                     containing <code>manifest.json</code>.
                   </p>
                   <div className="settings-actions chrome-theme-actions">
-                    <a href="themes/github-dark-default.zip" download>
+                    <a href="themes/dovies-theme.zip" download>
                       Download theme ZIP
                     </a>
                     <button

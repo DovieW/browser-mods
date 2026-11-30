@@ -554,6 +554,7 @@ const { execFileSync } = require("node:child_process");
       .getByRole("button", { name: /GitHub Dark Default Chrome theme/ })
       .click();
     await heading("Chrome theme").waitFor();
+    await options.getByRole("heading", { name: "Dovie’s Theme" }).waitFor();
     assert.ok(
       await options.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -563,18 +564,22 @@ const { execFileSync } = require("node:child_process");
       options.waitForEvent("download"),
       options.getByRole("link", { name: "Download theme ZIP" }).click(),
     ]);
-    assert.equal(themeDownload.suggestedFilename(), "github-dark-default.zip");
-    const themeManifest = "github-dark-default/manifest.json";
-    assert.deepEqual(
-      JSON.parse(
-        execFileSync("unzip", [
-          "-p",
-          await themeDownload.path(),
-          themeManifest,
-        ]),
-      ),
-      JSON.parse(await fs.readFile(path.join("themes", themeManifest), "utf8")),
-    );
+    assert.equal(themeDownload.suggestedFilename(), "dovies-theme.zip");
+    const archive = await themeDownload.path();
+    const themeDirectory = path.join("themes", "dovies-theme");
+    const files = await fs.readdir(themeDirectory);
+    const archivedFiles = execFileSync("unzip", ["-Z1", archive], {
+      encoding: "utf8",
+    })
+      .trim()
+      .split("\n");
+    assert.deepEqual(archivedFiles.sort(), files.sort());
+    for (const file of files) {
+      assert.deepEqual(
+        execFileSync("unzip", ["-p", archive, file]),
+        await fs.readFile(path.join(themeDirectory, file)),
+      );
+    }
     const chromeExtensionsOpened = context.waitForEvent("page");
     await options
       .getByRole("button", { name: "Open Chrome Extensions" })
