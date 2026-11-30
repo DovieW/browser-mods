@@ -8,6 +8,7 @@
 - Clarify what the command palette searches, distinguish settings results, and return from tab search before leaving the palette.
 - Keep the current Options page in view on narrow windows and show recorder setup ahead of unavailable system metrics.
 - Group full-page screenshot setup, put download access with export recovery, and separate crop controls from export actions.
+- Avoid background-only Fast captures when the source tab has just come to the foreground.
 
 ## 0.8.17 — 2026-11-30
 

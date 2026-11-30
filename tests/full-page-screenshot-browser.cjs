@@ -80,6 +80,8 @@ ${Array.from({ length: 10 }, (_, index) => `<div class="range">Selectable marker
     const settings = await context.newPage();
     await settings.goto(base + "/options.html#Screenshots");
     await settings.getByRole("combobox", { name: "Capture method" }).waitFor();
+    // Exercise capturing immediately after foregrounding a tab loaded in the background.
+    await settings.bringToFront();
     await source.goto(url);
     const cdp = await context.newCDPSession(source);
     async function invoke(command) {
@@ -169,7 +171,11 @@ ${Array.from({ length: 10 }, (_, index) => `<div class="range">Selectable marker
         .removeAlpha()
         .raw()
         .toBuffer();
-      assert.deepEqual([...px], [156, 65, 24]);
+      assert.deepEqual(
+        [...px],
+        [156, 65, 24],
+        `${mode} captures the last section`,
+      );
       await source.evaluate(() => scrollTo(0, 120));
     }
     console.log("Full-page capture to clipboard (ms)", timings);

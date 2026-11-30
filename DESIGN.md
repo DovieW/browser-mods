@@ -14,6 +14,8 @@ Design around what the user came to do. Start with a short walkthrough from a re
 
 Use the shared theme, Lucide icons, and existing Redact settings controls. Reuse section layouts, labeled fields, action placement, permission states, and outcome messages. Use visible labels where an icon or developer term could be ambiguous.
 
+When choosing a web platform pattern, consult [Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance/guides) for layout, native controls, and accessibility. For extension APIs, consult the [Chrome extension guidance](https://developer.chrome.com/docs/extensions/ai/build-with-ai). Check compatibility with the Chrome versions Browser Mods supports and verify the interaction in the packaged extension.
+
 Ask for optional access where a user can see what they get from granting it. Provide a clear way to recover when access is declined or revoked. State whether the operation succeeded, what it changed, and whether the user needs to act. Routine success can be implicit when the result is visible.
 
 ## Validate the experience

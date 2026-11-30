@@ -96,6 +96,14 @@ export function createFullPageEngine(chrome: BrowserPort) {
     const scale = source.result.scale;
     const clipScale = zoom / scale;
     return attach(owner.tab, async (target) => {
+      // Populate the compositor surface before requesting a clip that resizes
+      // it. Layout metrics alone are available before the first complete paint.
+      await check();
+      await chrome.debugger.sendCommand(target, "Page.captureScreenshot", {
+        format: "jpeg",
+        quality: 1,
+        optimizeForSpeed: true,
+      });
       await check();
       const { cssContentSize: size } = (await chrome.debugger.sendCommand(
         target,
