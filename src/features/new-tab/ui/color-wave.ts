@@ -1,4 +1,7 @@
-import type { BackgroundSettings } from "../domain/background";
+import {
+  animationInterval,
+  type BackgroundSettings,
+} from "../domain/background";
 import { logoLineup } from "../domain/logo-lineup";
 
 const sheetWidth = 2560;
@@ -23,13 +26,6 @@ const spacing = {
   balanced: 155,
   sparse: 220,
   "very-sparse": 285,
-};
-const speeds = {
-  "very-slow": 2.15,
-  slow: 1.45,
-  normal: 1,
-  fast: 0.68,
-  "very-fast": 0.46,
 };
 const sizes = {
   tiny: 0.5,
@@ -126,7 +122,7 @@ export function drawLogos(
       const y = Math.max(
         insetY,
         Math.min(
-          height - insetY,
+          Math.max(insetY, height - insetY - 24),
           ((row + 0.28 + scatter(seed + 37) * 0.44) / rows) * height,
         ),
       );
@@ -161,9 +157,9 @@ export function drawLogos(
       mark.target = "_blank";
       mark.rel = "noopener noreferrer";
       mark.setAttribute("aria-label", label);
-      mark.title = label;
     }
     mark.className = "background-mark";
+    mark.dataset.logoName = label;
     mark.style.left = `${x}px`;
     mark.style.top = `${y}px`;
     mark.style.width = `${markWidth}px`;
@@ -184,13 +180,11 @@ export function animateLogos(
   marks: ReturnType<typeof drawLogos>,
   settings: BackgroundSettings,
 ) {
-  const speed = speeds[settings.speed];
   const wave = settings.mode === "wave";
-  const travel = 3600 * speed;
-  const blink = 780 * speed;
-  const pulse = wave ? (settings.width / 100) * travel : blink * 0.82;
+  const interval = animationInterval(wave ? "wave" : "blink", settings.speed);
+  const pulse = interval * (wave ? settings.width / 100 : 0.82);
   const duration =
-    (wave ? travel + pulse : blink * marks.length) +
+    (wave ? interval + pulse : interval * marks.length) +
     (settings.repeat ? 1000 * settings.restart : 0);
   if (!wave) marks.sort((a, b) => a.order - b.order);
 
@@ -209,7 +203,7 @@ export function animateLogos(
         { opacity: 0, offset: 1 },
       ],
       {
-        delay: 500 + (wave ? position * travel : index * blink),
+        delay: 500 + (wave ? position : index) * interval,
         duration,
         iterations: settings.repeat ? Infinity : 1,
       },

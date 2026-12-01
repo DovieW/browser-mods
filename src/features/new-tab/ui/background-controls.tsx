@@ -1,9 +1,10 @@
-import { useLayoutEffect, useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { Checkbox } from "../../../ui/checkbox";
 import { Input } from "../../../ui/input";
 import { Select } from "../../../ui/select";
 import {
+  animationInterval,
   backgroundChoices,
   type BackgroundSettings,
 } from "../domain/background";
@@ -82,6 +83,64 @@ function NumberField({
           if (event.key === "Enter") event.currentTarget.blur();
         }}
       />
+    </div>
+  );
+}
+
+function SpeedSlider({
+  mode,
+  value,
+  change,
+}: {
+  mode: "wave" | "blink";
+  value: number;
+  change: (value: number) => void;
+}) {
+  const slider = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState(value);
+  useLayoutEffect(() => {
+    setDraft(value);
+  }, [value]);
+  useLayoutEffect(() => {
+    const input = slider.current;
+    if (!input) return;
+    // Let dragging update the readout, then apply the animation on release.
+    const commit = () => {
+      if (input.valueAsNumber !== value) change(input.valueAsNumber);
+    };
+    input.addEventListener("change", commit);
+    return () => {
+      input.removeEventListener("change", commit);
+    };
+  }, [change, value]);
+  const seconds = Number((animationInterval(mode, draft) / 1000).toFixed(2));
+  const timing =
+    mode === "wave"
+      ? `${seconds} s per sweep`
+      : `${seconds} s between highlights`;
+  return (
+    <div className="background-speed">
+      <div className="background-speed-label">
+        <label htmlFor="background-speed">Speed</label>
+        <span aria-hidden="true">{timing}</span>
+      </div>
+      <input
+        ref={slider}
+        id="background-speed"
+        type="range"
+        min={0}
+        max={100}
+        step={1}
+        value={draft}
+        aria-valuetext={timing}
+        onInput={(event) => {
+          setDraft(event.currentTarget.valueAsNumber);
+        }}
+      />
+      <div className="background-speed-ends" aria-hidden="true">
+        <span>Stupid slow</span>
+        <span>Ridiculous</span>
+      </div>
     </div>
   );
 }
@@ -236,9 +295,17 @@ function BackgroundControls({
           </fieldset>
           <fieldset className="background-section">
             <legend>Playback</legend>
+            {choose("mode", "Animation")}
+            {settings.mode !== "still" && (
+              <SpeedSlider
+                mode={settings.mode}
+                value={settings.speed}
+                change={(speed) => {
+                  onChange({ speed });
+                }}
+              />
+            )}
             <div className="background-grid">
-              {choose("mode", "Animation")}
-              {settings.mode !== "still" && choose("speed", "Speed")}
               {settings.mode === "wave" && (
                 <NumberField
                   id="background-width"

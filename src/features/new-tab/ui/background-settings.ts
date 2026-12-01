@@ -5,6 +5,7 @@ import {
 } from "../domain/background";
 import { localDayNumber } from "../domain/quote";
 import { animateLogos, drawLogos, type LogoAtlas } from "./color-wave";
+import { mountLogoCaption } from "./logo-caption";
 
 const preferenceKey = "new-tab-background";
 function readSettings(): BackgroundSettings {
@@ -29,6 +30,7 @@ export function mountBackground(
   const parent = sheet.parentElement;
   if (!parent) return;
   const artwork = parent;
+  const hideLogoCaption = mountLogoCaption(sheet);
   const motion = matchMedia("(prefers-reduced-motion: no-preference)");
   const tabSeed = Math.floor(Math.random() * 0x100000000);
   let settings = readSettings();
@@ -57,6 +59,7 @@ export function mountBackground(
   }
 
   function syncArtwork() {
+    hideLogoCaption();
     document.documentElement.dataset.backgroundColor = settings.color;
     artwork.dataset.background = settings.type;
     artwork.dataset.dotSpacing = settings.dotSpacing;

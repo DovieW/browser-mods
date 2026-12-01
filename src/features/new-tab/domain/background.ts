@@ -17,13 +17,6 @@ export const backgroundChoices = {
     ["blink", "Blink"],
     ["still", "Still"],
   ],
-  speed: [
-    ["very-slow", "Very slow"],
-    ["slow", "Slow"],
-    ["normal", "Normal"],
-    ["fast", "Fast"],
-    ["very-fast", "Very fast"],
-  ],
   logoSize: [
     ["tiny", "Tiny"],
     ["small", "Small"],
@@ -45,10 +38,10 @@ export const backgroundChoices = {
     ["very-strong", "Very strong"],
   ],
   color: [
-    ["near-black", "Near black"],
+    ["near-black", "GitHub Sidebar"],
     ["midnight", "Midnight"],
     ["dark-slate", "Dark slate"],
-    ["github-dark", "GitHub Dark Default"],
+    ["github-dark", "GitHub Editor"],
     ["charcoal", "Charcoal"],
   ],
 } as const;
@@ -56,7 +49,7 @@ export const backgroundChoices = {
 export const defaultBackground = {
   type: "logos",
   mode: "blink",
-  speed: "very-slow",
+  speed: 50,
   repeat: true,
   restart: 0.35,
   width: 21,
@@ -69,15 +62,30 @@ export const defaultBackground = {
   expandedLogos: false,
   dotSpacing: "balanced",
   dotContrast: "soft",
-  color: "github-dark",
+  color: "near-black",
 } as const;
 
 const legacyPlainTones = [
+  ["midnight", "github-dark"],
   ["ink", "midnight"],
   ["graphite", "charcoal"],
   ["navy", "charcoal"],
   ["slate", "charcoal"],
 ] as const;
+
+const legacySpeedPositions = [
+  ["very-slow", 59],
+  ["slow", 67],
+  ["normal", 74],
+  ["fast", 81],
+  ["very-fast", 87],
+] as const;
+
+export function animationInterval(mode: "wave" | "blink", speed: number) {
+  // Reserve most of the slider for travel times slower than the old Normal.
+  const multiplier = 12 * (0.2 / 12) ** ((speed / 100) ** 1.65);
+  return (mode === "wave" ? 3600 : 780) * multiplier;
+}
 
 export function parseBackground(values: Record<string, unknown>) {
   function option<T extends string>(
@@ -113,11 +121,17 @@ export function parseBackground(values: Record<string, unknown>) {
     type === "plain"
       ? legacyPlainTones.find(([tone]) => tone === values.tone)?.[1]
       : undefined;
+  const storedSpeed = values.speed;
+  const speed =
+    typeof storedSpeed === "number" && Number.isFinite(storedSpeed)
+      ? Math.min(100, Math.max(0, Math.round(storedSpeed)))
+      : (legacySpeedPositions.find(([name]) => name === storedSpeed)?.[1] ??
+        defaultBackground.speed);
 
   return {
     type,
     mode: option("mode", backgroundChoices.mode, defaultBackground.mode),
-    speed: option("speed", backgroundChoices.speed, defaultBackground.speed),
+    speed,
     repeat: flag("repeat"),
     restart: number("restart", 0, 20),
     width: number("width", 8, 50),

@@ -4,10 +4,10 @@
   color-scheme: dark;
   font-family: system-ui, sans-serif;
   color: #c9d1d9;
-  background: #0d1117;
+  background: #010409;
 }
-:root[data-background-color="near-black"] {
-  background-color: #010409;
+:root[data-background-color="github-dark"] {
+  background-color: #0d1117;
 }
 :root[data-background-color="midnight"] {
   background-color: #080a0e;
@@ -75,10 +75,19 @@ a:hover {
 .background-mark {
   filter: grayscale(1);
   opacity: 0.26;
-}
-.artwork[data-color-on-hover] .background-mark,
-a.background-mark {
   pointer-events: auto;
+}
+.background-logo-name {
+  position: absolute;
+  z-index: 1;
+  translate: -50% 0;
+  max-inline-size: calc(100vw - 12px);
+  overflow: hidden;
+  color: #aab5c2;
+  font-size: 0.6875rem;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 a.background-mark:focus-visible {
   opacity: 1;
@@ -275,6 +284,32 @@ a.background-mark:focus-visible {
 }
 .background-grid--canvas {
   grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+}
+.background-speed {
+  display: grid;
+  gap: 0.15rem;
+  margin-block: 0.7rem;
+}
+.background-speed-label,
+.background-speed-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: #b7c3d1;
+  font-size: 0.74rem;
+}
+.background-speed-label label {
+  color: var(--workspace-text);
+}
+.background-speed-label span {
+  font-variant-numeric: tabular-nums;
+}
+.background-speed input {
+  inline-size: 100%;
+  min-block-size: 1.5rem;
+  margin: 0;
+  accent-color: var(--workspace-accent);
+  cursor: pointer;
 }
 .background-field {
   display: grid;

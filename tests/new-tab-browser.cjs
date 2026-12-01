@@ -366,7 +366,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     const combo = (name) => panel.getByRole("combobox", { name, exact: true });
     async function select(field, label, count = 5) {
       await section(
-        ["Animation", "Speed", "Change lineup"].includes(field)
+        ["Animation", "Change lineup"].includes(field)
           ? "Motion"
           : "Appearance",
       );
@@ -378,15 +378,14 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     }
     for (const [field, value] of [
       ["Style", "Logos"],
-      ["Background color", "GitHub Dark Default"],
+      ["Background color", "GitHub Sidebar"],
       ["Logo size", "Very large"],
       ["Logo spacing", "Wide"],
       ["Change lineup", "Once a day"],
       ["Animation", "Blink"],
-      ["Speed", "Very slow"],
     ]) {
       await section(
-        ["Animation", "Speed", "Change lineup"].includes(field)
+        ["Animation", "Change lineup"].includes(field)
           ? "Motion"
           : "Appearance",
       );
@@ -396,12 +395,12 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       narrow
         .locator("html")
         .evaluate((root) => getComputedStyle(root).backgroundColor);
-    assert.equal(await pageBackground(), "rgb(13, 17, 23)");
+    assert.equal(await pageBackground(), "rgb(1, 4, 9)");
     const palette = [
-      ["Near black", "rgb(1, 4, 9)"],
+      ["GitHub Sidebar", "rgb(1, 4, 9)"],
       ["Midnight", "rgb(8, 10, 14)"],
       ["Dark slate", "rgb(10, 14, 20)"],
-      ["GitHub Dark Default", "rgb(13, 17, 23)"],
+      ["GitHub Editor", "rgb(13, 17, 23)"],
       ["Charcoal", "rgb(22, 27, 34)"],
     ];
     await section("Appearance");
@@ -419,13 +418,19 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       assert.equal(await pageBackground(), color);
     }
     await section("Motion");
+    const speed = panel.getByRole("slider", { name: "Speed" });
+    assert.equal(await speed.inputValue(), "50");
+    assert.match(
+      await speed.getAttribute("aria-valuetext"),
+      /between highlights$/,
+    );
     assert.ok(await panel.getByLabel("Repeat").isChecked());
     assert.equal(
       await panel.getByLabel("Restart delay (s)").inputValue(),
       "0.35",
     );
     await select("Animation", "Wave", 3);
-    await select("Speed", "Normal");
+    await speed.fill("74");
     await select("Logo spacing", "Balanced");
     await checkWave(narrow);
     await narrow.setViewportSize({ width: 1200, height: 760 });
@@ -559,9 +564,19 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await delay.press("Tab");
     assert.equal(Math.round((await cycle()) - widerCycle), 2650);
     const normalCycle = await cycle();
-    await select("Speed", "Very slow");
+    await speed.press("Home");
+    assert.equal(await speed.inputValue(), "0");
+    assert.equal(
+      await speed.getAttribute("aria-valuetext"),
+      "43.2 s per sweep",
+    );
     assert.ok((await cycle()) > normalCycle);
-    await select("Speed", "Very fast");
+    await speed.press("End");
+    assert.equal(await speed.inputValue(), "100");
+    assert.equal(
+      await speed.getAttribute("aria-valuetext"),
+      "0.72 s per sweep",
+    );
     assert.ok((await cycle()) < normalCycle);
     await select("Animation", "Blink", 3);
     await panel.getByLabel("Wave width (%)").waitFor({ state: "hidden" });
@@ -576,6 +591,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       1,
     );
     await select("Animation", "Still", 3);
+    await speed.waitFor({ state: "hidden" });
     assert.ok((await marks.count()) > 0);
     assert.equal(await narrow.locator(".logo-highlight").count(), 0);
     const logo = marks.first();
@@ -620,6 +636,34 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     const gemini = artwork.getByRole("link", { name: "Gemini", exact: true });
     const geminiUrl = "https://gemini.google.com/";
     assert.equal(await gemini.getAttribute("href"), geminiUrl);
+    assert.equal(await gemini.getAttribute("title"), null);
+    const caption = artwork.locator(".background-logo-name");
+    await gemini.evaluate((logo) => {
+      logo.addEventListener(
+        "pointerover",
+        () => {
+          logo.dataset.fixtureHoverTime = String(performance.now());
+        },
+        { once: true },
+      );
+    });
+    await gemini.hover();
+    assert.equal(await caption.isVisible(), false);
+    await caption.waitFor();
+    assert.equal(await caption.textContent(), "Gemini");
+    assert.ok(
+      await gemini.evaluate(
+        (logo) =>
+          performance.now() - Number(logo.dataset.fixtureHoverTime) >= 1000,
+      ),
+    );
+    const captionBox = await caption.boundingBox();
+    const logoBox = await gemini.boundingBox();
+    assert.ok(
+      captionBox && logoBox && captionBox.y >= logoBox.y + logoBox.height,
+    );
+    await narrow.mouse.move(0, 0);
+    await caption.waitFor({ state: "hidden" });
     await context.route(geminiUrl, (route) =>
       route.fulfill({ body: "Gemini" }),
     );
@@ -664,6 +708,17 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     });
     await narrow.reload();
     assert.equal(await pageBackground(), "rgb(8, 10, 14)");
+    await narrow.evaluate(() => {
+      localStorage.setItem(
+        "new-tab-background",
+        JSON.stringify({ speed: "slow", mode: "wave", color: "github-dark" }),
+      );
+    });
+    await narrow.reload();
+    assert.equal(await pageBackground(), "rgb(13, 17, 23)");
+    await openSettings();
+    await section("Motion");
+    assert.equal(await speed.inputValue(), "67");
     await narrow.evaluate(() => localStorage.removeItem("new-tab-background"));
     await narrow.close();
     await page.bringToFront();
