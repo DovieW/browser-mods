@@ -1,3 +1,4 @@
+import { useLayoutEffect, useState, type KeyboardEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { Checkbox } from "../../../ui/checkbox";
 import { Input } from "../../../ui/input";
@@ -89,11 +90,32 @@ function BackgroundControls({
   settings,
   onChange,
   portal,
+  onReady,
 }: {
   settings: BackgroundSettings;
   onChange: (patch: Patch) => void;
   portal: HTMLElement;
+  onReady: () => void;
 }) {
+  const [selectedView, setSelectedView] = useState<"appearance" | "motion">(
+    "appearance",
+  );
+  const showMotion = settings.type === "logos";
+  const view = showMotion ? selectedView : "appearance";
+  useLayoutEffect(onReady, [onReady]);
+
+  function changeView(event: KeyboardEvent<HTMLButtonElement>) {
+    let next: typeof view;
+    if (event.key === "Home") next = "appearance";
+    else if (event.key === "End") next = "motion";
+    else if (event.key === "ArrowRight" || event.key === "ArrowLeft")
+      next = view === "appearance" ? "motion" : "appearance";
+    else return;
+    event.preventDefault();
+    setSelectedView(next);
+    document.getElementById(`background-tab-${next}`)?.focus();
+  }
+
   function choose(field: keyof typeof backgroundChoices, label: string) {
     return (
       <Choice
@@ -123,6 +145,7 @@ function BackgroundControls({
         <label htmlFor={id}>{label}</label>
         <Checkbox
           id={id}
+          role="switch"
           checked={settings[field]}
           onCheckedChange={(value) => {
             onChange({ [field]: value === true });
@@ -133,21 +156,89 @@ function BackgroundControls({
   }
   return (
     <>
-      {choose("type", "Style")}
-      {choose("color", "Background color")}
-      {settings.type === "logos" && (
-        <>
-          {choose("logoSize", "Logo size")}
-          {choose("logoSpacing", "Logo spacing")}
-          {toggle("rotateLogos", "Rotate AI companies")}
-          {settings.rotateLogos && choose("logoCadence", "Change lineup")}
-          {toggle("expandedLogos", "Use bigger list of companies")}
-          {toggle("logoHoverColor", "Color on hover")}
-          {toggle("logoLinks", "Open logo links")}
-          {choose("mode", "Animation")}
-          {settings.mode !== "still" && (
-            <>
-              {choose("speed", "Speed")}
+      {showMotion && (
+        <div
+          className="background-tabs"
+          role="tablist"
+          aria-label="Background settings sections"
+        >
+          {(
+            [
+              ["appearance", "Appearance"],
+              ["motion", "Motion"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              id={`background-tab-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={view === id}
+              tabIndex={view === id ? 0 : -1}
+              onClick={() => {
+                setSelectedView(id);
+              }}
+              onKeyDown={changeView}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {view === "appearance" && (
+        <div
+          className="background-view"
+          role={showMotion ? "tabpanel" : undefined}
+          aria-labelledby={showMotion ? "background-tab-appearance" : undefined}
+        >
+          <fieldset className="background-section">
+            <legend>Canvas</legend>
+            <div className="background-grid background-grid--canvas">
+              {choose("type", "Style")}
+              {choose("color", "Background color")}
+            </div>
+          </fieldset>
+          {settings.type === "logos" && (
+            <fieldset className="background-section">
+              <legend>Logos</legend>
+              <div className="background-grid">
+                {choose("logoSize", "Logo size")}
+                {choose("logoSpacing", "Logo spacing")}
+              </div>
+              <div className="background-switches">
+                {toggle("expandedLogos", "Use bigger list of companies")}
+                {toggle("logoHoverColor", "Color on hover")}
+                {toggle("logoLinks", "Open logo links")}
+              </div>
+            </fieldset>
+          )}
+          {settings.type === "dots" && (
+            <fieldset className="background-section">
+              <legend>Dots</legend>
+              <div className="background-grid">
+                {choose("dotSpacing", "Dot spacing")}
+                {choose("dotContrast", "Dot contrast")}
+              </div>
+            </fieldset>
+          )}
+        </div>
+      )}
+      {view === "motion" && (
+        <div
+          className="background-view"
+          role="tabpanel"
+          aria-labelledby="background-tab-motion"
+        >
+          <fieldset className="background-section">
+            <legend>Lineup</legend>
+            {toggle("rotateLogos", "Rotate AI companies")}
+            {settings.rotateLogos && choose("logoCadence", "Change lineup")}
+          </fieldset>
+          <fieldset className="background-section">
+            <legend>Playback</legend>
+            <div className="background-grid">
+              {choose("mode", "Animation")}
+              {settings.mode !== "still" && choose("speed", "Speed")}
               {settings.mode === "wave" && (
                 <NumberField
                   id="background-width"
@@ -161,8 +252,7 @@ function BackgroundControls({
                   }}
                 />
               )}
-              {toggle("repeat", "Repeat")}
-              {settings.repeat && (
+              {settings.mode !== "still" && settings.repeat && (
                 <NumberField
                   id="background-restart"
                   label="Restart delay (s)"
@@ -175,15 +265,10 @@ function BackgroundControls({
                   }}
                 />
               )}
-            </>
-          )}
-        </>
-      )}
-      {settings.type === "dots" && (
-        <>
-          {choose("dotSpacing", "Dot spacing")}
-          {choose("dotContrast", "Dot contrast")}
-        </>
+            </div>
+            {settings.mode !== "still" && toggle("repeat", "Repeat")}
+          </fieldset>
+        </div>
       )}
     </>
   );
@@ -192,6 +277,7 @@ function BackgroundControls({
 export function mountBackgroundControls(
   container: HTMLElement,
   portal: HTMLElement,
+  onReady: () => void,
   onChange: (patch: Patch) => void,
 ) {
   const root = createRoot(container);
@@ -201,6 +287,7 @@ export function mountBackgroundControls(
         settings={settings}
         onChange={onChange}
         portal={portal}
+        onReady={onReady}
       />,
     );
   };

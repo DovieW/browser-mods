@@ -24,6 +24,7 @@ export function mountBackground(
   sheet: HTMLElement,
   panel: HTMLElement,
   toggle: HTMLButtonElement,
+  settingsButton: HTMLButtonElement,
 ) {
   const parent = sheet.parentElement;
   if (!parent) return;
@@ -39,6 +40,8 @@ export function mountBackground(
   let animations: Animation[] = [];
   let frame = 0;
   let loading = false;
+  let panelReady = false;
+  let openOnReady = false;
   let renderPanel: ((value: BackgroundSettings) => void) | undefined;
 
   function syncMotion() {
@@ -91,33 +94,55 @@ export function mountBackground(
     syncMotion();
   }
 
-  panel.addEventListener("toggle", () => {
-    if (!panel.matches(":popover-open") || loading || renderPanel) return;
+  function showPreparedPanel() {
+    panelReady = true;
+    settingsButton.removeAttribute("aria-busy");
+    if (openOnReady && document.activeElement === settingsButton)
+      settingsButton.click();
+  }
+
+  settingsButton.addEventListener("click", (event) => {
+    if (panelReady) return;
+    event.preventDefault();
+    openOnReady = !openOnReady;
+    if (loading) return;
     const container = panel.querySelector<HTMLElement>("#background-settings");
     if (!container) return;
     loading = true;
+    settingsButton.setAttribute("aria-busy", "true");
     void import("./background-controls")
       .then(
         ({ mountBackgroundControls }) => {
-          renderPanel = mountBackgroundControls(container, panel, (patch) => {
-            settings = parseBackground({ ...settings, ...patch });
-            try {
-              localStorage.setItem(preferenceKey, JSON.stringify(settings));
-            } catch {
-              // The panel can still apply preferences to this tab.
-            }
-            renderPanel?.(settings);
-            syncArtwork();
-          });
+          renderPanel = mountBackgroundControls(
+            container,
+            panel,
+            showPreparedPanel,
+            (patch) => {
+              settings = parseBackground({ ...settings, ...patch });
+              try {
+                localStorage.setItem(preferenceKey, JSON.stringify(settings));
+              } catch {
+                // The panel can still apply preferences to this tab.
+              }
+              renderPanel?.(settings);
+              syncArtwork();
+            },
+          );
           renderPanel(settings);
         },
         () => {
-          container.textContent = "Background settings couldn’t load.";
+          container.textContent =
+            "Background settings couldn’t load. Reopen this tab to try again.";
+          container.classList.add("background-load-error");
+          showPreparedPanel();
         },
       )
       .finally(() => {
         loading = false;
       });
+  });
+  settingsButton.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !panelReady) openOnReady = false;
   });
 
   toggle.addEventListener("click", () => {

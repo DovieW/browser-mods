@@ -250,6 +250,7 @@ export function mountNewTab() {
       artwork,
       byId("background-panel"),
       byId("wave-toggle") as HTMLButtonElement,
+      byId("background-toggle") as HTMLButtonElement,
     );
   updateControls();
 }

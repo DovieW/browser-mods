@@ -222,7 +222,20 @@
       role="group"
       aria-labelledby="background-title"
     >
-      <h2 id="background-title">Background</h2>
+      <div class="background-heading">
+        <h2 id="background-title">Background</h2>
+        <button
+          type="button"
+          class="icon background-close"
+          popovertarget="background-panel"
+          popovertargetaction="hide"
+          aria-label="Close background settings"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
       <div id="background-settings"></div>
     </div>
     <div class="artwork" data-background="logos">

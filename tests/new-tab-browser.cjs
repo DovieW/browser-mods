@@ -315,15 +315,61 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     const narrow = await context.newPage();
     await narrow.setViewportSize({ width: 400, height: 500 });
     await narrow.goto("chrome://newtab/");
-    const openSettings = () =>
-      narrow.getByRole("button", { name: "Background settings" }).click();
-    await openSettings();
+    const opener = narrow.getByRole("button", {
+      name: "Background settings",
+      exact: true,
+    });
     const panel = narrow.getByRole("group", {
       name: "Background",
       exact: true,
     });
+    async function openSettings() {
+      await opener.click();
+      await panel.waitFor();
+    }
+    await narrow.locator("#background-panel").evaluate((element) => {
+      element.addEventListener(
+        "beforetoggle",
+        () => {
+          element.dataset.fixtureFirstOpen = String(
+            !!element.querySelector('[role="tab"][aria-selected="true"]') &&
+              !!element.querySelector("#background-type"),
+          );
+        },
+        { once: true },
+      );
+    });
+    await opener.press("Enter");
+    await panel.waitFor();
+    assert.equal(await panel.getAttribute("data-fixture-first-open"), "true");
+    const tab = (name) => panel.getByRole("tab", { name, exact: true });
+    await tab("Appearance").press("ArrowRight");
+    assert.equal(await tab("Motion").getAttribute("aria-selected"), "true");
+    await tab("Motion").press("Home");
+    assert.equal(await tab("Appearance").getAttribute("aria-selected"), "true");
+    await panel
+      .getByRole("button", { name: "Close background settings" })
+      .click();
+    await panel.waitFor({ state: "hidden" });
+    assert.ok(
+      await opener.evaluate((button) => button === document.activeElement),
+    );
+    await openSettings();
+    async function section(name) {
+      const selector = tab(name);
+      if (
+        (await selector.isVisible()) &&
+        (await selector.getAttribute("aria-selected")) === "false"
+      )
+        await selector.click();
+    }
     const combo = (name) => panel.getByRole("combobox", { name, exact: true });
     async function select(field, label, count = 5) {
+      await section(
+        ["Animation", "Speed", "Change lineup"].includes(field)
+          ? "Motion"
+          : "Appearance",
+      );
       await combo(field).click();
       const list = narrow.getByRole("listbox");
       assert.equal(await list.getByRole("option").count(), count);
@@ -339,6 +385,11 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       ["Animation", "Blink"],
       ["Speed", "Very slow"],
     ]) {
+      await section(
+        ["Animation", "Speed", "Change lineup"].includes(field)
+          ? "Motion"
+          : "Appearance",
+      );
       assert.equal((await combo(field).textContent()).trim(), value);
     }
     const pageBackground = () =>
@@ -353,6 +404,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       ["GitHub Dark Default", "rgb(13, 17, 23)"],
       ["Charcoal", "rgb(22, 27, 34)"],
     ];
+    await section("Appearance");
     await combo("Background color").press("Enter");
     const colorList = narrow.getByRole("listbox");
     await colorList.waitFor();
@@ -366,6 +418,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       await select("Background color", name, 5);
       assert.equal(await pageBackground(), color);
     }
+    await section("Motion");
     assert.ok(await panel.getByLabel("Repeat").isChecked());
     assert.equal(
       await panel.getByLabel("Restart delay (s)").inputValue(),
@@ -376,12 +429,13 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await select("Logo spacing", "Balanced");
     await checkWave(narrow);
     await narrow.setViewportSize({ width: 1200, height: 760 });
-    const rotate = panel.getByRole("checkbox", { name: "Rotate AI companies" });
-    const bigger = panel.getByRole("checkbox", {
+    const rotate = panel.getByRole("switch", { name: "Rotate AI companies" });
+    const bigger = panel.getByRole("switch", {
       name: "Use bigger list of companies",
     });
-    assert.ok(await rotate.isChecked());
     assert.ok(!(await bigger.isChecked()));
+    await section("Motion");
+    assert.ok(await rotate.isChecked());
     assert.deepEqual(await expandedResources(narrow), []);
     await select("Change lineup", "Each new tab", 2);
     const thisTabLineup = await lineup(narrow);
@@ -402,6 +456,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
         ) === JSON.stringify(expected),
       thisTabLineup,
     );
+    await section("Appearance");
     await bigger.check();
     const newMark = narrow.locator('.background-mark[style*="expanded-logos"]');
     await newMark.first().waitFor();
@@ -414,6 +469,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
         .evaluate((mark) => getComputedStyle(mark).backgroundImage),
       /chrome-extension:\/\/.*\/assets\/expanded-logos-.*\.png/,
     );
+    await section("Motion");
     await rotate.uncheck();
     await combo("Change lineup").waitFor({ state: "hidden" });
     assert.equal((await lineup(narrow))[0], "DeepSeek");
@@ -430,7 +486,9 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await newMark.first().waitFor();
     assert.equal((await lineup(narrow))[0], "DeepSeek");
     await openSettings();
+    await section("Motion");
     assert.ok(!(await rotate.isChecked()));
+    await section("Appearance");
     assert.ok(await bigger.isChecked());
     await bigger.uncheck();
     await newMark.first().waitFor({ state: "hidden" });
@@ -490,6 +548,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
           Number(logo.getAnimations()[0].effect.getTiming().duration),
         );
     const originalCycle = await cycle();
+    await section("Motion");
     const width = panel.getByLabel("Wave width (%)");
     await width.fill("35");
     await width.press("Tab");
@@ -521,11 +580,12 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     assert.equal(await narrow.locator(".logo-highlight").count(), 0);
     const logo = marks.first();
     const artwork = narrow.locator(".artwork");
-    const colorToggle = panel.getByRole("checkbox", { name: "Color on hover" });
-    const linkToggle = panel.getByRole("checkbox", { name: "Open logo links" });
+    const colorToggle = panel.getByRole("switch", { name: "Color on hover" });
+    const linkToggle = panel.getByRole("switch", { name: "Open logo links" });
     const backgroundToggle = narrow.getByRole("button", {
       name: "Background settings",
     });
+    await section("Appearance");
     assert.ok(await colorToggle.isChecked());
     assert.ok(await linkToggle.isChecked());
     for (const [color, link] of [
