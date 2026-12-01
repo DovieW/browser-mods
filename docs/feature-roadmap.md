@@ -127,6 +127,12 @@ helper records when focus leaves the ChatGPT window, checks the window and its
 process, then brings it forward and requests a single paste. Desktop mode uses
 the clipboard for the handoff. [Desktop helper setup](../native/shortcut-helper/README.md#paste-screenshots-into-chatgpt-on-kubuntu)
 
+### Indicate when a ChatGPT tab is responding
+
+Prototype an opt-in indicator for each ChatGPT tab while a response is still generating. Prefix the tab title with a quiet monochrome glyph such as `◌` and remove it when generation finishes, is stopped, or fails. Preserve the conversation title if ChatGPT renames it during generation. Chrome owns the native loading spinner, so use the title for the first version. [Chrome tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-update) · [HTML document title](https://html.spec.whatwg.org/multipage/dom.html#document.title)
+
+Verify a reliable generation signal from ChatGPT's own UI, such as the stop control, including in background tabs. Scope observation to ChatGPT while the feature is enabled and keep no conversation content. Test multiple chats responding independently and clear the indicator on navigation or disable.
+
 ### Reload and activate selected tabs
 
 Consider extending Tab Discarder into a shared **Tab Actions** page. Reuse its filters and selection to reload loaded tabs, wake discarded tabs, or discard selected tabs. Offer a separate action to bring a chosen tab to the foreground so waking tabs in bulk can preserve focus.
