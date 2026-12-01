@@ -1,8 +1,9 @@
 const sheetWidth = 2560;
 const sheetHeight = 1440;
 const sweepDuration = 2450;
+const startDelay = 850;
 
-// The patches in color-wave.png are aligned to the monochrome logos.png.
+// Transparent color overlays in color-wave.png align to the monochrome logos.png.
 const patches = [
   [693, 612, 36, 36],
   [2034, 1085, 38, 38],
@@ -60,7 +61,8 @@ export function playColorWave(sheet: HTMLElement) {
     patch.style.height = `${(100 * patchHeight) / sheetHeight}%`;
     patch.style.backgroundSize = `${(100 * sheetWidth) / patchWidth}% ${(100 * sheetHeight) / patchHeight}%`;
     patch.style.backgroundPosition = `${(100 * x) / (sheetWidth - patchWidth)}% ${(100 * y) / (sheetHeight - patchHeight)}%`;
-    patch.style.animationDelay = `${Math.round(((screenX + screenWidth / 2) / clientWidth) * sweepDuration)}ms`;
+    const position = (screenX + screenWidth / 2) / clientWidth;
+    patch.style.animationDelay = `${startDelay + Math.round(position * sweepDuration)}ms`;
     sheet.append(patch);
   }
 }

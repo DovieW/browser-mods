@@ -62,6 +62,7 @@ export function mountNewTab() {
   let uncertain = false;
   let target: number | undefined;
   let midnight: ReturnType<typeof setTimeout> | undefined;
+  let waveStarted = false;
 
   function updateQuote() {
     const now = new Date();
@@ -241,11 +242,16 @@ export function mountNewTab() {
     }
   }
 
-  document.addEventListener("visibilitychange", () => {
+  function updateVisibility() {
     updateQuote();
     if (document.hidden) artwork?.replaceChildren();
-  });
-  updateQuote();
-  if (artwork) playColorWave(artwork);
+    else if (artwork && !waveStarted) {
+      waveStarted = true;
+      playColorWave(artwork);
+    }
+  }
+
+  document.addEventListener("visibilitychange", updateVisibility);
+  updateVisibility();
   updateControls();
 }

@@ -62,7 +62,7 @@ a:hover {
 }
 @media (prefers-reduced-motion: no-preference) {
   .logo-highlight {
-    animation: color-pass 1150ms ease-in-out;
+    animation: color-pass 1650ms ease-in-out;
   }
 }
 @keyframes color-pass {
@@ -70,8 +70,8 @@ a:hover {
   100% {
     opacity: 0;
   }
-  42%,
-  58% {
+  26%,
+  74% {
     opacity: 1;
   }
 }
