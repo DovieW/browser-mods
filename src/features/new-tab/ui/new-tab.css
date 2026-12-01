@@ -62,16 +62,17 @@ a:hover {
 }
 @media (prefers-reduced-motion: no-preference) {
   .logo-highlight {
-    animation: color-pass 1650ms ease-in-out;
+    animation: color-pass 4700ms ease-in-out infinite;
   }
 }
 @keyframes color-pass {
   0%,
+  16%,
   100% {
     opacity: 0;
   }
-  26%,
-  74% {
+  5%,
+  10% {
     opacity: 1;
   }
 }
@@ -105,6 +106,18 @@ a:hover {
 }
 .icon:hover {
   background: #21262d;
+}
+#wave-toggle {
+  position: fixed;
+  inset: auto 1.35rem 1rem auto;
+  color: #8b949e;
+}
+#wave-toggle .wave-play,
+#wave-toggle[data-paused] .wave-pause {
+  display: none;
+}
+#wave-toggle[data-paused] .wave-play {
+  display: block;
 }
 .profile {
   border: 1px solid #30363d;

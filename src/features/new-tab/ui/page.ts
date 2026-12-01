@@ -1,4 +1,4 @@
-import { playColorWave } from "./color-wave";
+import { mountColorWave } from "./color-wave";
 import { handoff, openChat, requestChatAccess } from "../adapters/chatgpt";
 import { nextLocalDay, quoteFor } from "../domain/quote";
 
@@ -62,7 +62,6 @@ export function mountNewTab() {
   let uncertain = false;
   let target: number | undefined;
   let midnight: ReturnType<typeof setTimeout> | undefined;
-  let waveStarted = false;
 
   function updateQuote() {
     const now = new Date();
@@ -242,16 +241,9 @@ export function mountNewTab() {
     }
   }
 
-  function updateVisibility() {
-    updateQuote();
-    if (document.hidden) artwork?.replaceChildren();
-    else if (artwork && !waveStarted) {
-      waveStarted = true;
-      playColorWave(artwork);
-    }
-  }
-
-  document.addEventListener("visibilitychange", updateVisibility);
-  updateVisibility();
+  if (artwork)
+    mountColorWave(artwork, byId("wave-toggle") as HTMLButtonElement);
+  document.addEventListener("visibilitychange", updateQuote);
+  updateQuote();
   updateControls();
 }

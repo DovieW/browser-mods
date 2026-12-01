@@ -100,6 +100,13 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
               right <= innerWidth &&
               bottom <= innerHeight,
             delay: parseFloat(getComputedStyle(logo).animationDelay),
+            repeats:
+              getComputedStyle(logo).animationIterationCount === "infinite",
+            band: logo
+              .getAnimations()[0]
+              .effect.getKeyframes()
+              .filter(({ opacity }) => Number(opacity) > 0)
+              .at(-1).computedOffset,
           };
         }),
       );
@@ -122,14 +129,22 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       assert.ok(
         wave.some(
           ({ delay }, index) =>
-            index > 0 && delay - wave[index - 1].delay < 1.15,
+            index > 0 && delay - wave[index - 1].delay < 0.75,
         ),
         "Nearby fades overlap",
       );
+      assert.ok(wave.every(({ repeats, band }) => repeats && band <= 0.15));
     }
     await checkWave(page);
     const highlights = page.locator(".logo-highlight");
+    await page.getByRole("button", { name: "Pause logo wave" }).click();
+    assert.equal(await highlights.count(), 0);
+    await page.getByRole("button", { name: "Play logo wave" }).click();
+    await checkWave(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await page
+      .getByRole("button", { name: "Pause logo wave" })
+      .waitFor({ state: "hidden" });
     assert.equal(
       await highlights.evaluateAll(
         (logos) => logos.flatMap((logo) => logo.getAnimations()).length,

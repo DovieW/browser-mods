@@ -1,7 +1,7 @@
 const sheetWidth = 2560;
 const sheetHeight = 1440;
-const sweepDuration = 2450;
-const startDelay = 850;
+const sweepDuration = 3600;
+const startDelay = 500;
 
 // Transparent color overlays in color-wave.png align to the monochrome logos.png.
 const patches = [
@@ -31,13 +31,8 @@ const patches = [
   [1584, 1066, 36, 36],
 ] as const;
 
-export function playColorWave(sheet: HTMLElement) {
-  if (
-    document.hidden ||
-    !matchMedia("(prefers-reduced-motion: no-preference)").matches
-  )
-    return;
-
+function drawColorWave(sheet: HTMLElement) {
+  const fragment = document.createDocumentFragment();
   const { left, top, width, height } = sheet.getBoundingClientRect();
   const { clientWidth, clientHeight } = document.documentElement;
   for (const [x, y, patchWidth, patchHeight] of patches) {
@@ -63,6 +58,35 @@ export function playColorWave(sheet: HTMLElement) {
     patch.style.backgroundPosition = `${(100 * x) / (sheetWidth - patchWidth)}% ${(100 * y) / (sheetHeight - patchHeight)}%`;
     const position = (screenX + screenWidth / 2) / clientWidth;
     patch.style.animationDelay = `${startDelay + Math.round(position * sweepDuration)}ms`;
-    sheet.append(patch);
+    fragment.append(patch);
   }
+  sheet.replaceChildren(fragment);
+}
+
+export function mountColorWave(sheet: HTMLElement, toggle: HTMLButtonElement) {
+  const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+  let paused = false;
+
+  function sync() {
+    if (motion.matches && !paused && !document.hidden) drawColorWave(sheet);
+    else sheet.replaceChildren();
+  }
+
+  function syncPreference() {
+    toggle.hidden = !motion.matches;
+    sync();
+  }
+
+  toggle.addEventListener("click", () => {
+    paused = !paused;
+    toggle.toggleAttribute("data-paused", paused);
+    const label = paused ? "Play logo wave" : "Pause logo wave";
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
+    sync();
+  });
+  motion.addEventListener("change", syncPreference);
+  document.addEventListener("visibilitychange", sync);
+  window.addEventListener("resize", sync);
+  syncPreference();
 }
