@@ -139,6 +139,12 @@ Consider extending Tab Discarder into a shared **Tab Actions** page. Reuse its f
 
 Keep these one-time actions distinct from scheduled refresh. Treat **Tab Actions** as a working name and preserve existing shortcut IDs if the page is renamed.
 
+### Protect against too many tabs loading at once
+
+Add a configurable limit on simultaneous tab loads, defaulting to **5 tabs**, and a configurable protection window, defaulting to **10 seconds**. When the loading count reaches the limit, let the tabs already loading continue and unload tabs that start loading afterward. Start the protection window when the limit is reached and keep applying it for the full duration, even if some or all of the original loads finish early. After the window, let new loads proceed once the count is below the limit.
+
+During design, verify which load events can be counted reliably and how unloading interacts with restored sessions, foreground navigation, and tabs Chrome protects from discard.
+
 ### Manage tab groups from the command palette
 
 List open Chrome tab groups across windows and add fuzzy search by group name in the command palette. Let the user jump to a group or open a new tab directly inside it. Flag possible duplicate groups for review using matching names or overlapping tab URLs. A duplicate flag leaves both groups intact.
