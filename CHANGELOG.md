@@ -5,6 +5,7 @@
 ## 0.8.26 — 2026-12-01
 
 - Clarify that the RDP download helper expects the name of the desktop tile shown after F5 sign-in.
+- Recognize Microsoft's security-key link on the password screen, including when it renders after the username step.
 
 ## 0.8.25 — 2026-12-01
 

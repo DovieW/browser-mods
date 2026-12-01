@@ -134,17 +134,22 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
       }),
     );
 
-    await context.route(microsoft + "/fixture/saml2", (route) =>
+    await context.route(microsoft + "/fixture/**", (route) =>
       route.fulfill({
         contentType: "text/html",
         body: `<h1 id="loginHeader">Sign in</h1><main></main><script>
           const main = document.querySelector("main");
+          const keyOnPassword = location.pathname === "/fixture/key/saml2";
           function stage(password) {
             document.getElementById("loginHeader").textContent = password ? "Enter password" : "Sign in";
             main.innerHTML = password ? '<div hidden><input id="i0118" type="password" name="passwd"><input id="idSIButton9" type="submit" value="Next"></div><input id="i0118" type="password" name="passwd"><input id="idSIButton9" type="submit" value="Sign in">' :
               '<input id="i0116" type="email" name="loginfmt"><input id="idSIButton9" type="submit" value="Next">';
             main.querySelector(":scope > #idSIButton9").onclick = () => {
-              if (!password) { stage(true); return; }
+              if (!password) {
+                if (keyOnPassword) setTimeout(() => stage(true), 250);
+                else stage(true);
+                return;
+              }
               document.getElementById("loginHeader").textContent = "Verify your identity";
               main.innerHTML = '<input name="otp"><button>Verify</button><button id="other-way">Sign in another way</button>';
               document.getElementById("other-way").onclick = () => {
@@ -156,6 +161,16 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
                 }, 100);
               };
             };
+            if (password && keyOnPassword) {
+              const key = document.createElement("a");
+              key.href = "#security-key";
+              key.textContent = "Use your face, fingerprint, PIN, or security key instead";
+              key.onclick = (event) => {
+                event.preventDefault();
+                document.body.dataset.keyChoices = String(Number(document.body.dataset.keyChoices || 0) + 1);
+              };
+              main.append(key);
+            }
           }
           stage(false);
         </script>`,
@@ -511,6 +526,22 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
       await helper.locator("body").getAttribute("data-key-choices"),
       "1",
     );
+    const keySignIn = await context.newPage();
+    await keySignIn.goto(portal + "/my.policy?different");
+    await keySignIn.getByText("Updated policy").waitFor();
+    await keySignIn.goto(microsoft + "/fixture/key/saml2");
+    await keySignIn.waitForFunction(
+      () => document.body.dataset.keyChoices === "1",
+    );
+    assert.equal(
+      await keySignIn.locator("body").getAttribute("data-native-calls"),
+      "1",
+    );
+    assert.equal(
+      await keySignIn.locator("input#i0118:visible").inputValue(),
+      "",
+    );
+    await keySignIn.close();
     await worker.evaluate(
       ({ key, origin }) =>
         chrome.storage.local.set({

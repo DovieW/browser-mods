@@ -40,7 +40,7 @@ export function microsoftSecurityKey(
       ),
     );
     const choices = controls.filter((element) =>
-      /^(face, fingerprint, pin,? or security key|sign in with your face, fingerprint, pin,? or security key)$/.test(
+      /^(face, fingerprint, pin,? or security key|sign in with your face, fingerprint, pin,? or security key|use your face, fingerprint, pin,? or security key instead)$/.test(
         label(element),
       ),
     );

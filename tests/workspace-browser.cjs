@@ -610,7 +610,7 @@ const { execFileSync } = require("node:child_process");
     await rdpSettings
       .getByRole("heading", { name: "RDP download helper" })
       .waitFor();
-    await rdpSettings.getByLabel("Desktop link text").waitFor();
+    await rdpSettings.getByLabel("F5 desktop tile name").waitFor();
     await rdpSettings.close();
     const launcher = await page(base + "launcher.html");
     await launcher.waitForTimeout(200);

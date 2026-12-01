@@ -152,6 +152,13 @@ export function registerRdpHelper() {
       ]);
       const stage = detected?.result;
       if (!stage || !detected.documentId) return;
+      // The password screen can render after the initial key check.
+      if (
+        stage === "password" &&
+        (await loadRdpPreferences()).preferSecurityKey &&
+        (await preferMicrosoftSecurityKey(id, url, portal, false))
+      )
+        return;
       const wasAttempted = attempted.includes(stage);
       const alreadyFilled =
         wasAttempted &&
