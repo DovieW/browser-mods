@@ -155,7 +155,9 @@ export function RdpSettings({
               placeholder="https://remote.example.com"
               required
               disabled={busy}
-              onChange={(event) => setPortalUrl(event.target.value)}
+              onChange={(event) => {
+                setPortalUrl(event.target.value);
+              }}
             />
           </label>
           <label className="field">
@@ -166,7 +168,9 @@ export function RdpSettings({
               maxLength={160}
               required
               disabled={busy}
-              onChange={(event) => setLabel(event.target.value)}
+              onChange={(event) => {
+                setLabel(event.target.value);
+              }}
             />
           </label>
           <label className="field">
@@ -176,7 +180,9 @@ export function RdpSettings({
               value={account}
               maxLength={254}
               disabled={busy}
-              onChange={(event) => setAccount(event.target.value)}
+              onChange={(event) => {
+                setAccount(event.target.value);
+              }}
             />
           </label>
           <button disabled={busy}>Save this portal</button>
