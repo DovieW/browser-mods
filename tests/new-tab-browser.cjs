@@ -180,14 +180,39 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
         .evaluate((composer) => getComputedStyle(composer).outlineStyle),
       "none",
     );
-    const today = await page.locator("#quote").textContent();
+    const today = (await page.locator("#quote").textContent()).trim();
+    const quoteUrl =
+      "https://jvns.ca/blog/2014/06/13/asking-questions-is-a-superpower/";
+    const favicon = page.locator('link[rel="icon"]');
+    assert.deepEqual(
+      await favicon.evaluate(async (link) => {
+        const image = new Image();
+        image.src = link.href;
+        await image.decode();
+        return [image.naturalWidth, image.naturalHeight];
+      }),
+      [32, 32],
+    );
     const second = await context.newPage();
+    await second.clock.setFixedTime(new Date(2026, 10, 30, 23, 59, 45));
     await second.goto("chrome://newtab/");
-    assert.equal(await second.locator("#quote").textContent(), today);
+    assert.equal((await second.locator("#quote").textContent()).trim(), today);
+    const source = second.getByRole("link", { name: today, exact: true });
+    assert.equal(await source.getAttribute("href"), quoteUrl);
+    await second.route(quoteUrl, (route) =>
+      route.fulfill({ body: "Quote source" }),
+    );
+    await source.press("Enter");
+    await second.waitForURL(quoteUrl);
+    await second.clock.setFixedTime(new Date(2026, 11, 9, 12));
+    await second.goto("chrome://newtab/");
+    const unlinkedQuote = second.locator("#quote");
+    assert.equal((await unlinkedQuote.textContent()).trim(), "Stay curious.");
+    assert.equal(await unlinkedQuote.getByRole("link").count(), 0);
     await second.close();
     await page.bringToFront();
     await page.clock.runFor(16000);
-    assert.notEqual(await page.locator("#quote").textContent(), today);
+    assert.notEqual((await page.locator("#quote").textContent()).trim(), today);
     await page.clock.resume();
     const menu = page.getByRole("button", { name: "Open ChatGPT products" });
     assert.equal(

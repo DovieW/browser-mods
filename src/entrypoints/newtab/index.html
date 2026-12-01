@@ -4,6 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>New Tab</title>
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="32x32"
+      href="../../features/new-tab/ui/new-tab-favicon.png"
+    />
     <link rel="stylesheet" href="../../features/new-tab/ui/new-tab.css" />
   </head>
   <body>
@@ -71,12 +77,9 @@
           </div>
         </div>
       </form>
-      <figure class="daily-quote">
-        <blockquote id="quote"></blockquote>
-        <figcaption id="quote-credit" hidden>
-          <a id="quote-source"></a>
-        </figcaption>
-      </figure>
+      <blockquote id="quote" class="daily-quote">
+        <a id="quote-source"></a>
+      </blockquote>
     </main>
     <nav aria-label="ChatGPT shortcuts" class="shortcuts">
       <button

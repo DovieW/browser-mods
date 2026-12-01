@@ -401,14 +401,13 @@ textarea:focus-visible {
   margin: 1.55rem 0 0;
   text-align: center;
   color: #9ba6b1;
-}
-blockquote {
-  margin: 0;
   font-size: 0.92rem;
 }
-figcaption {
-  margin-top: 0.37rem;
-  font-size: 0.75rem;
+.daily-quote a:any-link:is(:hover, :focus-visible) {
+  color: #f0f6fc;
+}
+.daily-quote a:not(:any-link):hover {
+  color: inherit;
 }
 #attachments {
   display: flex;

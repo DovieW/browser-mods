@@ -55,8 +55,6 @@ export function mountNewTab() {
   const copy = byId("copy") as HTMLButtonElement;
   const retry = byId("retry") as HTMLButtonElement;
   const manual = byId("manual") as HTMLButtonElement;
-  const quote = byId("quote");
-  const credit = byId("quote-credit");
   const source = byId("quote-source") as HTMLAnchorElement;
   const artwork = document.querySelector<HTMLElement>(".artwork-sheet");
   const images: { file: File; url: string }[] = [];
@@ -68,10 +66,9 @@ export function mountNewTab() {
   function updateQuote() {
     const now = new Date();
     const entry = quoteFor(now);
-    quote.textContent = entry.text;
-    source.textContent = entry.author;
-    source.href = entry.url;
-    credit.hidden = !entry.author;
+    source.textContent = entry.text;
+    if (entry.url) source.href = entry.url;
+    else source.removeAttribute("href");
     clearTimeout(midnight);
     if (!document.hidden)
       midnight = setTimeout(
