@@ -128,8 +128,8 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       );
       assert.ok(wave.every(({ repeats, band }) => repeats && band <= 0.15));
     }
-    await checkWave(page);
     const highlights = page.locator(".logo-highlight");
+    await highlights.first().waitFor();
     await page
       .getByRole("button", { name: "Pause background animation" })
       .click();
@@ -137,7 +137,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await page
       .getByRole("button", { name: "Play background animation" })
       .click();
-    await checkWave(page);
+    await highlights.first().waitFor();
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page
       .getByRole("button", { name: "Pause background animation" })
@@ -242,9 +242,6 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     const narrow = await context.newPage();
     await narrow.setViewportSize({ width: 400, height: 500 });
     await narrow.goto("chrome://newtab/");
-    await narrow.locator(".logo-highlight").first().waitFor();
-    await checkWave(narrow);
-    await narrow.setViewportSize({ width: 1200, height: 760 });
     const openSettings = () =>
       narrow.getByRole("button", { name: "Background settings" }).click();
     await openSettings();
@@ -260,6 +257,25 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       await list.getByRole("option", { name: label, exact: true }).click();
       await list.waitFor({ state: "hidden" });
     }
+    for (const [field, value] of [
+      ["Style", "Logos"],
+      ["Logo size", "Very large"],
+      ["Logo spacing", "Wide"],
+      ["Animation", "Blink"],
+      ["Speed", "Very slow"],
+    ]) {
+      assert.equal((await combo(field).textContent()).trim(), value);
+    }
+    assert.ok(await panel.getByLabel("Repeat").isChecked());
+    assert.equal(
+      await panel.getByLabel("Restart delay (s)").inputValue(),
+      "0.35",
+    );
+    await select("Animation", "Wave", 3);
+    await select("Speed", "Normal");
+    await select("Logo spacing", "Balanced");
+    await checkWave(narrow);
+    await narrow.setViewportSize({ width: 1200, height: 760 });
     await combo("Style").press("Enter");
     await narrow.getByRole("listbox").waitFor();
     await narrow.keyboard.press("Escape");
@@ -275,9 +291,10 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     const marks = narrow.locator(".background-mark");
     const markWidth = () =>
       marks.first().evaluate((mark) => mark.getBoundingClientRect().width);
+    const largeWidth = await markWidth();
+    await select("Logo size", "Medium");
     const mediumWidth = await markWidth();
-    await select("Logo size", "Very large");
-    assert.ok((await markWidth()) > mediumWidth);
+    assert.ok(mediumWidth < largeWidth);
     await select("Logo size", "Tiny");
     assert.ok((await markWidth()) < mediumWidth);
     await select("Logo size", "Medium");

@@ -51,13 +51,13 @@ export const backgroundChoices = {
 
 export const defaultBackground = {
   type: "logos",
-  mode: "wave",
-  speed: "normal",
+  mode: "blink",
+  speed: "very-slow",
   repeat: true,
   restart: 0.35,
   width: 21,
-  logoSize: "medium",
-  logoSpacing: "balanced",
+  logoSize: "very-large",
+  logoSpacing: "sparse",
   dotSpacing: "balanced",
   dotContrast: "soft",
   tone: "midnight",
