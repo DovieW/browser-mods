@@ -40,10 +40,12 @@ export function RdpSettings({
 }) {
   const [prefs, setPrefs] = useState<Preferences>();
   const [run, setRun] = useState<Run>();
+  const [portalUrl, setPortalUrl] = useState("");
   const [label, setLabel] = useState("");
   const [account, setAccount] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [portalSaved, setPortalSaved] = useState(false);
   const [desktopAccess, setDesktopAccess] = useState<boolean>();
   useEffect(() => {
     let active = true;
@@ -56,6 +58,11 @@ export function RdpSettings({
       .then((value) => {
         if (active) {
           setPrefs(value);
+          setPortalUrl(
+            value.portal
+              ? value.portal.origin
+              : (makePortal(url, "placeholder")?.origin ?? ""),
+          );
           setLabel(value.portal?.desktop ?? "");
           setAccount(value.portal?.account ?? "");
         }
@@ -72,7 +79,7 @@ export function RdpSettings({
     return () => {
       active = false;
     };
-  }, [tabId]);
+  }, [tabId, url]);
 
   async function save(action: () => Promise<void>) {
     setBusy(true);
@@ -88,11 +95,21 @@ export function RdpSettings({
     }
   }
 
-  const portal = makePortal(url, label, account);
-  const canConfigure = makePortal(url, "placeholder") !== null;
+  const portalInput = portalAddress(portalUrl.trim());
+  const portal = portalInput
+    ? makePortal(
+        portalInput.pathname === "/"
+          ? portalInput.origin + "/vdesk/webtop.eui"
+          : portalInput.href,
+        label,
+        account,
+      )
+    : null;
   const address = portalAddress(url);
   const policyOrigin =
-    address?.pathname === "/my.policy" ? address.origin : prefs?.policyOrigin;
+    address?.pathname === "/my.policy"
+      ? address.origin
+      : (prefs?.portal?.origin ?? prefs?.policyOrigin);
   const microsoft =
     run?.phase === "waiting" && address && isMicrosoftSignIn(address);
   return (
@@ -107,6 +124,65 @@ export function RdpSettings({
         />
         Enable automatic RDP downloads
       </label>
+      {prefs?.enabled && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!portal) {
+              setError(
+                "Enter the HTTPS address of your F5 portal and the desktop link text.",
+              );
+              return;
+            }
+            void save(async () => {
+              await configurePortal(portal);
+              setPortalUrl(portal.origin);
+              setLabel(portal.desktop);
+              setAccount(portal.account ?? "");
+              setPortalSaved(true);
+            });
+          }}
+          onInput={() => {
+            setPortalSaved(false);
+            setError("");
+          }}
+        >
+          <label className="field">
+            F5 portal URL
+            <Input
+              type="url"
+              value={portalUrl}
+              placeholder="https://remote.example.com"
+              required
+              disabled={busy}
+              onChange={(event) => setPortalUrl(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            Desktop link text
+            <Input
+              type="text"
+              value={label}
+              maxLength={160}
+              required
+              disabled={busy}
+              onChange={(event) => setLabel(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            Microsoft work email (optional)
+            <Input
+              type="email"
+              value={account}
+              maxLength={254}
+              disabled={busy}
+              onChange={(event) => setAccount(event.target.value)}
+            />
+          </label>
+          <button disabled={busy}>Save this portal</button>
+          {portalSaved && <p role="status">Portal saved.</p>}
+        </form>
+      )}
       {prefs?.enabled && policyOrigin && (
         <label className="check">
           <Checkbox
@@ -170,39 +246,6 @@ export function RdpSettings({
         <button disabled={busy} onClick={() => void save(requestDesktopAccess)}>
           Allow desktop session checks
         </button>
-      )}
-      {prefs?.enabled && canConfigure && (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (portal) void save(() => configurePortal(portal));
-          }}
-        >
-          <label className="field">
-            Desktop link text
-            <Input
-              type="text"
-              value={label}
-              placeholder={prefs.portal?.desktop}
-              maxLength={160}
-              onChange={(event) => {
-                setLabel(event.target.value);
-              }}
-            />
-          </label>
-          <label className="field">
-            Microsoft work email (optional)
-            <Input
-              type="email"
-              value={account}
-              maxLength={254}
-              onChange={(event) => {
-                setAccount(event.target.value);
-              }}
-            />
-          </label>
-          <button disabled={!portal || busy}>Save this portal</button>
-        </form>
       )}
       {prefs?.enabled && run?.phase === "downloaded" && (
         <p role="status">RDP file downloaded.</p>

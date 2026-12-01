@@ -171,6 +171,61 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
     });
     await toggle.waitFor();
     assert.equal(await toggle.isChecked(), true);
+    const portalUrl = popup.getByRole("textbox", { name: "F5 portal URL" });
+    assert.equal(await portalUrl.inputValue(), "");
+    await portalUrl.fill("http://remote.test");
+    await popup
+      .getByRole("textbox", { name: "Desktop link text" })
+      .fill("Work Desktop");
+    await popup
+      .getByRole("textbox", { name: "Microsoft work email (optional)" })
+      .fill("work@example.test");
+    const savePortal = popup.getByRole("button", { name: "Save this portal" });
+    await savePortal.click();
+    await popup
+      .getByRole("alert")
+      .getByText(/HTTPS address/)
+      .waitFor();
+    assert.equal(
+      await worker.evaluate(
+        async (key) => (await chrome.storage.local.get(key))[key]?.portal,
+        preferenceKey,
+      ),
+      undefined,
+    );
+    await portalUrl.fill(portal);
+    await savePortal.click();
+    await popup.getByRole("status").getByText("Portal saved.").waitFor();
+    assert.deepEqual(
+      await worker.evaluate(
+        async (key) => (await chrome.storage.local.get(key))[key].portal,
+        preferenceKey,
+      ),
+      {
+        origin: portal,
+        path: webtop,
+        desktop: "Work Desktop",
+        account: "work@example.test",
+      },
+    );
+    await popup
+      .getByRole("checkbox", {
+        name: "Prefer a security key for Microsoft sign-in",
+      })
+      .click();
+    await popup.waitForFunction(async (key) => {
+      return (
+        (await chrome.storage.local.get(key))[key]?.preferSecurityKey === true
+      );
+    }, preferenceKey);
+    await popup.reload();
+    await popup
+      .getByRole("checkbox", {
+        name: "Prefer a security key for Microsoft sign-in",
+      })
+      .waitFor();
+    assert.equal(await portalUrl.inputValue(), portal);
+    assert.equal(restarts, 0);
     await toggle.click();
     await popup.waitForFunction(async (key) => {
       return (await chrome.storage.local.get(key))[key]?.enabled === false;

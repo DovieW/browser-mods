@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.22 — 2026-11-30
+
+- Configure the F5 portal, desktop link, and work email directly in RDP download helper settings.
+
 ## 0.8.21 — 2026-11-30
 
 - Add an opt-in security-key preference for the RDP helper’s Microsoft sign-in flow.
