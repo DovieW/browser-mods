@@ -11,6 +11,47 @@ const quotes = [
     author: "",
     url: "",
   },
+  {
+    text: "You can just ask AI to do things",
+    author: "Sean Goedecke",
+    url: "https://www.seangoedecke.com/you-can-just-ask-ai-to-do-things/",
+  },
+  {
+    text: "Just pick the smarter model",
+    author: "Sean Goedecke",
+    url: "https://www.seangoedecke.com/just-pick-the-smarter-model/",
+  },
+  {
+    text: "AI as Normal Technology",
+    author: "Arvind Narayanan and Sayash Kapoor",
+    url: "https://knightcolumbia.org/content/ai-as-normal-technology",
+  },
+  { text: "Still learning.", author: "", url: "" },
+  { text: "Stay curious.", author: "", url: "" },
+  { text: "Better questions.", author: "", url: "" },
+  { text: "The machine learned to dream.", author: "", url: "" },
+  { text: "The model is never finished.", author: "", url: "" },
+  { text: "What will it want?", author: "", url: "" },
+  {
+    text: "Elegance and intelligence can pull in opposite directions.",
+    author: "Adapted from Sean Goedecke",
+    url: "https://www.seangoedecke.com/elegance-and-intelligence-are-anticorrelated/",
+  },
+  {
+    text: "What requirements don’t you have?",
+    author: "Sean Goedecke",
+    url: "https://www.seangoedecke.com/what-requirements-dont-you-have/",
+  },
+  {
+    text: "Reality has a surprising amount of detail",
+    author: "John Salvatier",
+    url: "https://johnsalvatier.org/blog/2017/reality-has-a-surprising-amount-of-detail",
+  },
+  {
+    text: "Attention Is All You Need",
+    author: "Ashish Vaswani and coauthors",
+    url: "https://arxiv.org/abs/1706.03762",
+  },
 ];
 
 export function quoteFor(date: Date) {
