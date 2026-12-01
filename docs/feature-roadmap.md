@@ -57,7 +57,7 @@ Full Page Screen Capture's public README says its Store release uses a private b
 
 ### Custom New Tab page
 
-Use the [quote collection](new-tab-quotes.md) when designing the Browser Mods New Tab page. Dovie's Theme uses “The last invention.” in the vertical tab sidebar.
+Use the [quote collection](new-tab-quotes.md) when designing the Browser Mods New Tab page. Dovie's Theme uses “Accelerate.” in the vertical tab sidebar.
 
 ### AI meeting helper
 

@@ -82,6 +82,11 @@ const quotes = [
     author: "Dan McKinley",
     url: "https://mcfunley.com/choose-boring-technology",
   },
+  {
+    text: "The last invention.",
+    author: "Adapted from I. J. Good",
+    url: "https://gwern.net/doc/ai/1966-good.pdf#page=3",
+  },
 ];
 
 export function quoteFor(date: Date) {

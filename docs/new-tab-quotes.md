@@ -1,8 +1,8 @@
 # Quotes for New Tab
 
-The sidebar motto is **The last invention.** It adapts I. J. Good’s phrase for a machine that could design smarter machines. [Speculations Concerning the First Ultraintelligent Machine](https://gwern.net/doc/ai/1966-good.pdf#page=3)
+The sidebar motto is **Accelerate.**
 
-New Tab shows one of these 21 entries per local calendar day.
+New Tab shows one of these 22 entries per local calendar day.
 
 ## Titles and adaptations
 
@@ -20,6 +20,7 @@ New Tab shows one of these 21 entries per local calendar day.
 - **Asking questions is a superpower** — Julia Evans. [Read the post](https://jvns.ca/blog/2014/06/13/asking-questions-is-a-superpower/)
 - **Nobody here writes code by hand any more** — Grigory Sapunov. [Read the post](https://gonzoml.substack.com/p/nobody-here-writes-code-by-hand-any)
 - **Choose Boring Technology** — Dan McKinley. [Read the post](https://mcfunley.com/choose-boring-technology)
+- **The last invention.** — Adapted from I. J. Good. [Read the paper](https://gwern.net/doc/ai/1966-good.pdf#page=3)
 
 ## Lines from the theme discussion
 

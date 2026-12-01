@@ -201,7 +201,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     );
     const today = (await page.locator("#quote").textContent()).trim();
     const quoteUrl =
-      "https://jvns.ca/blog/2014/06/13/asking-questions-is-a-superpower/";
+      "https://gonzoml.substack.com/p/nobody-here-writes-code-by-hand-any";
     const favicon = page.locator('link[rel="icon"]');
     assert.deepEqual(
       await favicon.evaluate(async (link) => {
@@ -241,6 +241,14 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     const unlinkedQuote = second.locator("#quote");
     assert.equal((await unlinkedQuote.textContent()).trim(), "Stay curious.");
     assert.equal(await unlinkedQuote.getByRole("link").count(), 0);
+    await second.clock.setFixedTime(new Date(2026, 11, 2, 12));
+    await second.goto("chrome://newtab/");
+    assert.equal(
+      await second
+        .getByRole("link", { name: "The last invention." })
+        .getAttribute("href"),
+      "https://gwern.net/doc/ai/1966-good.pdf#page=3",
+    );
     await second.clock.setFixedTime(new Date(2026, 10, 30, 23, 59, 45));
     await second.goto("chrome://newtab/");
     await second.clock.setFixedTime(new Date(2026, 11, 1, 0, 0, 1));

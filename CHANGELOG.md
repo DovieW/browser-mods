@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.28 — 2026-12-01
+
+- Bundle Dovie’s Theme 1.0.34 with “Accelerate.” in the vertical tab sidebar.
+
 ## 0.8.27 — 2026-12-01
 
 - Give the Options tab a gold gear favicon.
