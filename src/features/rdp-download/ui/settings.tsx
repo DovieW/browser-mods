@@ -131,7 +131,7 @@ export function RdpSettings({
             event.preventDefault();
             if (!portal) {
               setError(
-                "Enter the HTTPS address of your F5 portal and the desktop link text.",
+                "Enter the HTTPS address of your F5 portal and the desktop tile name.",
               );
               return;
             }
@@ -161,9 +161,11 @@ export function RdpSettings({
               }}
             />
           </label>
-          <label className="field">
-            Desktop link text
+          <div className="field">
+            <label htmlFor="rdp-desktop-tile">F5 desktop tile name</label>
             <Input
+              id="rdp-desktop-tile"
+              aria-describedby="rdp-desktop-tile-help"
               type="text"
               value={label}
               maxLength={160}
@@ -173,7 +175,11 @@ export function RdpSettings({
                 setLabel(event.target.value);
               }}
             />
-          </label>
+            <span id="rdp-desktop-tile-help" className="muted">
+              Enter the exact name of the desktop tile you click after signing
+              in to F5.
+            </span>
+          </div>
           <label className="field">
             Microsoft work email (optional)
             <Input

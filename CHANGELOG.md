@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.26 — 2026-12-01
+
+- Clarify that the RDP download helper expects the name of the desktop tile shown after F5 sign-in.
+
 ## 0.8.25 — 2026-12-01
 
 - Use Alt+B for Bitwarden autofill during Microsoft sign-in. Automatic autofill requires desktop helper 0.4.6 or later.

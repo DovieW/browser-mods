@@ -174,9 +174,14 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
     const portalUrl = popup.getByRole("textbox", { name: "F5 portal URL" });
     assert.equal(await portalUrl.inputValue(), "");
     await portalUrl.fill("http://remote.test");
-    await popup
-      .getByRole("textbox", { name: "Desktop link text" })
-      .fill("Work Desktop");
+    const desktopTile = popup.getByRole("textbox", {
+      name: "F5 desktop tile name",
+    });
+    assert.equal(
+      await desktopTile.getAttribute("aria-describedby"),
+      "rdp-desktop-tile-help",
+    );
+    await desktopTile.fill("Work Desktop");
     await popup
       .getByRole("textbox", { name: "Microsoft work email (optional)" })
       .fill("work@example.test");
