@@ -35,7 +35,8 @@ function readImage(file: File) {
 const messages = {
   sent: "Sent to ChatGPT.",
   unavailable:
-    "ChatGPT wasn’t ready. Open it to sign in or finish sending manually.",
+    "Your draft is still here. You can finish sending it in ChatGPT.",
+  sign_in: "Sign in to ChatGPT to send. Your draft is still here.",
   upload_failed:
     "ChatGPT couldn’t confirm every upload. Your draft is still here.",
   uncertain:
@@ -50,6 +51,7 @@ export function mountNewTab() {
   const send = byId("send") as HTMLButtonElement;
   const tray = byId("attachments") as HTMLUListElement;
   const status = byId("status");
+  const feedbackActions = byId("feedback-actions");
   const copy = byId("copy") as HTMLButtonElement;
   const retry = byId("retry") as HTMLButtonElement;
   const manual = byId("manual") as HTMLButtonElement;
@@ -83,6 +85,7 @@ export function mountNewTab() {
       sending || uncertain || (!question.value.trim() && !images.length);
     copy.hidden = manual.hidden || !question.value.trim();
     retry.hidden = !uncertain;
+    feedbackActions.hidden = manual.hidden && copy.hidden && retry.hidden;
     question.readOnly = sending;
     attach.disabled = sending;
     for (const button of tray.querySelectorAll("button"))

@@ -11,11 +11,11 @@ export function requestChatAccess() {
 }
 
 function waitForChat(tabId: number) {
-  return new Promise<boolean>((resolve) => {
+  return new Promise<"ready" | "sign_in" | "unavailable">((resolve) => {
     const timer = setTimeout(() => {
-      finish(false);
+      finish("unavailable");
     }, 15000);
-    function finish(ready: boolean) {
+    function finish(ready: "ready" | "sign_in" | "unavailable") {
       clearTimeout(timer);
       chrome.tabs.onUpdated.removeListener(updated);
       chrome.tabs.onRemoved.removeListener(removed);
@@ -24,25 +24,29 @@ function waitForChat(tabId: number) {
     function inspect(tab: chrome.tabs.Tab) {
       if (tab.status !== "complete" || tab.pendingUrl) return;
       if (tab.url === "about:blank" || !tab.url) return;
-      finish(tab.url === chatgptHome);
+      const url = new URL(tab.url);
+      if (tab.url === chatgptHome) finish("ready");
+      else if (url.origin === CHATGPT_ORIGIN && url.pathname === "/auth/login")
+        finish("sign_in");
+      else finish("unavailable");
     }
     function updated(id: number, _: unknown, tab: chrome.tabs.Tab) {
       if (id === tabId) inspect(tab);
     }
     function removed(id: number) {
-      if (id === tabId) finish(false);
+      if (id === tabId) finish("unavailable");
     }
     chrome.tabs.onUpdated.addListener(updated);
     chrome.tabs.onRemoved.addListener(removed);
     void chrome.tabs.get(tabId).then(inspect, () => {
-      finish(false);
+      finish("unavailable");
     });
   });
 }
 
 export async function handoff(
   prompt: Prompt,
-): Promise<{ result: SendResult; tabId?: number }> {
+): Promise<{ result: SendResult | "sign_in"; tabId?: number }> {
   const source = await chrome.tabs.getCurrent();
   if (source?.id === undefined) return { result: "unavailable" };
   const target = await chrome.tabs.create({
@@ -53,9 +57,11 @@ export async function handoff(
   });
   const tabId = target.id;
   if (tabId === undefined) return { result: "unavailable" };
-  let result: SendResult = "unavailable";
   await chrome.tabs.update(tabId, { url: chatgptHome });
-  if (await waitForChat(tabId)) {
+  const ready = await waitForChat(tabId);
+  let result: SendResult | "sign_in" =
+    ready === "ready" ? "unavailable" : ready;
+  if (ready === "ready") {
     try {
       const [execution] = await chrome.scripting.executeScript({
         target: { tabId },

@@ -172,13 +172,13 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       await page
         .locator(".composer")
         .evaluate((composer) => getComputedStyle(composer).borderColor),
-      "rgb(88, 166, 255)",
+      "rgb(98, 116, 137)",
     );
     assert.equal(
       await page
         .locator(".composer")
-        .evaluate((composer) => getComputedStyle(composer).outlineWidth),
-      "2px",
+        .evaluate((composer) => getComputedStyle(composer).outlineStyle),
+      "none",
     );
     const today = await page.locator("#quote").textContent();
     const second = await context.newPage();
@@ -422,7 +422,17 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       context.waitForEvent("page"),
       submit.click(),
     ]);
-    await status.getByText(/wasn’t ready/).waitFor();
+    await status.getByText(/Sign in to ChatGPT/).waitFor();
+    const pagesBeforeOpening = context.pages().length;
+    await page
+      .getByRole("button", { name: "Open ChatGPT", exact: true })
+      .click();
+    await page.waitForFunction(async () =>
+      (await chrome.tabs.query({ active: true })).some(
+        (tab) => tab.url === "https://chatgpt.com/auth/login",
+      ),
+    );
+    assert.equal(context.pages().length, pagesBeforeOpening);
     assert.equal(await prompt.inputValue(), "Keep my draft");
     assert.equal(await page.locator("#attachments li").count(), 1);
     await login.close();

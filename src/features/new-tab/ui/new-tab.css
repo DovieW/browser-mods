@@ -339,13 +339,16 @@ h1 img {
   align-items: flex-end;
   gap: 0.5rem;
 }
-.composer:has(textarea:focus),
+.composer:has(textarea:focus) {
+  border-color: #627489;
+}
 form[data-dragging] .composer {
   border-color: #58a6ff;
 }
-.composer:has(textarea:focus-visible) {
-  outline: 2px solid #58a6ff;
-  outline-offset: 2px;
+@media (forced-colors: active) {
+  .composer:has(textarea:focus-visible) {
+    border-color: Highlight;
+  }
 }
 textarea {
   border: 0;
@@ -356,7 +359,7 @@ textarea {
   resize: none;
   min-block-size: 2.25rem;
   max-block-size: 9rem;
-  padding: 0.45rem 0;
+  padding: 0.575rem 0 0.325rem;
   line-height: 1.35;
   field-sizing: content;
 }
@@ -438,22 +441,32 @@ figcaption {
   padding: 0;
 }
 #feedback {
+  display: grid;
+  gap: 0.45rem;
+  padding-inline: 0.65rem;
+}
+#feedback:has(#status:not(:empty), #feedback-actions:not([hidden])) {
+  margin-block-start: 0.6rem;
+}
+#feedback-actions {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  gap: 0.3rem 0.9rem;
   flex-wrap: wrap;
 }
 #status {
   font-size: 0.85rem;
-  margin: 0.6rem 0 0;
-}
-#status:empty {
+  color: #aeb8c4;
   margin: 0;
 }
 #feedback button {
-  padding: 0.45rem 0.6rem;
-  color: #e6edf3;
-  background: #21262d;
-  border: 1px solid #30363d;
-  border-radius: 0.5rem;
+  min-block-size: 1.5rem;
+  font-size: 0.8rem;
+  padding: 0;
+  color: #a5d6ff;
+  background: transparent;
+  border: 0;
+  border-radius: 0.2rem;
+}
+#feedback button:hover {
+  text-decoration: underline;
 }
