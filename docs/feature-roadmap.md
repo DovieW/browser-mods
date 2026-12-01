@@ -83,6 +83,12 @@ Add a tool to inspect unwanted JavaScript and injected page elements on a select
 
 Verify which sources Chrome allows Browser Mods to intercept before execution, including loaded scripts, inline code, and injections from other extensions. Report pre-execution blocking separately from removing page elements after they appear.
 
+### Discover and enable websites’ native dark mode
+
+Detect whether the rendered page is already dark using local checks. When an unfamiliar site appears light, investigate using OpenAI decision models or other browser-control approaches to find and enable the site's own dark theme. Review existing browser agents before choosing how much page context to provide and how to handle multiple steps, such as opening an account menu and then selecting Dark under Appearance.
+
+Verify that the page switches to its native dark theme before saving a reusable site rule. Apply verified rules on future visits without another model call, and revisit discovery when a site changes. Evaluate the first-visit delay, what page data discovery needs, and how to keep automated actions scoped to theme settings.
+
 ### Extension performance profiling and alerts
 
 Add a dedicated page in Browser Mods for investigating how other installed extensions affect this Chrome instance. Show a per-extension timeline and let the user start a profiling session, inspect spikes, and compare a repeatable browsing task with an extension enabled and disabled. Explore CPU, memory, background activity, and delays from scripts running in tabs. Verify which signals Chrome exposes and which can be attributed reliably to a specific extension before designing the charts.
