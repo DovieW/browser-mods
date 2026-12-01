@@ -77,6 +77,12 @@ Apply enabled stripping rules automatically on every matching navigation by defa
 
 Let each rule choose what to remove, such as named query parameters, parameter names matching a prefix, the entire query string, the fragment, or specific path segments. Include a per-rule keep list for query parameters and a before-and-after preview. Preserve untouched components, including parameter order, duplicate values, and encoding. Define how stripping and redirect rules interact, and ensure that reapplying a rule to the cleaned URL leaves it stable.
 
+### Block injected scripts and content on selected pages
+
+Add a tool to inspect unwanted JavaScript and injected page elements on a selected page, then save a blocking rule scoped to that URL or path. Show what each rule matched and let the user disable it if the page breaks.
+
+Verify which sources Chrome allows Browser Mods to intercept before execution, including loaded scripts, inline code, and injections from other extensions. Report pre-execution blocking separately from removing page elements after they appear.
+
 ### Extension performance profiling and alerts
 
 Add a dedicated page in Browser Mods for investigating how other installed extensions affect this Chrome instance. Show a per-extension timeline and let the user start a profiling session, inspect spikes, and compare a repeatable browsing task with an extension enabled and disabled. Explore CPU, memory, background activity, and delays from scripts running in tabs. Verify which signals Chrome exposes and which can be attributed reliably to a specific extension before designing the charts.
