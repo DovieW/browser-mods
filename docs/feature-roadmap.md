@@ -59,6 +59,12 @@ Full Page Screen Capture's public README says its Store release uses a private b
 
 Use the [quote collection](new-tab-quotes.md) when designing the Browser Mods New Tab page. Dovie's Theme uses “The last invention.” in the vertical tab sidebar.
 
+### AI meeting helper
+
+Provide an AI-powered meeting helper for meetings in both browser tabs and native desktop apps. Make it available from the Chrome sidebar and from a dedicated Browser Mods page that opens directly. Both views should show the same active meeting session so the user can switch between them during a meeting.
+
+Decide the first AI workflows, audio capture approach for desktop apps, and supported platforms during feature design.
+
 ### Automatic URL redirects
 
 Add rules that send a matching page or URL to a chosen destination. Match an exact URL, a URL path prefix, or a domain with optional subdomains. Choose triggers per rule, including ordinary link clicks and direct navigation such as typing or pasting an address. Bookmark opens, back and forward navigation, reloads, and redirects initiated by websites are additional trigger candidates. Verify which triggers Chrome can reliably distinguish before offering them as separate options.
