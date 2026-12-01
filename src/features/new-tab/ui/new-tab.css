@@ -48,33 +48,47 @@ a:hover {
 }
 .artwork-sheet {
   position: absolute;
-  inset: 50% auto auto 50%;
-  inline-size: max(150vw, 222.222vh);
-  aspect-ratio: 16 / 9;
-  translate: -50% -50%;
-  background: url("./logos.png") center / 100% 100%;
+  inset: 0;
 }
+.background-mark,
 .logo-highlight {
   position: absolute;
+  translate: -50% -50%;
   background-image: url("./color-wave.png");
   background-repeat: no-repeat;
+}
+.background-mark {
+  filter: grayscale(1);
+  opacity: 0.26;
+}
+.logo-highlight {
   opacity: 0;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .logo-highlight {
-    animation: color-pass 4700ms ease-in-out infinite;
-  }
+.artwork[data-background="dots"] {
+  --dot-gap: 30px;
+  --dot-ink: #29313e;
+  background-image: radial-gradient(
+    circle,
+    var(--dot-ink) 1px,
+    transparent 1.25px
+  );
+  background-position: center;
+  background-size: var(--dot-gap) var(--dot-gap);
 }
-@keyframes color-pass {
-  0%,
-  16%,
-  100% {
-    opacity: 0;
-  }
-  5%,
-  10% {
-    opacity: 1;
-  }
+.artwork[data-dot-spacing="dense"] {
+  --dot-gap: 20px;
+}
+.artwork[data-dot-spacing="sparse"] {
+  --dot-gap: 46px;
+}
+.artwork[data-dot-contrast="strong"] {
+  --dot-ink: #434e60;
+}
+.artwork[data-background="plain"][data-tone="graphite"] {
+  background: #181a1d;
+}
+.artwork[data-background="plain"][data-tone="navy"] {
+  background: #101928;
 }
 .shortcuts {
   position: absolute;
@@ -107,10 +121,55 @@ a:hover {
 .icon:hover {
   background: #21262d;
 }
-#wave-toggle {
+#wave-toggle,
+#background-toggle {
   position: fixed;
-  inset: auto 1.35rem 1rem auto;
+  bottom: 1rem;
   color: #8b949e;
+}
+#wave-toggle {
+  right: 4rem;
+}
+#background-toggle {
+  right: 1.35rem;
+}
+#background-panel {
+  inset: auto 1.35rem 4rem auto;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid #30363d;
+  border-radius: 1rem;
+  background: #111820;
+  color: #e6edf3;
+  box-shadow: 0 0.75rem 1.75rem #01040980;
+  inline-size: min(20rem, calc(100% - 2.7rem));
+  max-block-size: calc(100dvh - 5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#background-title {
+  margin: 0 0 0.65rem;
+  font-size: 1rem;
+}
+#background-settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.15rem;
+  font-size: 0.8125rem;
+}
+#background-settings :is(select, input[type="number"]) {
+  width: 7.5rem;
+  padding: 0.22rem 0.32rem;
+  color: inherit;
+  font: inherit;
+  border: 1px solid #30363d;
+  border-radius: 0.35rem;
+  background: #161b22;
+}
+#background-settings input[type="checkbox"] {
+  accent-color: #58a6ff;
 }
 #wave-toggle .wave-play,
 #wave-toggle[data-paused] .wave-pause {

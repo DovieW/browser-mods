@@ -1,4 +1,4 @@
-import { mountColorWave } from "./color-wave";
+import { mountBackground } from "./background-settings";
 import { handoff, openChat, requestChatAccess } from "../adapters/chatgpt";
 import { nextLocalDay, quoteFor } from "../domain/quote";
 
@@ -242,7 +242,11 @@ export function mountNewTab() {
   }
 
   if (artwork)
-    mountColorWave(artwork, byId("wave-toggle") as HTMLButtonElement);
+    mountBackground(
+      artwork,
+      byId("background-settings") as HTMLFormElement,
+      byId("wave-toggle") as HTMLButtonElement,
+    );
   document.addEventListener("visibilitychange", updateQuote);
   updateQuote();
   updateControls();

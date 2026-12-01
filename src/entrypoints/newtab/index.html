@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="../../features/new-tab/ui/new-tab.css" />
   </head>
   <body>
-    <div class="artwork" aria-hidden="true">
+    <div class="artwork" aria-hidden="true" data-background="logos">
       <div class="artwork-sheet"></div>
     </div>
     <main>
@@ -191,8 +191,8 @@
       id="wave-toggle"
       class="icon"
       type="button"
-      aria-label="Pause logo wave"
-      title="Pause logo wave"
+      aria-label="Pause background animation"
+      title="Pause background animation"
       hidden
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -200,6 +200,127 @@
         <path class="wave-play" d="m9 6 9 6-9 6Z" />
       </svg>
     </button>
+    <button
+      id="background-toggle"
+      class="icon"
+      type="button"
+      popovertarget="background-panel"
+      aria-label="Background settings"
+      title="Background settings"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />
+        <circle cx="15" cy="7" r="2" />
+        <circle cx="9" cy="17" r="2" />
+      </svg>
+    </button>
+    <div
+      id="background-panel"
+      popover="auto"
+      role="group"
+      aria-labelledby="background-title"
+    >
+      <h2 id="background-title">Background</h2>
+      <form id="background-settings">
+        <label
+          >Style
+          <select name="type">
+            <option value="logos">Logos</option>
+            <option value="dots">Dotted</option>
+            <option value="plain">Plain</option>
+          </select>
+        </label>
+        <div data-background-fields="logos">
+          <label
+            >Preset
+            <select name="preset">
+              <option value="custom" disabled>Custom</option>
+              <option value="soft-wave">Soft wave</option>
+              <option value="quick-blink">Quick blink</option>
+              <option value="quiet-logos">Quiet logos</option>
+            </select>
+          </label>
+          <label
+            >Logo spacing
+            <select name="logoSpacing">
+              <option value="dense">Close</option>
+              <option value="balanced">Balanced</option>
+              <option value="sparse">Wide</option>
+            </select>
+          </label>
+          <label
+            >Animation
+            <select name="mode">
+              <option value="wave">Wave</option>
+              <option value="blink">Blink</option>
+              <option value="still">Still</option>
+            </select>
+          </label>
+          <div data-motion-fields>
+            <label
+              >Speed
+              <select name="speed">
+                <option value="slow">Slow</option>
+                <option value="normal">Normal</option>
+                <option value="fast">Fast</option>
+              </select>
+            </label>
+            <label data-wave-field
+              >Wave width (%)
+              <input
+                name="width"
+                type="number"
+                min="8"
+                max="50"
+                step="1"
+                value="21"
+              />
+            </label>
+            <label
+              >Repeat <input name="repeat" type="checkbox" checked
+            /></label>
+            <label data-repeat-field
+              >Restart delay (s)
+              <input
+                name="restart"
+                type="number"
+                min="0"
+                max="20"
+                step="0.05"
+                value="0.35"
+              />
+            </label>
+          </div>
+        </div>
+        <div data-background-fields="dots" hidden>
+          <label
+            >Dot spacing
+            <select name="dotSpacing">
+              <option value="dense">Close</option>
+              <option value="balanced">Balanced</option>
+              <option value="sparse">Wide</option>
+            </select>
+          </label>
+          <label
+            >Dot contrast
+            <select name="dotContrast">
+              <option value="soft">Soft</option>
+              <option value="strong">Strong</option>
+            </select>
+          </label>
+        </div>
+        <div data-background-fields="plain" hidden>
+          <label
+            >Tone
+            <select name="tone">
+              <option value="midnight">Midnight</option>
+              <option value="graphite">Graphite</option>
+              <option value="navy">Navy</option>
+            </select>
+          </label>
+        </div>
+      </form>
+    </div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

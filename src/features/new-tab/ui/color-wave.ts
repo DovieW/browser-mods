@@ -1,9 +1,11 @@
+import type { BackgroundSettings } from "../domain/background";
+
 const sheetWidth = 2560;
 const sheetHeight = 1440;
-const sweepDuration = 3600;
-const startDelay = 500;
+const spacing = { dense: 118, balanced: 155, sparse: 220 };
+const speeds = { slow: 1.45, normal: 1, fast: 0.68 };
 
-// Transparent color overlays in color-wave.png align to the monochrome logos.png.
+// The rectangles identify individual transparent logo sprites in color-wave.png.
 const patches = [
   [693, 612, 36, 36],
   [2034, 1085, 38, 38],
@@ -31,62 +33,90 @@ const patches = [
   [1584, 1066, 36, 36],
 ] as const;
 
-function drawColorWave(sheet: HTMLElement) {
-  const fragment = document.createDocumentFragment();
-  const { left, top, width, height } = sheet.getBoundingClientRect();
-  const { clientWidth, clientHeight } = document.documentElement;
-  for (const [x, y, patchWidth, patchHeight] of patches) {
-    const screenX = left + (x / sheetWidth) * width;
-    const screenY = top + (y / sheetHeight) * height;
-    const screenWidth = (patchWidth / sheetWidth) * width;
-    const screenHeight = (patchHeight / sheetHeight) * height;
-    if (
-      screenX < 0 ||
-      screenY < 0 ||
-      screenX + screenWidth > clientWidth ||
-      screenY + screenHeight > clientHeight
-    )
-      continue;
-
-    const patch = document.createElement("span");
-    patch.className = "logo-highlight";
-    patch.style.left = `${(100 * x) / sheetWidth}%`;
-    patch.style.top = `${(100 * y) / sheetHeight}%`;
-    patch.style.width = `${(100 * patchWidth) / sheetWidth}%`;
-    patch.style.height = `${(100 * patchHeight) / sheetHeight}%`;
-    patch.style.backgroundSize = `${(100 * sheetWidth) / patchWidth}% ${(100 * sheetHeight) / patchHeight}%`;
-    patch.style.backgroundPosition = `${(100 * x) / (sheetWidth - patchWidth)}% ${(100 * y) / (sheetHeight - patchHeight)}%`;
-    const position = (screenX + screenWidth / 2) / clientWidth;
-    patch.style.animationDelay = `${startDelay + Math.round(position * sweepDuration)}ms`;
-    fragment.append(patch);
-  }
-  sheet.replaceChildren(fragment);
+function scatter(index: number) {
+  const hash = Math.imul(index + 1, 0x9e3779b1);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 0x100000000;
 }
 
-export function mountColorWave(sheet: HTMLElement, toggle: HTMLButtonElement) {
-  const motion = matchMedia("(prefers-reduced-motion: no-preference)");
-  let paused = false;
+export function drawLogos(sheet: HTMLElement, settings: BackgroundSettings) {
+  const fragment = document.createDocumentFragment();
+  const { clientWidth: width, clientHeight: height } = document.documentElement;
+  const gap = Math.max(
+    spacing[settings.logoSpacing],
+    Math.sqrt((width * height) / 96),
+  );
+  const columns = Math.max(1, Math.floor(width / gap));
+  const rows = Math.max(1, Math.floor(height / gap));
+  const marks: { element: HTMLElement; position: number; order: number }[] = [];
+  const foreground = Array.from(
+    document.querySelectorAll("main h1, .composer, .daily-quote"),
+    (element) => element.getBoundingClientRect(),
+  );
 
-  function sync() {
-    if (motion.matches && !paused && !document.hidden) drawColorWave(sheet);
-    else sheet.replaceChildren();
+  for (let index = 0; index < columns * rows; index++) {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    const order = scatter(index);
+    const x = ((column + 0.24 + order * 0.52) / columns) * width;
+    const y = ((row + 0.27 + scatter(index + 37) * 0.46) / rows) * height;
+    if (
+      foreground.some(
+        ({ left, top, right, bottom }) =>
+          x > left - 24 && x < right + 24 && y > top - 24 && y < bottom + 24,
+      )
+    )
+      continue;
+    if (x > width - 92 && (y < 70 || y > height - 70)) continue;
+
+    const [left, top, patchWidth, patchHeight] =
+      patches[(index * 11) % patches.length] ?? patches[0];
+    const mark = document.createElement("span");
+    mark.className = "background-mark";
+    mark.style.left = `${x}px`;
+    mark.style.top = `${y}px`;
+    mark.style.width = `${patchWidth * 0.85}px`;
+    mark.style.height = `${patchHeight * 0.85}px`;
+    mark.style.backgroundSize = `${(100 * sheetWidth) / patchWidth}% ${(100 * sheetHeight) / patchHeight}%`;
+    mark.style.backgroundPosition = `${(100 * left) / (sheetWidth - patchWidth)}% ${(100 * top) / (sheetHeight - patchHeight)}%`;
+    marks.push({ element: mark, position: x / width, order });
+    fragment.append(mark);
   }
+  sheet.replaceChildren(fragment);
+  return marks;
+}
 
-  function syncPreference() {
-    toggle.hidden = !motion.matches;
-    sync();
-  }
+export function animateLogos(
+  marks: ReturnType<typeof drawLogos>,
+  settings: BackgroundSettings,
+) {
+  const speed = speeds[settings.speed];
+  const wave = settings.mode === "wave";
+  const travel = 3600 * speed;
+  const blink = 780 * speed;
+  const pulse = wave ? (settings.width / 100) * travel : blink * 0.82;
+  const duration =
+    (wave ? travel + pulse : blink * marks.length) +
+    (settings.repeat ? 1000 * settings.restart : 0);
+  if (!wave) marks.sort((a, b) => a.order - b.order);
 
-  toggle.addEventListener("click", () => {
-    paused = !paused;
-    toggle.toggleAttribute("data-paused", paused);
-    const label = paused ? "Play logo wave" : "Pause logo wave";
-    toggle.setAttribute("aria-label", label);
-    toggle.title = label;
-    sync();
+  return marks.map(({ element, position }, index) => {
+    const highlight = element.cloneNode() as HTMLElement;
+    highlight.className = "logo-highlight";
+    element.after(highlight);
+    const active = pulse / duration;
+    return highlight.animate(
+      [
+        { opacity: 0, offset: 0, easing: "ease-out" },
+        { opacity: 1, offset: active * 0.3 },
+        { opacity: 1, offset: active * 0.65, easing: "ease-in" },
+        { opacity: 0, offset: active },
+        { opacity: 0, offset: 1 },
+      ],
+      {
+        delay: 500 + (wave ? position * travel : index * blink),
+        duration,
+        iterations: settings.repeat ? Infinity : 1,
+      },
+    );
   });
-  motion.addEventListener("change", syncPreference);
-  document.addEventListener("visibilitychange", sync);
-  window.addEventListener("resize", sync);
-  syncPreference();
 }

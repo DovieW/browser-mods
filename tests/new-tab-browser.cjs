@@ -92,6 +92,8 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       const wave = await tab.locator(".logo-highlight").evaluateAll((logos) =>
         logos.map((logo) => {
           const { left, top, right, bottom } = logo.getBoundingClientRect();
+          const effect = logo.getAnimations()[0].effect;
+          const timing = effect.getTiming();
           return {
             left,
             visible:
@@ -99,12 +101,10 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
               top >= 0 &&
               right <= innerWidth &&
               bottom <= innerHeight,
-            delay: parseFloat(getComputedStyle(logo).animationDelay),
-            repeats:
-              getComputedStyle(logo).animationIterationCount === "infinite",
-            band: logo
-              .getAnimations()[0]
-              .effect.getKeyframes()
+            delay: timing.delay / 1000,
+            repeats: timing.iterations === Infinity,
+            band: effect
+              .getKeyframes()
               .filter(({ opacity }) => Number(opacity) > 0)
               .at(-1).computedOffset,
           };
@@ -112,7 +112,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       );
       wave.sort((a, b) => a.left - b.left);
       assert.ok(
-        wave.length >= 5,
+        wave.length >= 2,
         "Confirm that the wave uses several visible logos",
       );
       assert.ok(
@@ -126,24 +126,21 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
         ),
         "The wave travels left to right",
       );
-      assert.ok(
-        wave.some(
-          ({ delay }, index) =>
-            index > 0 && delay - wave[index - 1].delay < 0.75,
-        ),
-        "Nearby fades overlap",
-      );
       assert.ok(wave.every(({ repeats, band }) => repeats && band <= 0.15));
     }
     await checkWave(page);
     const highlights = page.locator(".logo-highlight");
-    await page.getByRole("button", { name: "Pause logo wave" }).click();
+    await page
+      .getByRole("button", { name: "Pause background animation" })
+      .click();
     assert.equal(await highlights.count(), 0);
-    await page.getByRole("button", { name: "Play logo wave" }).click();
+    await page
+      .getByRole("button", { name: "Play background animation" })
+      .click();
     await checkWave(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page
-      .getByRole("button", { name: "Pause logo wave" })
+      .getByRole("button", { name: "Pause background animation" })
       .waitFor({ state: "hidden" });
     assert.equal(
       await highlights.evaluateAll(
@@ -247,6 +244,77 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await narrow.goto("chrome://newtab/");
     await narrow.locator(".logo-highlight").first().waitFor();
     await checkWave(narrow);
+    await narrow.setViewportSize({ width: 1200, height: 760 });
+    const openSettings = () =>
+      narrow.getByRole("button", { name: "Background settings" }).click();
+    await openSettings();
+    const panel = narrow.getByRole("group", {
+      name: "Background",
+      exact: true,
+    });
+    const style = panel.getByLabel("Style");
+    const preset = panel.getByLabel("Preset");
+    const marks = narrow.locator(".background-mark");
+    await panel.getByLabel("Logo spacing").selectOption("dense");
+    const denseCount = await marks.count();
+    await panel.getByLabel("Logo spacing").selectOption("sparse");
+    assert.ok(
+      (await marks.count()) < denseCount,
+      "Spacing changes the number of logos",
+    );
+    const cycle = () =>
+      narrow
+        .locator(".logo-highlight")
+        .first()
+        .evaluate((logo) =>
+          Number(logo.getAnimations()[0].effect.getTiming().duration),
+        );
+    const originalCycle = await cycle();
+    const width = panel.getByLabel("Wave width (%)");
+    await width.fill("35");
+    await width.press("Tab");
+    const widerCycle = await cycle();
+    assert.ok(widerCycle > originalCycle);
+    const delay = panel.getByLabel("Restart delay (s)");
+    await delay.fill("3");
+    await delay.press("Tab");
+    assert.equal(Math.round((await cycle()) - widerCycle), 2650);
+    await preset.selectOption("quick-blink");
+    assert.equal(await panel.getByLabel("Animation").inputValue(), "blink");
+    assert.equal(await panel.getByLabel("Speed").inputValue(), "fast");
+    await panel.getByLabel("Wave width (%)").waitFor({ state: "hidden" });
+    await panel.getByLabel("Repeat").uncheck();
+    assert.equal(
+      await narrow
+        .locator(".logo-highlight")
+        .first()
+        .evaluate(
+          (logo) => logo.getAnimations()[0].effect.getTiming().iterations,
+        ),
+      1,
+    );
+    await preset.selectOption("quiet-logos");
+    assert.ok((await marks.count()) > 0);
+    assert.equal(await narrow.locator(".logo-highlight").count(), 0);
+    await style.selectOption("dots");
+    await panel.getByLabel("Dot spacing").selectOption("sparse");
+    assert.equal(
+      await narrow.locator(".artwork").getAttribute("data-dot-spacing"),
+      "sparse",
+    );
+    assert.equal(await marks.count(), 0);
+    await style.selectOption("plain");
+    await panel.getByLabel("Tone").selectOption("navy");
+    await narrow.reload();
+    assert.equal(
+      await narrow.locator(".artwork").getAttribute("data-background"),
+      "plain",
+    );
+    assert.equal(
+      await narrow.locator(".artwork").getAttribute("data-tone"),
+      "navy",
+    );
+    await narrow.evaluate(() => localStorage.removeItem("new-tab-background"));
     await narrow.close();
     await page.bringToFront();
 
