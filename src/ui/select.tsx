@@ -25,6 +25,7 @@ type SelectProps = Pick<
   onValueChange: (value: string) => void;
   disabled?: boolean;
   placeholder?: string;
+  portalContainer?: HTMLElement;
 };
 
 // Adapted from the shadcn/ui Radix Select registry for labeled settings fields.
@@ -34,6 +35,7 @@ export function Select({
   onValueChange,
   disabled = false,
   placeholder,
+  portalContainer,
   ...trigger
 }: SelectProps) {
   return (
@@ -44,7 +46,7 @@ export function Select({
           <ChevronDown aria-hidden="true" />
         </Icon>
       </Trigger>
-      <Portal>
+      <Portal container={portalContainer}>
         <Content
           data-slot="select-content"
           position="popper"

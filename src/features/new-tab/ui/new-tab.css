@@ -1,3 +1,5 @@
+@import "../../../ui/form-controls.css";
+
 :root {
   color-scheme: dark;
   font-family: system-ui, sans-serif;
@@ -151,25 +153,37 @@ a:hover {
   margin: 0 0 0.65rem;
   font-size: 1rem;
 }
-#background-settings label {
+#background-panel {
+  --workspace-bg: #0d1117;
+  --workspace-panel: #161b22;
+  --workspace-hover: #21262d;
+  --workspace-border: #30363d;
+  --workspace-text: #e6edf3;
+  --workspace-muted: #8b949e;
+  --workspace-accent: #58a6ff;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.background-field {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  min-height: 2.15rem;
-  font-size: 0.8125rem;
+  min-height: 2.4rem;
 }
-#background-settings :is(select, input[type="number"]) {
-  width: 7.5rem;
-  padding: 0.22rem 0.32rem;
+.background-field :is([data-slot="select-trigger"], [data-slot="input"]) {
+  width: 8.75rem;
+  padding: 6px 10px;
+  min-width: 0;
   color: inherit;
   font: inherit;
-  border: 1px solid #30363d;
-  border-radius: 0.35rem;
-  background: #161b22;
+  border: 1px solid var(--workspace-border);
+  border-radius: 6px;
+  background: var(--workspace-panel);
 }
-#background-settings input[type="checkbox"] {
-  accent-color: #58a6ff;
+.background-field [data-slot="checkbox"] {
+  border-style: solid;
+  border-width: 1px;
 }
 #wave-toggle .wave-play,
 #wave-toggle[data-paused] .wave-pause {

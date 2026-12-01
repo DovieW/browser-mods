@@ -84,6 +84,10 @@ export default defineConfig({
         absoluteSrc: resolve("src/features/workspace/ui/workspace.css"),
         relativeDest: "workspace.css",
       });
+      files.push({
+        absoluteSrc: resolve("src/ui/form-controls.css"),
+        relativeDest: "form-controls.css",
+      });
       const theme = resolve("node_modules/@doview/mods-shared/design/styles");
       for (const entry of readdirSync(theme, { withFileTypes: true })) {
         if (entry.isFile() && entry.name.endsWith(".css"))

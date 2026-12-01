@@ -252,12 +252,28 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       name: "Background",
       exact: true,
     });
-    const style = panel.getByLabel("Style");
-    const preset = panel.getByLabel("Preset");
+    const combo = (name) => panel.getByRole("combobox", { name, exact: true });
+    async function select(field, label) {
+      await combo(field).click();
+      const list = narrow.getByRole("listbox");
+      await list.getByRole("option", { name: label, exact: true }).click();
+      await list.waitFor({ state: "hidden" });
+    }
+    await combo("Style").press("Enter");
+    await narrow.getByRole("listbox").waitFor();
+    await narrow.keyboard.press("Escape");
+    await narrow.getByRole("listbox").waitFor({ state: "hidden" });
+    assert.equal(await panel.isVisible(), true);
+    assert.equal(
+      await combo("Style").evaluate(
+        (trigger) => document.activeElement === trigger,
+      ),
+      true,
+    );
     const marks = narrow.locator(".background-mark");
-    await panel.getByLabel("Logo spacing").selectOption("dense");
+    await select("Logo spacing", "Close");
     const denseCount = await marks.count();
-    await panel.getByLabel("Logo spacing").selectOption("sparse");
+    await select("Logo spacing", "Wide");
     assert.ok(
       (await marks.count()) < denseCount,
       "Spacing changes the number of logos",
@@ -279,9 +295,9 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await delay.fill("3");
     await delay.press("Tab");
     assert.equal(Math.round((await cycle()) - widerCycle), 2650);
-    await preset.selectOption("quick-blink");
-    assert.equal(await panel.getByLabel("Animation").inputValue(), "blink");
-    assert.equal(await panel.getByLabel("Speed").inputValue(), "fast");
+    await select("Preset", "Quick blink");
+    assert.equal((await combo("Animation").textContent()).trim(), "Blink");
+    assert.equal((await combo("Speed").textContent()).trim(), "Fast");
     await panel.getByLabel("Wave width (%)").waitFor({ state: "hidden" });
     await panel.getByLabel("Repeat").uncheck();
     assert.equal(
@@ -293,18 +309,18 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
         ),
       1,
     );
-    await preset.selectOption("quiet-logos");
+    await select("Preset", "Quiet logos");
     assert.ok((await marks.count()) > 0);
     assert.equal(await narrow.locator(".logo-highlight").count(), 0);
-    await style.selectOption("dots");
-    await panel.getByLabel("Dot spacing").selectOption("sparse");
+    await select("Style", "Dotted");
+    await select("Dot spacing", "Wide");
     assert.equal(
       await narrow.locator(".artwork").getAttribute("data-dot-spacing"),
       "sparse",
     );
     assert.equal(await marks.count(), 0);
-    await style.selectOption("plain");
-    await panel.getByLabel("Tone").selectOption("navy");
+    await select("Style", "Plain");
+    await select("Tone", "Navy");
     await narrow.reload();
     assert.equal(
       await narrow.locator(".artwork").getAttribute("data-background"),

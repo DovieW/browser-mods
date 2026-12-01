@@ -244,7 +244,7 @@ export function mountNewTab() {
   if (artwork)
     mountBackground(
       artwork,
-      byId("background-settings") as HTMLFormElement,
+      byId("background-panel"),
       byId("wave-toggle") as HTMLButtonElement,
     );
   document.addEventListener("visibilitychange", updateQuote);

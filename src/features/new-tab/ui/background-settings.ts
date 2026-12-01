@@ -6,33 +6,6 @@ import {
 import { animateLogos, drawLogos } from "./color-wave";
 
 const preferenceKey = "new-tab-background";
-const presets: Record<string, Partial<BackgroundSettings>> = {
-  "soft-wave": {
-    mode: "wave",
-    speed: "normal",
-    repeat: true,
-    restart: 0.35,
-    width: 21,
-    logoSpacing: "balanced",
-  },
-  "quick-blink": {
-    mode: "blink",
-    speed: "fast",
-    repeat: true,
-    restart: 2,
-    width: 21,
-    logoSpacing: "balanced",
-  },
-  "quiet-logos": {
-    mode: "still",
-    speed: "normal",
-    repeat: false,
-    restart: 0.35,
-    width: 21,
-    logoSpacing: "sparse",
-  },
-};
-
 function readSettings(): BackgroundSettings {
   try {
     const saved: unknown = JSON.parse(
@@ -48,7 +21,7 @@ function readSettings(): BackgroundSettings {
 
 export function mountBackground(
   sheet: HTMLElement,
-  form: HTMLFormElement,
+  panel: HTMLElement,
   toggle: HTMLButtonElement,
 ) {
   const parent = sheet.parentElement;
@@ -59,6 +32,8 @@ export function mountBackground(
   let paused = false;
   let animations: Animation[] = [];
   let frame = 0;
+  let loading = false;
+  let renderPanel: ((value: BackgroundSettings) => void) | undefined;
 
   function syncArtwork() {
     for (const animation of animations) animation.cancel();
@@ -79,61 +54,33 @@ export function mountBackground(
       animations = animateLogos(marks, settings);
   }
 
-  function syncForm() {
-    const style = form.querySelector<HTMLSelectElement>("[name=preset]");
-    if (style) {
-      const active = Object.entries(presets).find(([, preset]) =>
-        Object.entries(preset).every(
-          ([key, value]) => settings[key as keyof BackgroundSettings] === value,
-        ),
-      );
-      style.value = active?.[0] ?? "custom";
-    }
-    for (const [key, value] of Object.entries(settings)) {
-      const field = form.elements.namedItem(key);
-      if (field instanceof HTMLInputElement && field.type === "checkbox")
-        field.checked = value === true;
-      else if (
-        field instanceof HTMLInputElement ||
-        field instanceof HTMLSelectElement
+  panel.addEventListener("toggle", () => {
+    if (!panel.matches(":popover-open") || loading || renderPanel) return;
+    const container = panel.querySelector<HTMLElement>("#background-settings");
+    if (!container) return;
+    loading = true;
+    void import("./background-controls")
+      .then(
+        ({ mountBackgroundControls }) => {
+          renderPanel = mountBackgroundControls(container, panel, (patch) => {
+            settings = parseBackground({ ...settings, ...patch });
+            try {
+              localStorage.setItem(preferenceKey, JSON.stringify(settings));
+            } catch {
+              // The panel can still apply preferences to this tab.
+            }
+            renderPanel?.(settings);
+            syncArtwork();
+          });
+          renderPanel(settings);
+        },
+        () => {
+          container.textContent = "Background settings couldn’t load.";
+        },
       )
-        field.value = String(value);
-    }
-    for (const group of form.querySelectorAll<HTMLElement>(
-      "[data-background-fields]",
-    ))
-      group.hidden = group.dataset.backgroundFields !== settings.type;
-    const fields = form.querySelector<HTMLElement>("[data-motion-fields]");
-    const wave = form.querySelector<HTMLElement>("[data-wave-field]");
-    const restart = form.querySelector<HTMLElement>("[data-repeat-field]");
-    if (fields) fields.hidden = settings.mode === "still";
-    if (wave) wave.hidden = settings.mode !== "wave";
-    if (restart) restart.hidden = !settings.repeat;
-  }
-
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-  });
-  form.addEventListener("change", (event) => {
-    const data = new FormData(form);
-    const values = Object.fromEntries(data);
-    const preset = values.preset;
-    settings = parseBackground({
-      ...values,
-      repeat: data.has("repeat"),
-      ...(event.target instanceof HTMLSelectElement &&
-      event.target.name === "preset" &&
-      typeof preset === "string"
-        ? presets[preset]
-        : {}),
-    });
-    try {
-      localStorage.setItem(preferenceKey, JSON.stringify(settings));
-    } catch {
-      // This tab can still apply the new settings.
-    }
-    syncForm();
-    syncArtwork();
+      .finally(() => {
+        loading = false;
+      });
   });
 
   toggle.addEventListener("click", () => {
@@ -155,9 +102,8 @@ export function mountBackground(
   window.addEventListener("storage", (event) => {
     if (event.key !== preferenceKey) return;
     settings = readSettings();
-    syncForm();
+    renderPanel?.(settings);
     syncArtwork();
   });
-  syncForm();
   syncArtwork();
 }
