@@ -1,5 +1,13 @@
 @import "../../../ui/form-controls.css";
 
+@font-face {
+  font-family: Nunito;
+  src: url("./nunito-caption.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   font-family: system-ui, sans-serif;
@@ -83,11 +91,29 @@ a:hover {
   translate: -50% 0;
   max-inline-size: calc(100vw - 12px);
   overflow: hidden;
-  color: #aab5c2;
-  font-size: 0.6875rem;
+  color: #8996a6;
+  font-family: Nunito, ui-rounded, system-ui, sans-serif;
+  font-size: 0.65625rem;
+  font-weight: 600;
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+}
+.background-logo-name[data-visible] {
+  opacity: 1;
+  visibility: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .background-logo-name {
+    transition:
+      opacity 160ms ease,
+      visibility 0s linear 160ms;
+  }
+  .background-logo-name[data-visible] {
+    transition-delay: 0s;
+  }
 }
 a.background-mark:focus-visible {
   opacity: 1;

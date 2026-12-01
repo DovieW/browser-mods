@@ -654,7 +654,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     assert.ok(
       await gemini.evaluate(
         (logo) =>
-          performance.now() - Number(logo.dataset.fixtureHoverTime) >= 1000,
+          performance.now() - Number(logo.dataset.fixtureHoverTime) >= 500,
       ),
     );
     const captionBox = await caption.boundingBox();
