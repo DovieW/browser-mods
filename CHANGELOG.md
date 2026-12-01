@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.24 — 2026-12-01
+
+- Bundle Dovie’s Theme 1.0.33 with a darker GitHub Dark Default toolbar and active-tab fill.
+
 ## 0.8.23 — 2026-12-01
 
 - Bundle Dovie’s Theme 1.0.32 with a blue-slate toolbar and a more visible active tab, including pinned tabs in the vertical sidebar.
