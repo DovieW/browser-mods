@@ -133,6 +133,12 @@ Consider extending Tab Discarder into a shared **Tab Actions** page. Reuse its f
 
 Keep these one-time actions distinct from scheduled refresh. Treat **Tab Actions** as a working name and preserve existing shortcut IDs if the page is renamed.
 
+### Move the active tab across virtual desktops
+
+Add two Chrome shortcuts for Windows and KDE Plasma. **Move tab to desktop on the left** and **Move tab to desktop on the right** send the active tab to an existing Chrome window on the neighboring virtual desktop in that direction.
+
+Prototype using the desktop helper to identify desktop neighbors and map native Chrome windows to extension window IDs. Keep the actual tab move in Browser Mods. Decide how to choose among several eligible windows and what feedback to show when there is no neighboring desktop or destination window.
+
 ### Name Chrome windows from pinned tabs
 
 **Planned once Chrome ships native window-name access for extensions.** A rule matches a pinned tab by exact URL or domain and sets the containing window’s built-in name to the name configured in the rule. Evaluate rules when a tab is pinned or when a pinned tab moves or navigates.
