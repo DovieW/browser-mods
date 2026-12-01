@@ -91,6 +91,22 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await page.clock.install({ time: new Date(2026, 10, 30, 23, 59, 40) });
     await page.clock.pauseAt(new Date(2026, 10, 30, 23, 59, 45));
     await page.goto("chrome://newtab/");
+    const lineup = (tab) =>
+      tab
+        .locator("a.background-mark")
+        .evaluateAll((marks) =>
+          marks.map((mark) => mark.getAttribute("aria-label")),
+        );
+    const firstDay = await lineup(page);
+    assert.ok(firstDay.length > 0);
+    const expandedResources = (tab) =>
+      tab.evaluate(() =>
+        performance
+          .getEntriesByType("resource")
+          .filter(({ name }) => /expanded-logos/.test(name))
+          .map(({ name }) => name),
+      );
+    assert.deepEqual(await expandedResources(page), []);
     async function checkWave(tab) {
       const wave = await tab.locator(".logo-highlight").evaluateAll((logos) =>
         logos.map((logo) => {
@@ -197,9 +213,22 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       [32, 32],
     );
     const second = await context.newPage();
+    await second.addInitScript(() => {
+      let hidden = true;
+      Object.defineProperty(document, "hidden", { get: () => hidden });
+      document.addEventListener(
+        "show-fixture-tab",
+        () => {
+          hidden = false;
+          document.dispatchEvent(new Event("visibilitychange"));
+        },
+        { once: true },
+      );
+    });
     await second.clock.setFixedTime(new Date(2026, 10, 30, 23, 59, 45));
     await second.goto("chrome://newtab/");
     assert.equal((await second.locator("#quote").textContent()).trim(), today);
+    assert.deepEqual(await lineup(second), firstDay);
     const source = second.getByRole("link", { name: today, exact: true });
     assert.equal(await source.getAttribute("href"), quoteUrl);
     await second.route(quoteUrl, (route) =>
@@ -212,10 +241,20 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     const unlinkedQuote = second.locator("#quote");
     assert.equal((await unlinkedQuote.textContent()).trim(), "Stay curious.");
     assert.equal(await unlinkedQuote.getByRole("link").count(), 0);
+    await second.clock.setFixedTime(new Date(2026, 10, 30, 23, 59, 45));
+    await second.goto("chrome://newtab/");
+    await second.clock.setFixedTime(new Date(2026, 11, 1, 0, 0, 1));
+    assert.deepEqual(await lineup(second), firstDay);
+    await second.evaluate(() => {
+      document.dispatchEvent(new Event("show-fixture-tab"));
+    });
+    const restoredDay = await lineup(second);
     await second.close();
     await page.bringToFront();
     await page.clock.runFor(16000);
     assert.notEqual((await page.locator("#quote").textContent()).trim(), today);
+    assert.notDeepEqual(await lineup(page), firstDay);
+    assert.deepEqual(await lineup(page), restoredDay);
     await page.clock.resume();
     const menu = page.getByRole("button", { name: "Open ChatGPT products" });
     assert.equal(
@@ -296,6 +335,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       ["Background color", "GitHub Dark Default"],
       ["Logo size", "Very large"],
       ["Logo spacing", "Wide"],
+      ["Change lineup", "Once a day"],
       ["Animation", "Blink"],
       ["Speed", "Very slow"],
     ]) {
@@ -336,6 +376,64 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await select("Logo spacing", "Balanced");
     await checkWave(narrow);
     await narrow.setViewportSize({ width: 1200, height: 760 });
+    const rotate = panel.getByRole("checkbox", { name: "Rotate AI companies" });
+    const bigger = panel.getByRole("checkbox", {
+      name: "Use bigger list of companies",
+    });
+    assert.ok(await rotate.isChecked());
+    assert.ok(!(await bigger.isChecked()));
+    assert.deepEqual(await expandedResources(narrow), []);
+    await select("Change lineup", "Each new tab", 2);
+    const thisTabLineup = await lineup(narrow);
+    const otherTab = await context.newPage();
+    await otherTab.setViewportSize({ width: 1200, height: 760 });
+    await otherTab.goto("chrome://newtab/");
+    assert.notDeepEqual(await lineup(otherTab), thisTabLineup);
+    await otherTab.close();
+    await narrow.bringToFront();
+    await narrow.setViewportSize({ width: 1250, height: 780 });
+    await narrow.setViewportSize({ width: 1200, height: 760 });
+    await narrow.waitForFunction(
+      (expected) =>
+        JSON.stringify(
+          [...document.querySelectorAll("a.background-mark")].map((mark) =>
+            mark.getAttribute("aria-label"),
+          ),
+        ) === JSON.stringify(expected),
+      thisTabLineup,
+    );
+    await bigger.check();
+    const newMark = narrow.locator('.background-mark[style*="expanded-logos"]');
+    await newMark.first().waitFor();
+    const expandedLineup = await lineup(narrow);
+    assert.equal(expandedLineup.length, thisTabLineup.length);
+    assert.equal(new Set(expandedLineup).size, expandedLineup.length);
+    assert.match(
+      await newMark
+        .first()
+        .evaluate((mark) => getComputedStyle(mark).backgroundImage),
+      /chrome-extension:\/\/.*\/assets\/expanded-logos-.*\.png/,
+    );
+    await rotate.uncheck();
+    await combo("Change lineup").waitFor({ state: "hidden" });
+    assert.equal((await lineup(narrow))[0], "DeepSeek");
+    const deepSeek = narrow
+      .locator(".artwork")
+      .getByRole("link", { name: "DeepSeek", exact: true });
+    assert.equal(await deepSeek.getAttribute("href"), "https://deepseek.com/");
+    await narrow.setViewportSize({ width: 2500, height: 1650 });
+    await select("Logo spacing", "Very close");
+    assert.equal(new Set(await lineup(narrow)).size, 60);
+    await narrow.setViewportSize({ width: 1200, height: 760 });
+    await select("Logo spacing", "Balanced");
+    await narrow.reload();
+    await newMark.first().waitFor();
+    assert.equal((await lineup(narrow))[0], "DeepSeek");
+    await openSettings();
+    assert.ok(!(await rotate.isChecked()));
+    assert.ok(await bigger.isChecked());
+    await bigger.uncheck();
+    await newMark.first().waitFor({ state: "hidden" });
     await combo("Style").press("Enter");
     await narrow.getByRole("listbox").waitFor();
     await narrow.keyboard.press("Escape");

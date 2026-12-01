@@ -32,6 +32,10 @@ export const backgroundChoices = {
     ["very-large", "Very large"],
   ],
   logoSpacing: spacingChoices,
+  logoCadence: [
+    ["daily", "Once a day"],
+    ["each-tab", "Each new tab"],
+  ],
   dotSpacing: spacingChoices,
   dotContrast: [
     ["very-soft", "Very soft"],
@@ -60,6 +64,9 @@ export const defaultBackground = {
   logoSpacing: "sparse",
   logoHoverColor: true,
   logoLinks: true,
+  rotateLogos: true,
+  logoCadence: "daily",
+  expandedLogos: false,
   dotSpacing: "balanced",
   dotContrast: "soft",
   color: "github-dark",
@@ -89,7 +96,14 @@ export function parseBackground(values: Record<string, unknown>) {
       : defaultBackground[key];
   }
 
-  function flag(key: "repeat" | "logoHoverColor" | "logoLinks") {
+  function flag(
+    key:
+      | "repeat"
+      | "logoHoverColor"
+      | "logoLinks"
+      | "rotateLogos"
+      | "expandedLogos",
+  ) {
     const value = values[key];
     return typeof value === "boolean" ? value : defaultBackground[key];
   }
@@ -119,6 +133,13 @@ export function parseBackground(values: Record<string, unknown>) {
     ),
     logoHoverColor: flag("logoHoverColor"),
     logoLinks: flag("logoLinks"),
+    rotateLogos: flag("rotateLogos"),
+    logoCadence: option(
+      "logoCadence",
+      backgroundChoices.logoCadence,
+      defaultBackground.logoCadence,
+    ),
+    expandedLogos: flag("expandedLogos"),
     dotSpacing: option(
       "dotSpacing",
       backgroundChoices.dotSpacing,

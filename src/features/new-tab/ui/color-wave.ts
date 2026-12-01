@@ -1,7 +1,22 @@
 import type { BackgroundSettings } from "../domain/background";
+import { logoLineup } from "../domain/logo-lineup";
 
 const sheetWidth = 2560;
 const sheetHeight = 1440;
+type LogoPatch = readonly [
+  label: string,
+  url: string,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+];
+export interface LogoAtlas {
+  image: string;
+  width: number;
+  height: number;
+  patches: readonly LogoPatch[];
+}
 const spacing = {
   "very-dense": 94,
   dense: 118,
@@ -64,7 +79,12 @@ function scatter(index: number) {
   return ((hash ^ (hash >>> 16)) >>> 0) / 0x100000000;
 }
 
-export function drawLogos(sheet: HTMLElement, settings: BackgroundSettings) {
+export function drawLogos(
+  sheet: HTMLElement,
+  settings: BackgroundSettings,
+  seed?: number,
+  expanded?: LogoAtlas,
+) {
   const fragment = document.createDocumentFragment();
   const { clientWidth: width, clientHeight: height } = document.documentElement;
   const gap = Math.max(
@@ -77,15 +97,18 @@ export function drawLogos(sheet: HTMLElement, settings: BackgroundSettings) {
   const foreground = [
     ...document.querySelectorAll("main h1 img, .composer, #quote-source"),
   ].flatMap((element) => [...element.getClientRects()]);
+  const lineup =
+    seed !== undefined || expanded
+      ? logoLineup(patches.length, expanded?.patches.length ?? 0, seed)
+      : undefined;
 
   for (let index = 0; index < columns * rows; index++) {
     const column = index % columns;
     const row = Math.floor(index / columns);
     const order = scatter(index);
-    const [label, url, left, top, patchWidth, patchHeight] =
-      patches[(index * 11) % patches.length] ?? patches[0];
-    const markWidth = patchWidth * sizes[settings.logoSize];
-    const markHeight = patchHeight * sizes[settings.logoSize];
+    const originalPatch = patches[(index * 11) % patches.length] ?? patches[0];
+    const markWidth = originalPatch[4] * sizes[settings.logoSize];
+    const markHeight = originalPatch[5] * sizes[settings.logoSize];
     const insetX = markWidth / 2;
     const insetY = markHeight / 2;
     if (width < markWidth || height < markHeight) continue;
@@ -123,6 +146,14 @@ export function drawLogos(sheet: HTMLElement, settings: BackgroundSettings) {
     }
     if (!position) continue;
     const { x, y } = position;
+    const pick = lineup?.[marks.length % lineup.length];
+    const extraPatch =
+      pick === undefined ? undefined : expanded?.patches[pick - patches.length];
+    const [label, url, left, top, patchWidth, patchHeight] =
+      extraPatch ??
+      (pick === undefined ? originalPatch : patches[pick]) ??
+      originalPatch;
+    const atlas = extraPatch ? expanded : undefined;
 
     const mark = document.createElement(settings.logoLinks ? "a" : "span");
     if (mark instanceof HTMLAnchorElement) {
@@ -137,8 +168,11 @@ export function drawLogos(sheet: HTMLElement, settings: BackgroundSettings) {
     mark.style.top = `${y}px`;
     mark.style.width = `${markWidth}px`;
     mark.style.height = `${markHeight}px`;
-    mark.style.backgroundSize = `${(100 * sheetWidth) / patchWidth}% ${(100 * sheetHeight) / patchHeight}%`;
-    mark.style.backgroundPosition = `${(100 * left) / (sheetWidth - patchWidth)}% ${(100 * top) / (sheetHeight - patchHeight)}%`;
+    const atlasWidth = atlas?.width ?? sheetWidth;
+    const atlasHeight = atlas?.height ?? sheetHeight;
+    if (atlas) mark.style.backgroundImage = `url("${atlas.image}")`;
+    mark.style.backgroundSize = `${(100 * atlasWidth) / patchWidth}% ${(100 * atlasHeight) / patchHeight}%`;
+    mark.style.backgroundPosition = `${(100 * left) / (atlasWidth - patchWidth)}% ${(100 * top) / (atlasHeight - patchHeight)}%`;
     marks.push({ element: mark, position: x / width, order });
     fragment.append(mark);
   }

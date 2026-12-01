@@ -62,6 +62,7 @@ export function mountNewTab() {
   let uncertain = false;
   let target: number | undefined;
   let midnight: ReturnType<typeof setTimeout> | undefined;
+  let updateLogoDay: ((now: Date) => void) | undefined;
 
   function updateQuote() {
     const now = new Date();
@@ -69,6 +70,7 @@ export function mountNewTab() {
     source.textContent = entry.text;
     if (entry.url) source.href = entry.url;
     else source.removeAttribute("href");
+    updateLogoDay?.(now);
     clearTimeout(midnight);
     if (!document.hidden)
       midnight = setTimeout(
@@ -244,7 +246,7 @@ export function mountNewTab() {
   document.addEventListener("visibilitychange", updateQuote);
   updateQuote();
   if (artwork)
-    mountBackground(
+    updateLogoDay = mountBackground(
       artwork,
       byId("background-panel"),
       byId("wave-toggle") as HTMLButtonElement,

@@ -109,7 +109,12 @@ function BackgroundControls({
     );
   }
   function toggle(
-    field: "repeat" | "logoHoverColor" | "logoLinks",
+    field:
+      | "repeat"
+      | "logoHoverColor"
+      | "logoLinks"
+      | "rotateLogos"
+      | "expandedLogos",
     label: string,
   ) {
     const id = `background-${field}`;
@@ -134,6 +139,9 @@ function BackgroundControls({
         <>
           {choose("logoSize", "Logo size")}
           {choose("logoSpacing", "Logo spacing")}
+          {toggle("rotateLogos", "Rotate AI companies")}
+          {settings.rotateLogos && choose("logoCadence", "Change lineup")}
+          {toggle("expandedLogos", "Use bigger list of companies")}
           {toggle("logoHoverColor", "Color on hover")}
           {toggle("logoLinks", "Open logo links")}
           {choose("mode", "Animation")}

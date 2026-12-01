@@ -3,7 +3,8 @@ import {
   parseBackground,
   type BackgroundSettings,
 } from "../domain/background";
-import { animateLogos, drawLogos } from "./color-wave";
+import { localDayNumber } from "../domain/quote";
+import { animateLogos, drawLogos, type LogoAtlas } from "./color-wave";
 
 const preferenceKey = "new-tab-background";
 function readSettings(): BackgroundSettings {
@@ -28,7 +29,11 @@ export function mountBackground(
   if (!parent) return;
   const artwork = parent;
   const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+  const tabSeed = Math.floor(Math.random() * 0x100000000);
   let settings = readSettings();
+  let displayedDay: number | undefined;
+  let expandedAtlas: LogoAtlas | undefined;
+  let requestedExpandedAtlas = false;
   let paused = false;
   let marks: ReturnType<typeof drawLogos> = [];
   let animations: Animation[] = [];
@@ -54,8 +59,32 @@ export function mountBackground(
     artwork.dataset.dotSpacing = settings.dotSpacing;
     artwork.dataset.dotContrast = settings.dotContrast;
     artwork.toggleAttribute("data-color-on-hover", settings.logoHoverColor);
-    if (settings.type === "logos") marks = drawLogos(sheet, settings);
-    else {
+    if (settings.type === "logos") {
+      const day = localDayNumber(new Date());
+      displayedDay = day;
+      const seed = settings.logoCadence === "daily" ? day : tabSeed;
+      marks = drawLogos(
+        sheet,
+        settings,
+        settings.rotateLogos ? seed : undefined,
+        settings.expandedLogos ? expandedAtlas : undefined,
+      );
+      if (settings.expandedLogos && !requestedExpandedAtlas) {
+        requestedExpandedAtlas = true;
+        void import("./expanded-logos")
+          .then(async ({ expandedLogos }) => {
+            const image = new Image();
+            image.src = expandedLogos.image;
+            await image.decode();
+            expandedAtlas = expandedLogos;
+            if (settings.type === "logos" && settings.expandedLogos)
+              syncArtwork();
+          })
+          .catch(() => {
+            // The regular catalog is already visible if the optional artwork fails.
+          });
+      }
+    } else {
       marks = [];
       sheet.replaceChildren();
     }
@@ -114,4 +143,14 @@ export function mountBackground(
     syncArtwork();
   });
   syncArtwork();
+  return (now: Date) => {
+    if (
+      !document.hidden &&
+      settings.type === "logos" &&
+      settings.rotateLogos &&
+      settings.logoCadence === "daily" &&
+      localDayNumber(now) !== displayedDay
+    )
+      syncArtwork();
+  };
 }

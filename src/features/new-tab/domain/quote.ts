@@ -85,8 +85,13 @@ const quotes = [
 ];
 
 export function quoteFor(date: Date) {
-  const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-  return quotes[Math.floor(day / 86_400_000) % quotes.length] ?? firstQuote;
+  return quotes[localDayNumber(date) % quotes.length] ?? firstQuote;
+}
+
+export function localDayNumber(date: Date) {
+  return (
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000
+  );
 }
 
 export function nextLocalDay(date: Date) {
