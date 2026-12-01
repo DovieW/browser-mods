@@ -30,28 +30,36 @@ export function mountBackground(
   const motion = matchMedia("(prefers-reduced-motion: no-preference)");
   let settings = readSettings();
   let paused = false;
+  let marks: ReturnType<typeof drawLogos> = [];
   let animations: Animation[] = [];
   let frame = 0;
   let loading = false;
   let renderPanel: ((value: BackgroundSettings) => void) | undefined;
 
-  function syncArtwork() {
+  function syncMotion() {
     for (const animation of animations) animation.cancel();
     animations = [];
+    for (const highlight of sheet.querySelectorAll(".logo-highlight"))
+      highlight.remove();
     const showMotion =
       settings.type === "logos" && settings.mode !== "still" && motion.matches;
     toggle.hidden = !showMotion;
+    if (showMotion && !paused && !document.hidden)
+      animations = animateLogos(marks, settings);
+  }
+
+  function syncArtwork() {
     artwork.dataset.background = settings.type;
     artwork.dataset.dotSpacing = settings.dotSpacing;
     artwork.dataset.dotContrast = settings.dotContrast;
     artwork.dataset.tone = settings.tone;
-    if (settings.type !== "logos") {
+    artwork.toggleAttribute("data-color-on-hover", settings.logoHoverColor);
+    if (settings.type === "logos") marks = drawLogos(sheet, settings);
+    else {
+      marks = [];
       sheet.replaceChildren();
-      return;
     }
-    const marks = drawLogos(sheet, settings);
-    if (showMotion && !paused && !document.hidden)
-      animations = animateLogos(marks, settings);
+    syncMotion();
   }
 
   panel.addEventListener("toggle", () => {
@@ -91,10 +99,10 @@ export function mountBackground(
       : "Pause background animation";
     toggle.setAttribute("aria-label", label);
     toggle.title = label;
-    syncArtwork();
+    syncMotion();
   });
-  motion.addEventListener("change", syncArtwork);
-  document.addEventListener("visibilitychange", syncArtwork);
+  motion.addEventListener("change", syncMotion);
+  document.addEventListener("visibilitychange", syncMotion);
   window.addEventListener("resize", () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(syncArtwork);

@@ -58,6 +58,8 @@ export const defaultBackground = {
   width: 21,
   logoSize: "very-large",
   logoSpacing: "sparse",
+  logoHoverColor: true,
+  logoLinks: true,
   dotSpacing: "balanced",
   dotContrast: "soft",
   tone: "midnight",
@@ -80,14 +82,16 @@ export function parseBackground(values: Record<string, unknown>) {
       : defaultBackground[key];
   }
 
+  function flag(key: "repeat" | "logoHoverColor" | "logoLinks") {
+    const value = values[key];
+    return typeof value === "boolean" ? value : defaultBackground[key];
+  }
+
   return {
     type: option("type", backgroundChoices.type, defaultBackground.type),
     mode: option("mode", backgroundChoices.mode, defaultBackground.mode),
     speed: option("speed", backgroundChoices.speed, defaultBackground.speed),
-    repeat:
-      typeof values.repeat === "boolean"
-        ? values.repeat
-        : defaultBackground.repeat,
+    repeat: flag("repeat"),
     restart: number("restart", 0, 20),
     width: number("width", 8, 50),
     logoSize: option(
@@ -100,6 +104,8 @@ export function parseBackground(values: Record<string, unknown>) {
       backgroundChoices.logoSpacing,
       defaultBackground.logoSpacing,
     ),
+    logoHoverColor: flag("logoHoverColor"),
+    logoLinks: flag("logoLinks"),
     dotSpacing: option(
       "dotSpacing",
       backgroundChoices.dotSpacing,

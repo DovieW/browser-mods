@@ -395,7 +395,63 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await select("Animation", "Still", 3);
     assert.ok((await marks.count()) > 0);
     assert.equal(await narrow.locator(".logo-highlight").count(), 0);
+    const logo = marks.first();
+    const artwork = narrow.locator(".artwork");
+    const colorToggle = panel.getByRole("checkbox", { name: "Color on hover" });
+    const linkToggle = panel.getByRole("checkbox", { name: "Open logo links" });
+    const backgroundToggle = narrow.getByRole("button", {
+      name: "Background settings",
+    });
+    assert.ok(await colorToggle.isChecked());
+    assert.ok(await linkToggle.isChecked());
+    for (const [color, link] of [
+      [true, true],
+      [false, true],
+      [false, false],
+      [true, false],
+    ]) {
+      await colorToggle.setChecked(color);
+      await linkToggle.setChecked(link);
+      await narrow.keyboard.press("Escape");
+      await panel.waitFor({ state: "hidden" });
+      assert.equal((await artwork.getByRole("link").count()) > 0, link);
+      if (color || link) await logo.hover();
+      assert.equal(
+        await logo.evaluate(async (mark) => {
+          await Promise.all(
+            mark.getAnimations().map(({ finished }) => finished),
+          );
+          return getComputedStyle(mark).filter;
+        }),
+        color ? "none" : "grayscale(1)",
+      );
+      await backgroundToggle.click();
+    }
+    await narrow.reload();
+    assert.ok((await artwork.getAttribute("data-color-on-hover")) !== null);
+    assert.equal(await artwork.getByRole("link").count(), 0);
+    await backgroundToggle.click();
+    await linkToggle.check();
+    await narrow.keyboard.press("Escape");
+    const gemini = artwork.getByRole("link", { name: "Gemini", exact: true });
+    const geminiUrl = "https://gemini.google.com/";
+    assert.equal(await gemini.getAttribute("href"), geminiUrl);
+    await context.route(geminiUrl, (route) =>
+      route.fulfill({ body: "Gemini" }),
+    );
+    for (const open of [() => gemini.click(), () => gemini.press("Enter")]) {
+      const [destination] = await Promise.all([
+        context.waitForEvent("page"),
+        open(),
+      ]);
+      await destination.waitForURL(geminiUrl);
+      await destination.close();
+    }
+    await narrow.bringToFront();
+    await backgroundToggle.click();
     await select("Style", "Dotted", 3);
+    await colorToggle.waitFor({ state: "hidden" });
+    await linkToggle.waitFor({ state: "hidden" });
     await select("Dot spacing", "Wide");
     assert.equal(
       await narrow.locator(".artwork").getAttribute("data-dot-spacing"),

@@ -108,6 +108,24 @@ function BackgroundControls({
       />
     );
   }
+  function toggle(
+    field: "repeat" | "logoHoverColor" | "logoLinks",
+    label: string,
+  ) {
+    const id = `background-${field}`;
+    return (
+      <div className="background-field">
+        <label htmlFor={id}>{label}</label>
+        <Checkbox
+          id={id}
+          checked={settings[field]}
+          onCheckedChange={(value) => {
+            onChange({ [field]: value === true });
+          }}
+        />
+      </div>
+    );
+  }
   return (
     <>
       {choose("type", "Style")}
@@ -115,6 +133,8 @@ function BackgroundControls({
         <>
           {choose("logoSize", "Logo size")}
           {choose("logoSpacing", "Logo spacing")}
+          {toggle("logoHoverColor", "Color on hover")}
+          {toggle("logoLinks", "Open logo links")}
           {choose("mode", "Animation")}
           {settings.mode !== "still" && (
             <>
@@ -132,16 +152,7 @@ function BackgroundControls({
                   }}
                 />
               )}
-              <div className="background-field">
-                <label htmlFor="background-repeat">Repeat</label>
-                <Checkbox
-                  id="background-repeat"
-                  checked={settings.repeat}
-                  onCheckedChange={(value) => {
-                    onChange({ repeat: value === true });
-                  }}
-                />
-              </div>
+              {toggle("repeat", "Repeat")}
               {settings.repeat && (
                 <NumberField
                   id="background-restart"
