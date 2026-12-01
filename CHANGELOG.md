@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.8.21 — 2026-11-30
+
+- Add an opt-in security-key preference for the RDP helper’s Microsoft sign-in flow.
+- Bundle Dovie’s Theme 1.0.31 with matching title bar and sidebar colors and a neutral inactive sidebar tint.
+
 ## 0.8.20 — 2026-11-30
 
 - Bundle Dovie’s Theme 1.0.29 in Options with the activation-tile sidebar and AI logo wallpaper.

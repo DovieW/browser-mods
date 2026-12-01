@@ -1,29 +1,29 @@
 {
   "manifest_version": 3,
   "name": "Dovie's Theme",
-  "version": "1.0.29",
+  "version": "1.0.31",
   "description": "A Chrome theme inspired by GitHub’s Dark Default colors.",
   "theme": {
     "colors": {
       "frame": [
-        13,
-        17,
-        23
+        10,
+        14,
+        20
       ],
       "frame_inactive": [
-        22,
-        27,
-        34
+        10,
+        14,
+        20
       ],
       "background_tab": [
-        13,
-        17,
-        23
+        10,
+        14,
+        20
       ],
       "background_tab_inactive": [
-        22,
-        27,
-        34
+        10,
+        14,
+        20
       ],
       "tab_background_text": [
         201,
@@ -36,9 +36,9 @@
         158
       ],
       "toolbar": [
-        33,
-        38,
-        45
+        10,
+        14,
+        20
       ],
       "toolbar_text": [
         201,
@@ -126,6 +126,13 @@
         45
       ]
     },
+    "tints": {
+      "frame_inactive": [
+        -1,
+        -1,
+        -1
+      ]
+    },
     "properties": {
       "ntp_logo_alternate": 1,
       "ntp_background_alignment": "center",
@@ -134,12 +141,12 @@
     "images": {
       "theme_ntp_background": "ai-logos-dark-default.png",
       "theme_frame": {
-        "100": "sidebar-activation-tiles-active-1x.png",
-        "200": "sidebar-activation-tiles-active-2x.png"
+        "100": "sidebar-activation-tiles-1x.png",
+        "200": "sidebar-activation-tiles-2x.png"
       },
       "theme_frame_inactive": {
-        "100": "sidebar-activation-tiles-inactive-1x.png",
-        "200": "sidebar-activation-tiles-inactive-2x.png"
+        "100": "sidebar-activation-tiles-1x.png",
+        "200": "sidebar-activation-tiles-2x.png"
       }
     }
   },

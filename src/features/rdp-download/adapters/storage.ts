@@ -103,3 +103,17 @@ export async function setNativeAutofill(enabled: boolean) {
     [preferenceKey]: { ...current, nativeAutofill: enabled },
   });
 }
+
+export async function setPreferSecurityKey(enabled: boolean) {
+  if (
+    enabled &&
+    !(await chrome.permissions.request({
+      origins: [microsoftAccountOrigin + "/*"],
+    }))
+  )
+    throw Error("Microsoft sign-in access was declined.");
+  const current = await loadRdpPreferences();
+  await chrome.storage.local.set({
+    [preferenceKey]: { ...current, preferSecurityKey: enabled },
+  });
+}

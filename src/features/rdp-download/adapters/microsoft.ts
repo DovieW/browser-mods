@@ -1,5 +1,103 @@
 export type MicrosoftStage = "username" | "password";
 
+// This selects Microsoft's visible web controls. Chrome owns the key prompt.
+export function microsoftSecurityKey(
+  expectedUrl: string,
+  action: "inspect" | "wait" | "options" | "selected",
+  optionsOpened: boolean,
+) {
+  const inspect = () => {
+    if (location.href !== expectedUrl || !document.hasFocus()) return null;
+    const controls = [
+      ...document.querySelectorAll<HTMLElement>(
+        "button, a[href], [role=button], input[type=button], input[type=submit]",
+      ),
+    ].filter(
+      (element) =>
+        !element.closest(
+          '[inert], [aria-disabled="true"], [aria-hidden="true"]',
+        ) &&
+        !element.matches(":disabled") &&
+        element.checkVisibility({
+          opacityProperty: true,
+          visibilityProperty: true,
+        }) &&
+        element.getClientRects().length > 0,
+    );
+    const label = (element: HTMLElement) =>
+      (
+        element.getAttribute("aria-label") ||
+        (element instanceof HTMLInputElement
+          ? element.value
+          : element.innerText)
+      )
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase();
+    const keys = controls.filter((element) =>
+      /^(security key|use a security key|sign in with a security key)$/.test(
+        label(element),
+      ),
+    );
+    const choices = controls.filter((element) =>
+      /^(face, fingerprint, pin,? or security key|sign in with your face, fingerprint, pin,? or security key)$/.test(
+        label(element),
+      ),
+    );
+    const options = optionsOpened
+      ? []
+      : controls.filter((element) =>
+          /^(sign-in options|sign in another way)$/.test(label(element)),
+        );
+    const candidates = keys.length ? keys : choices.length ? choices : options;
+    const [control] = candidates;
+    if (!control || candidates.length !== 1) return null;
+    const step = keys.length || choices.length ? "selected" : "options";
+    if (action === "inspect" || action === "wait") return step;
+    if (action !== step) return null;
+    control.click();
+    return step;
+  };
+
+  const current = inspect();
+  if (current || action !== "wait") return current;
+  return new Promise<"options" | "selected" | null>((resolve) => {
+    const observer = new MutationObserver(check);
+    const timer = setTimeout(stop, 8000);
+    function finish(step: "options" | "selected" | null) {
+      observer.disconnect();
+      clearTimeout(timer);
+      window.removeEventListener("blur", stop);
+      window.removeEventListener("pagehide", stop);
+      resolve(step);
+    }
+    function stop() {
+      finish(null);
+    }
+    function check() {
+      const step = inspect();
+      if (step) finish(step);
+    }
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: [
+        "hidden",
+        "class",
+        "style",
+        "disabled",
+        "aria-disabled",
+        "aria-hidden",
+        "aria-label",
+      ],
+    });
+    window.addEventListener("blur", stop, { once: true });
+    window.addEventListener("pagehide", stop, { once: true });
+  });
+}
+
 // Injected into the tracked Microsoft sign-in tab. The password never leaves the page.
 export function microsoftForm(
   expectedUrl: string,

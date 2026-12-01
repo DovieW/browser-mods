@@ -6,4 +6,6 @@ Chrome treats a theme as its own data-only manifest. Browser Mods includes the Z
 
 The theme adapts GitHub Primer's Dark Default colors to Chrome's frame, toolbar, tabs, address bar and New Tab page. The vertical tab sidebar uses a faint activation-tile pattern and “The last invention.” The New Tab wallpaper uses AI logos. [GitHub's theme palette](https://github.com/primer/github-vscode-theme)
 
+The focused and unfocused frame share the sidebar image and its solid backing color. The theme sets a neutral inactive-frame tint because Chrome otherwise lightens the artwork when the window loses focus. [Chromium theme tint defaults](https://github.com/chromium/chromium/blob/main/chrome/browser/themes/theme_properties.cc)
+
 After editing the theme files, rebuild the ZIP from the repository root with `(cd themes/dovies-theme && zip -X -q -FS ../dovies-theme.zip *)`. The packaged browser test compares the downloaded ZIP with the tracked theme files and verifies that the install instructions open Chrome Extensions.

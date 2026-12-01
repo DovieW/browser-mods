@@ -9,6 +9,7 @@ import {
   setAutoSubmitF5,
   setNativeAutofill,
   setPolicyAcceptance,
+  setPreferSecurityKey,
 } from "../adapters/storage";
 import { hasDesktopAccess, requestDesktopAccess } from "../adapters/native";
 import {
@@ -142,16 +143,28 @@ export function RdpSettings({
         </p>
       )}
       {prefs?.enabled && prefs.portal?.account && (
-        <label className="check">
-          <Checkbox
-            checked={prefs.nativeAutofill === true}
-            disabled={busy}
-            onCheckedChange={(checked) => {
-              void save(() => setNativeAutofill(checked === true));
-            }}
-          />
-          Use the desktop helper for Bitwarden autofill
-        </label>
+        <>
+          <label className="check">
+            <Checkbox
+              checked={prefs.nativeAutofill === true}
+              disabled={busy}
+              onCheckedChange={(checked) => {
+                void save(() => setNativeAutofill(checked === true));
+              }}
+            />
+            Use the desktop helper for Bitwarden autofill
+          </label>
+          <label className="check">
+            <Checkbox
+              checked={prefs.preferSecurityKey === true}
+              disabled={busy}
+              onCheckedChange={(checked) => {
+                void save(() => setPreferSecurityKey(checked === true));
+              }}
+            />
+            Prefer a security key for Microsoft sign-in
+          </label>
+        </>
       )}
       {prefs?.enabled && prefs.portal && desktopAccess === false && (
         <button disabled={busy} onClick={() => void save(requestDesktopAccess)}>

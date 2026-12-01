@@ -146,7 +146,15 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
             main.querySelector(":scope > #idSIButton9").onclick = () => {
               if (!password) { stage(true); return; }
               document.getElementById("loginHeader").textContent = "Verify your identity";
-              main.innerHTML = '<input name="otp"><button>Verify</button>';
+              main.innerHTML = '<input name="otp"><button>Verify</button><button id="other-way">Sign in another way</button>';
+              document.getElementById("other-way").onclick = () => {
+                setTimeout(() => {
+                  main.innerHTML = '<button>Use a code</button><button id="security-key">Use a security key</button>';
+                  document.getElementById("security-key").onclick = () => {
+                    document.body.dataset.keyChoices = String(Number(document.body.dataset.keyChoices || 0) + 1);
+                  };
+                }, 100);
+              };
             };
           }
           stage(false);
@@ -423,6 +431,26 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
       status: "submitting",
       stages: ["username", "password"],
     });
+    assert.equal(
+      await helper.locator("body").getAttribute("data-key-choices"),
+      null,
+    );
+    await worker.evaluate(async (key) => {
+      const previous = (await chrome.storage.local.get(key))[key];
+      await chrome.storage.local.set({
+        [key]: { ...previous, preferSecurityKey: true },
+      });
+    }, preferenceKey);
+    await helper.waitForFunction(
+      () => document.body.dataset.keyChoices === "1",
+    );
+    await popup.bringToFront();
+    await helper.bringToFront();
+    await helper.getByRole("button", { name: "Use a security key" }).waitFor();
+    assert.equal(
+      await helper.locator("body").getAttribute("data-key-choices"),
+      "1",
+    );
     await worker.evaluate(
       ({ key, origin }) =>
         chrome.storage.local.set({

@@ -20,7 +20,11 @@ import {
 } from "./page";
 import { loadRdpPreferences, readRdpRun } from "./storage";
 import { nativeHost, remoteDesktopIsActive } from "./native";
-import { microsoftForm, type MicrosoftStage } from "./microsoft";
+import {
+  microsoftForm,
+  microsoftSecurityKey,
+  type MicrosoftStage,
+} from "./microsoft";
 
 export function registerRdpHelper() {
   const scope = listenerScope();
@@ -230,6 +234,58 @@ export function registerRdpHelper() {
     }
   }
 
+  async function preferMicrosoftSecurityKey(
+    id: number,
+    url: string,
+    portal: Portal,
+    wait: boolean,
+  ) {
+    let run = await readRdpRun(id);
+    if (run?.phase !== "waiting") return false;
+    if (run.microsoftSecurityKey === "selected") return true;
+    for (let step = 0; step < 2; step++) {
+      const optionsOpened = run.microsoftSecurityKey === "options";
+      const choice = await result(id, microsoftSecurityKey, [
+        url,
+        wait || optionsOpened ? "wait" : "inspect",
+        optionsOpened,
+      ]);
+      if (!choice?.result || !choice.documentId) return optionsOpened;
+      const live = await loadRdpPreferences();
+      if (
+        !live.enabled ||
+        !live.preferSecurityKey ||
+        live.portal?.account !== portal.account ||
+        live.portal?.origin !== portal.origin ||
+        !(await chrome.permissions.contains({
+          origins: [microsoftAccountOrigin + "/*"],
+        })) ||
+        !(await focusedPage(id, url))
+      )
+        return optionsOpened;
+      const next: Run = { ...run, microsoftSecurityKey: choice.result };
+      await write(id, next);
+      if (!(await focusedPage(id, url))) {
+        await write(id, run);
+        return optionsOpened;
+      }
+      const clicked = await result(
+        id,
+        microsoftSecurityKey,
+        [url, choice.result, optionsOpened],
+        choice.documentId,
+      );
+      if (clicked?.result === null) {
+        await write(id, run);
+        return optionsOpened;
+      }
+      if (choice.result === "selected") return true;
+      run = next;
+      if (!(await focusedPage(id, url))) return true;
+    }
+    return true;
+  }
+
   async function restartAtPortalHome(portal: Portal, id: number, url: string) {
     if (!(await stillEnabled(portal, id, url))) return;
     await write(id, { phase: "waiting" });
@@ -331,8 +387,21 @@ export function registerRdpHelper() {
           live.portal.account === portal.account
         ) {
           await result(id, selectMicrosoftAccount, [url, portal.account]);
-          if (live.nativeAutofill && address.pathname.endsWith("/saml2"))
+          const selected =
+            live.preferSecurityKey &&
+            (await preferMicrosoftSecurityKey(id, url, portal, false));
+          if (
+            !selected &&
+            live.nativeAutofill &&
+            address.pathname.endsWith("/saml2")
+          )
             await runMicrosoftAutofill(id, url, portal, portal.account);
+          if (
+            !selected &&
+            live.preferSecurityKey &&
+            (await focusedPage(id, url))
+          )
+            await preferMicrosoftSecurityKey(id, url, portal, true);
         }
       }
       if (
@@ -582,7 +651,11 @@ export function registerRdpHelper() {
       ownedTabs.clear();
       return configured();
     })().catch(() => ({ enabled: false }));
-    if (samePortal && next.nativeAutofill && !previous.nativeAutofill)
+    if (
+      samePortal &&
+      ((next.nativeAutofill && !previous.nativeAutofill) ||
+        (next.preferSecurityKey && !previous.preferSecurityKey))
+    )
       void resumeActivePage().catch(() => {});
   });
   scope.listen(chrome.permissions.onAdded, watchDownloads);

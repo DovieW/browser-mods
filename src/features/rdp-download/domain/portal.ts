@@ -15,6 +15,7 @@ export type Run = {
   f5Submitted?: boolean;
   microsoftShortcuts?: ("username" | "password")[];
   microsoftSubmitted?: ("username" | "password")[];
+  microsoftSecurityKey?: "options" | "selected";
   microsoftStatus?:
     | "looking-for-form"
     | "waiting-for-focus"
@@ -30,6 +31,7 @@ export type Preferences = {
   policyOrigin?: string;
   autoSubmitF5?: boolean;
   nativeAutofill?: boolean;
+  preferSecurityKey?: boolean;
 };
 
 export function portalAddress(url: string) {
@@ -106,6 +108,9 @@ export function readPreferences(value: unknown): Preferences {
         portal: parsed,
         ...(parsed.account && raw.nativeAutofill === true
           ? { nativeAutofill: true }
+          : {}),
+        ...(parsed.account && raw.preferSecurityKey === true
+          ? { preferSecurityKey: true }
           : {}),
       }
     : preferences;
