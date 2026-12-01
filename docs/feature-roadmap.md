@@ -89,6 +89,12 @@ Detect whether the rendered page is already dark using local checks. When an unf
 
 Verify that the page switches to its native dark theme before saving a reusable site rule. Apply verified rules on future visits without another model call, and revisit discovery when a site changes. Evaluate the first-visit delay, what page data discovery needs, and how to keep automated actions scoped to theme settings.
 
+### Detect WebMCP tools on a page
+
+When a page exposes WebMCP tools, show a small on-page popup. **Dismiss** hides it for the current visit. **Never show again** remembers the choice for that site. **Show more details** opens a Chrome sidebar listing the tools available to that page, with their names, descriptions, and inputs where available.
+
+Verify tool discovery on supported Chrome versions, including tools registered after page load. Trigger the popup when tools are available and use the sidebar for inspection. [Chrome WebMCP documentation](https://developer.chrome.com/docs/ai/webmcp/imperative-api)
+
 ### Extension performance profiling and alerts
 
 Add a dedicated page in Browser Mods for investigating how other installed extensions affect this Chrome instance. Show a per-extension timeline and let the user start a profiling session, inspect spikes, and compare a repeatable browsing task with an extension enabled and disabled. Explore CPU, memory, background activity, and delays from scripts running in tabs. Verify which signals Chrome exposes and which can be attributed reliably to a specific extension before designing the charts.
