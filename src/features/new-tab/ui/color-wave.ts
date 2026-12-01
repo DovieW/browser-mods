@@ -2,8 +2,27 @@ import type { BackgroundSettings } from "../domain/background";
 
 const sheetWidth = 2560;
 const sheetHeight = 1440;
-const spacing = { dense: 118, balanced: 155, sparse: 220 };
-const speeds = { slow: 1.45, normal: 1, fast: 0.68 };
+const spacing = {
+  "very-dense": 94,
+  dense: 118,
+  balanced: 155,
+  sparse: 220,
+  "very-sparse": 285,
+};
+const speeds = {
+  "very-slow": 2.15,
+  slow: 1.45,
+  normal: 1,
+  fast: 0.68,
+  "very-fast": 0.46,
+};
+const sizes = {
+  tiny: 0.5,
+  small: 0.67,
+  medium: 0.85,
+  large: 1.04,
+  "very-large": 1.25,
+};
 
 // The rectangles identify individual transparent logo sprites in color-wave.png.
 const patches = [
@@ -57,8 +76,27 @@ export function drawLogos(sheet: HTMLElement, settings: BackgroundSettings) {
     const column = index % columns;
     const row = Math.floor(index / columns);
     const order = scatter(index);
-    const x = ((column + 0.24 + order * 0.52) / columns) * width;
-    const y = ((row + 0.27 + scatter(index + 37) * 0.46) / rows) * height;
+    const [left, top, patchWidth, patchHeight] =
+      patches[(index * 11) % patches.length] ?? patches[0];
+    const markWidth = patchWidth * sizes[settings.logoSize];
+    const markHeight = patchHeight * sizes[settings.logoSize];
+    const insetX = markWidth / 2;
+    const insetY = markHeight / 2;
+    if (width < markWidth || height < markHeight) continue;
+    const x = Math.max(
+      insetX,
+      Math.min(
+        width - insetX,
+        ((column + 0.24 + order * 0.52) / columns) * width,
+      ),
+    );
+    const y = Math.max(
+      insetY,
+      Math.min(
+        height - insetY,
+        ((row + 0.27 + scatter(index + 37) * 0.46) / rows) * height,
+      ),
+    );
     if (
       foreground.some(
         ({ left, top, right, bottom }) =>
@@ -68,14 +106,12 @@ export function drawLogos(sheet: HTMLElement, settings: BackgroundSettings) {
       continue;
     if (x > width - 92 && (y < 70 || y > height - 70)) continue;
 
-    const [left, top, patchWidth, patchHeight] =
-      patches[(index * 11) % patches.length] ?? patches[0];
     const mark = document.createElement("span");
     mark.className = "background-mark";
     mark.style.left = `${x}px`;
     mark.style.top = `${y}px`;
-    mark.style.width = `${patchWidth * 0.85}px`;
-    mark.style.height = `${patchHeight * 0.85}px`;
+    mark.style.width = `${markWidth}px`;
+    mark.style.height = `${markHeight}px`;
     mark.style.backgroundSize = `${(100 * sheetWidth) / patchWidth}% ${(100 * sheetHeight) / patchHeight}%`;
     mark.style.backgroundPosition = `${(100 * left) / (sheetWidth - patchWidth)}% ${(100 * top) / (sheetHeight - patchHeight)}%`;
     marks.push({ element: mark, position: x / width, order });

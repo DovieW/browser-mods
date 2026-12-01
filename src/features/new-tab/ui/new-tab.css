@@ -77,20 +77,41 @@ a:hover {
   background-position: center;
   background-size: var(--dot-gap) var(--dot-gap);
 }
+.artwork[data-dot-spacing="very-dense"] {
+  --dot-gap: 14px;
+}
 .artwork[data-dot-spacing="dense"] {
   --dot-gap: 20px;
 }
 .artwork[data-dot-spacing="sparse"] {
   --dot-gap: 46px;
 }
+.artwork[data-dot-spacing="very-sparse"] {
+  --dot-gap: 64px;
+}
+.artwork[data-dot-contrast="very-soft"] {
+  --dot-ink: #202630;
+}
+.artwork[data-dot-contrast="medium"] {
+  --dot-ink: #353f4f;
+}
 .artwork[data-dot-contrast="strong"] {
   --dot-ink: #434e60;
+}
+.artwork[data-dot-contrast="very-strong"] {
+  --dot-ink: #526074;
 }
 .artwork[data-background="plain"][data-tone="graphite"] {
   background: #181a1d;
 }
 .artwork[data-background="plain"][data-tone="navy"] {
   background: #101928;
+}
+.artwork[data-background="plain"][data-tone="slate"] {
+  background: #20262f;
+}
+.artwork[data-background="plain"][data-tone="ink"] {
+  background: #080a0e;
 }
 .shortcuts {
   position: absolute;
