@@ -52,6 +52,36 @@ const quotes = [
     author: "Ashish Vaswani and coauthors",
     url: "https://arxiv.org/abs/1706.03762",
   },
+  {
+    text: "Attention is your scarcest resource",
+    author: "Ben Kuhn",
+    url: "https://www.benkuhn.net/attention/",
+  },
+  {
+    text: "Things that used to be hard and are now easy",
+    author: "Julia Evans",
+    url: "https://jvns.ca/blog/2022/02/20/things-that-used-to-be-hard-and-are-now-easy/",
+  },
+  {
+    text: "You have to beat the models at something",
+    author: "Sean Goedecke",
+    url: "https://www.seangoedecke.com/you-have-to-beat-the-models-at-something/",
+  },
+  {
+    text: "Asking questions is a superpower",
+    author: "Julia Evans",
+    url: "https://jvns.ca/blog/2014/06/13/asking-questions-is-a-superpower/",
+  },
+  {
+    text: "Nobody here writes code by hand any more",
+    author: "Grigory Sapunov",
+    url: "https://gonzoml.substack.com/p/nobody-here-writes-code-by-hand-any",
+  },
+  {
+    text: "Choose Boring Technology",
+    author: "Dan McKinley",
+    url: "https://mcfunley.com/choose-boring-technology",
+  },
 ];
 
 export function quoteFor(date: Date) {
