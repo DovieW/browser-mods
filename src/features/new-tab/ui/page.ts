@@ -241,13 +241,13 @@ export function mountNewTab() {
     }
   }
 
+  document.addEventListener("visibilitychange", updateQuote);
+  updateQuote();
   if (artwork)
     mountBackground(
       artwork,
       byId("background-panel"),
       byId("wave-toggle") as HTMLButtonElement,
     );
-  document.addEventListener("visibilitychange", updateQuote);
-  updateQuote();
   updateControls();
 }

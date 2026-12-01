@@ -13,6 +13,16 @@ import { verifyOutput } from "./scripts/checks/wxt-output.mjs";
 
 const { manifest_version: manifestVersion, ...manifest } = sourceManifest;
 const newTabPreview = process.env.BROWSER_MODS_NEW_TAB_PREVIEW === "1";
+// Chrome can use these manifest icon sizes before the New Tab document loads.
+const previewFavicons = {
+  16: "new-tab-favicon-16.png",
+  32: "new-tab-favicon.png",
+};
+const previewManifest = {
+  chrome_url_overrides: { newtab: "newtab.html" },
+  icons: { ...sourceManifest.icons, ...previewFavicons },
+  action: { ...sourceManifest.action, default_icon: sourceManifest.icons },
+};
 const labelsPath = process.env.BROWSER_MODS_SHORTCUT_LABELS;
 const preferred = labelsPath
   ? validateShortcutSnapshot(JSON.parse(readFileSync(labelsPath, "utf8")))
@@ -68,6 +78,13 @@ export default defineConfig({
       if (entry && !newTabPreview) entry.skipped = true;
     },
     "build:publicAssets": (_wxt, files) => {
+      if (newTabPreview) {
+        for (const name of Object.values(previewFavicons))
+          files.push({
+            absoluteSrc: resolve("src/features/new-tab/ui", name),
+            relativeDest: name,
+          });
+      }
       for (const name of [
         "popup.css",
         "PRIVACY.md",
@@ -100,20 +117,17 @@ export default defineConfig({
     "build:manifestGenerated": (_wxt, generated) => {
       // This is our shortcut history page, never a Chrome history override.
       delete generated.chrome_url_overrides;
-      if (newTabPreview)
-        generated.chrome_url_overrides = { newtab: "newtab.html" };
       generated.options_ui = sourceManifest.options_ui;
       if (generated.action)
         generated.action.default_title = sourceManifest.action.default_title;
+      if (newTabPreview) Object.assign(generated, previewManifest);
     },
     "build:done": (wxt, output) => {
       if (wxt.config.command !== "build") return;
       const expected = {
         ...sourceManifest,
         commands: manifestCommands,
-        ...(newTabPreview
-          ? { chrome_url_overrides: { newtab: "newtab.html" } }
-          : {}),
+        ...(newTabPreview ? previewManifest : {}),
       };
       const generated = JSON.parse(JSON.stringify(output.manifest));
       if (!isDeepStrictEqual(generated, expected))

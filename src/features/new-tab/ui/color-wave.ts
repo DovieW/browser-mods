@@ -67,10 +67,9 @@ export function drawLogos(sheet: HTMLElement, settings: BackgroundSettings) {
   const columns = Math.max(1, Math.floor(width / gap));
   const rows = Math.max(1, Math.floor(height / gap));
   const marks: { element: HTMLElement; position: number; order: number }[] = [];
-  const foreground = Array.from(
-    document.querySelectorAll("main h1, .composer, .daily-quote"),
-    (element) => element.getBoundingClientRect(),
-  );
+  const foreground = [
+    ...document.querySelectorAll("main h1 img, .composer, #quote-source"),
+  ].flatMap((element) => [...element.getClientRects()]);
 
   for (let index = 0; index < columns * rows; index++) {
     const column = index % columns;
@@ -83,28 +82,40 @@ export function drawLogos(sheet: HTMLElement, settings: BackgroundSettings) {
     const insetX = markWidth / 2;
     const insetY = markHeight / 2;
     if (width < markWidth || height < markHeight) continue;
-    const x = Math.max(
-      insetX,
-      Math.min(
-        width - insetX,
-        ((column + 0.24 + order * 0.52) / columns) * width,
-      ),
-    );
-    const y = Math.max(
-      insetY,
-      Math.min(
-        height - insetY,
-        ((row + 0.27 + scatter(index + 37) * 0.46) / rows) * height,
-      ),
-    );
-    if (
-      foreground.some(
-        ({ left, top, right, bottom }) =>
-          x > left - 24 && x < right + 24 && y > top - 24 && y < bottom + 24,
+    let position: { x: number; y: number } | undefined;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      // Keep enough jitter to break up the grid while maintaining space between cells.
+      const seed = index + attempt * 137;
+      const x = Math.max(
+        insetX,
+        Math.min(
+          width - insetX,
+          ((column + 0.28 + scatter(seed) * 0.44) / columns) * width,
+        ),
+      );
+      const y = Math.max(
+        insetY,
+        Math.min(
+          height - insetY,
+          ((row + 0.28 + scatter(seed + 37) * 0.44) / rows) * height,
+        ),
+      );
+      if (
+        foreground.some(
+          ({ left, top, right, bottom }) =>
+            x + insetX > left - 8 &&
+            x - insetX < right + 8 &&
+            y + insetY > top - 8 &&
+            y - insetY < bottom + 8,
+        ) ||
+        (x > width - 92 && (y < 70 || y > height - 70))
       )
-    )
-      continue;
-    if (x > width - 92 && (y < 70 || y > height - 70)) continue;
+        continue;
+      position = { x, y };
+      break;
+    }
+    if (!position) continue;
+    const { x, y } = position;
 
     const mark = document.createElement("span");
     mark.className = "background-mark";

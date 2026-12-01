@@ -55,6 +55,9 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
   const file = path.join(extension, "manifest.json");
   const manifest = JSON.parse(await fs.readFile(file, "utf8"));
   assert.equal(manifest.chrome_url_overrides.newtab, "newtab.html");
+  assert.equal(manifest.icons[16], "new-tab-favicon-16.png");
+  assert.equal(manifest.icons[32], "new-tab-favicon.png");
+  assert.equal(manifest.action.default_icon[16], "logo16.png");
   manifest.host_permissions = ["https://chatgpt.com/*"];
   await fs.writeFile(file, JSON.stringify(manifest));
   const context = await chromium.launchPersistentContext(
@@ -335,6 +338,25 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     assert.ok(
       (await marks.count()) < denseCount,
       "Spacing changes the number of logos",
+    );
+    assert.equal(
+      await marks.evaluateAll((logos) => {
+        const foreground = [
+          ...document.querySelectorAll("main h1 img, .composer, #quote-source"),
+        ].flatMap((element) => [...element.getClientRects()]);
+        return logos.some((logo) => {
+          const mark = logo.getBoundingClientRect();
+          return foreground.some(
+            (box) =>
+              mark.left < box.right &&
+              mark.right > box.left &&
+              mark.top < box.bottom &&
+              mark.bottom > box.top,
+          );
+        });
+      }),
+      false,
+      "Placed logos avoid actual foreground content",
     );
     const cycle = () =>
       narrow
