@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.23 — 2026-12-01
+
+- Bundle Dovie’s Theme 1.0.32 with a blue-slate toolbar and a more visible active tab, including pinned tabs in the vertical sidebar.
+
 ## 0.8.22 — 2026-11-30
 
 - Configure the F5 portal, desktop link, and work email directly in RDP download helper settings.
