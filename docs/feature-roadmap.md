@@ -127,6 +127,12 @@ helper records when focus leaves the ChatGPT window, checks the window and its
 process, then brings it forward and requests a single paste. Desktop mode uses
 the clipboard for the handoff. [Desktop helper setup](../native/shortcut-helper/README.md#paste-screenshots-into-chatgpt-on-kubuntu)
 
+### Reload and activate selected tabs
+
+Consider extending Tab Discarder into a shared **Tab Actions** page. Reuse its filters and selection to reload loaded tabs, wake discarded tabs, or discard selected tabs. Offer a separate action to bring a chosen tab to the foreground so waking tabs in bulk can preserve focus.
+
+Keep these one-time actions distinct from scheduled refresh. Treat **Tab Actions** as a working name and preserve existing shortcut IDs if the page is renamed.
+
 ### Name Chrome windows from pinned tabs
 
 **Planned once Chrome ships native window-name access for extensions.** A rule matches a pinned tab by exact URL or domain and sets the containing window’s built-in name to the name configured in the rule. Evaluate rules when a tab is pinned or when a pinned tab moves or navigates.
