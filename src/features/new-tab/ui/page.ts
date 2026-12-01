@@ -1,3 +1,4 @@
+import { playColorWave } from "./color-wave";
 import { handoff, openChat, requestChatAccess } from "../adapters/chatgpt";
 import { nextLocalDay, quoteFor } from "../domain/quote";
 
@@ -55,7 +56,7 @@ export function mountNewTab() {
   const quote = byId("quote");
   const credit = byId("quote-credit");
   const source = byId("quote-source") as HTMLAnchorElement;
-  const artwork = document.querySelector(".artwork-sheet");
+  const artwork = document.querySelector<HTMLElement>(".artwork-sheet");
   const images: { file: File; url: string }[] = [];
   let sending = false;
   let uncertain = false;
@@ -242,9 +243,9 @@ export function mountNewTab() {
 
   document.addEventListener("visibilitychange", () => {
     updateQuote();
-    if (document.hidden) artwork?.classList.remove("play");
+    if (document.hidden) artwork?.replaceChildren();
   });
   updateQuote();
-  if (!document.hidden) artwork?.classList.add("play");
+  if (artwork) playColorWave(artwork);
   updateControls();
 }

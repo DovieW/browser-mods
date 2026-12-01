@@ -55,42 +55,14 @@ a:hover {
   background: url("./logos.png") center / 100% 100%;
 }
 .logo-highlight {
-  display: block;
   position: absolute;
-  background: center / 100% 100%;
+  background-image: url("./color-wave.png");
+  background-repeat: no-repeat;
   opacity: 0;
 }
-.highlight-gemini {
-  inset: 42.5% auto auto 27.07031%;
-  inline-size: 1.40625%;
-  block-size: 2.5%;
-  background-image: url("./gemini.png");
-  --delay: 0ms;
-}
-.highlight-replit {
-  inset: 60.55556% auto auto 47.69531%;
-  inline-size: 1.40625%;
-  block-size: 2.5%;
-  background-image: url("./replit.png");
-  --delay: 1200ms;
-}
-.highlight-meta {
-  inset: 51.59722% auto auto 64.92188%;
-  inline-size: 1.5625%;
-  block-size: 2.77778%;
-  background-image: url("./meta.png");
-  --delay: 2400ms;
-}
-.highlight-nvidia {
-  inset: 75.34722% auto auto 79.45312%;
-  inline-size: 1.48438%;
-  block-size: 2.63889%;
-  background-image: url("./nvidia.png");
-  --delay: 3600ms;
-}
 @media (prefers-reduced-motion: no-preference) {
-  .artwork-sheet.play .logo-highlight {
-    animation: color-pass 1200ms ease-in-out var(--delay);
+  .logo-highlight {
+    animation: color-pass 1150ms ease-in-out;
   }
 }
 @keyframes color-pass {

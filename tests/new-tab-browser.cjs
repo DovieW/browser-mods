@@ -88,6 +88,54 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await page.clock.install({ time: new Date(2026, 10, 30, 23, 59, 40) });
     await page.clock.pauseAt(new Date(2026, 10, 30, 23, 59, 45));
     await page.goto("chrome://newtab/");
+    async function checkWave(tab) {
+      const wave = await tab.locator(".logo-highlight").evaluateAll((logos) =>
+        logos.map((logo) => {
+          const { left, top, right, bottom } = logo.getBoundingClientRect();
+          return {
+            left,
+            visible:
+              left >= 0 &&
+              top >= 0 &&
+              right <= innerWidth &&
+              bottom <= innerHeight,
+            delay: parseFloat(getComputedStyle(logo).animationDelay),
+          };
+        }),
+      );
+      wave.sort((a, b) => a.left - b.left);
+      assert.ok(
+        wave.length >= 5,
+        "Confirm that the wave uses several visible logos",
+      );
+      assert.ok(
+        wave.every(({ visible }) => visible),
+        "Skip offscreen patches",
+      );
+      assert.ok(
+        wave.every(
+          ({ delay }, index) =>
+            index === 0 || delay >= wave[index - 1].delay - 0.02,
+        ),
+        "The wave travels left to right",
+      );
+      assert.ok(
+        wave.some(
+          ({ delay }, index) =>
+            index > 0 && delay - wave[index - 1].delay < 1.15,
+        ),
+        "Nearby fades overlap",
+      );
+    }
+    await checkWave(page);
+    const highlights = page.locator(".logo-highlight");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(
+      await highlights.evaluateAll(
+        (logos) => logos.flatMap((logo) => logo.getAnimations()).length,
+      ),
+      0,
+    );
     const prompt = page.getByRole("textbox", { name: "Ask ChatGPT" });
     const status = page.getByRole("status");
     const submit = page.getByRole("button", { name: "Send to ChatGPT" });
@@ -165,20 +213,6 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     );
     await page.keyboard.press("Escape");
     assert.equal(await page.locator("#products").isVisible(), false);
-    const highlights = page.locator(".logo-highlight");
-    assert.deepEqual(
-      await highlights.evaluateAll((logos) =>
-        logos.map((logo) => getComputedStyle(logo).animationDelay),
-      ),
-      ["0s", "1.2s", "2.4s", "3.6s"],
-    );
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    assert.equal(
-      await highlights.evaluateAll(
-        (logos) => logos.flatMap((logo) => logo.getAnimations()).length,
-      ),
-      0,
-    );
     await page.setViewportSize({ width: 400, height: 500 });
     await menu.click();
     const bounds = await products.boundingBox();
@@ -192,6 +226,14 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
       true,
     );
     assert.equal(requests, 0);
+
+    const narrow = await context.newPage();
+    await narrow.setViewportSize({ width: 400, height: 500 });
+    await narrow.goto("chrome://newtab/");
+    await narrow.locator(".logo-highlight").first().waitFor();
+    await checkWave(narrow);
+    await narrow.close();
+    await page.bringToFront();
 
     async function send(text, attachImage) {
       await prompt.fill(text);
