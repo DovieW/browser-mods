@@ -174,6 +174,12 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
         .evaluate((composer) => getComputedStyle(composer).borderColor),
       "rgb(88, 166, 255)",
     );
+    assert.equal(
+      await page
+        .locator(".composer")
+        .evaluate((composer) => getComputedStyle(composer).outlineWidth),
+      "2px",
+    );
     const today = await page.locator("#quote").textContent();
     const second = await context.newPage();
     await second.goto("chrome://newtab/");

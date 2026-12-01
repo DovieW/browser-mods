@@ -15,20 +15,14 @@
         <img
           src="../../features/new-tab/ui/chatgpt-logo.svg"
           alt="ChatGPT"
-          width="118"
+          width="140"
           height="28"
         />
       </h1>
       <form id="prompt" aria-label="Ask ChatGPT">
         <div class="composer">
-          <label class="sr-only" for="question">Ask ChatGPT</label>
-          <textarea
-            id="question"
-            rows="1"
-            placeholder="Ask ChatGPT"
-            spellcheck="true"
-          ></textarea>
-          <div class="composer-actions">
+          <ul id="attachments" aria-label="Attached images" hidden></ul>
+          <div class="composer-row">
             <input
               id="images"
               type="file"
@@ -47,6 +41,13 @@
                 <path d="M12 5v14M5 12h14" />
               </svg>
             </button>
+            <label class="sr-only" for="question">Ask ChatGPT</label>
+            <textarea
+              id="question"
+              rows="1"
+              placeholder="Ask ChatGPT"
+              spellcheck="true"
+            ></textarea>
             <button
               id="send"
               type="submit"
@@ -61,7 +62,6 @@
             </button>
           </div>
         </div>
-        <ul id="attachments" aria-label="Attached images" hidden></ul>
         <div id="feedback">
           <p id="status" role="status"></p>
           <button id="manual" type="button" hidden>Open ChatGPT</button>
