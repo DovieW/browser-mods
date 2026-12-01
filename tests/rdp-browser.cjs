@@ -44,9 +44,21 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
     let requests = 0;
     let restarts = 0;
     let signIns = 0;
+    let recoverySubmits = 0;
     await context.route(portal + "/**", async (route) => {
       const { pathname, search } = new URL(route.request().url());
       const posted = route.request().method() === "POST";
+      if (
+        pathname === "/my.policy" &&
+        search === "?autofill-recovery" &&
+        posted
+      ) {
+        recoverySubmits++;
+        return route.fulfill({
+          contentType: "text/html",
+          body: `<script>location.replace("${microsoft}/fixture/recovery");</script>`,
+        });
+      }
       if (pathname === "/my.policy" && search === "?cached" && posted)
         return route.fulfill({
           contentType: "text/html",
@@ -54,13 +66,16 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
         });
       if (
         pathname === "/my.policy" &&
-        (search === "?autofill" || search === "?autofill-cached" || posted)
+        (search === "?autofill" ||
+          search === "?autofill-cached" ||
+          search === "?autofill-recovery" ||
+          posted)
       ) {
         if (route.request().method() === "POST") signIns++;
         return route.fulfill({
           contentType: "text/html",
           body: `<h1>Secure Logon for F5 Networks</h1>
-            <form method="post" action="/my.policy${search === "?autofill-cached" ? "?cached" : ""}">
+            <form method="post" action="/my.policy${search === "?autofill-cached" ? "?cached" : search === "?autofill-recovery" ? search : ""}">
               <label>Username <input name="username"></label>
               <label>Password <input type="password" name="password"></label>
               <input type="submit" value="Logon">
@@ -174,6 +189,13 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
           }
           stage(false);
         </script>`,
+      }),
+    );
+    await context.route(microsoft + "/fixture/recovery", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<h1>Microsoft sign-in</h1>
+          <a href="${portal}/my.policy?autofill-recovery">Complete sign-in</a>`,
       }),
     );
 
@@ -402,6 +424,23 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
       1,
       "A second filled F5 form must not be submitted in the same run",
     );
+    const retry = await context.newPage();
+    await retry.goto(portal + "/my.policy?autofill-recovery");
+    const microsoftRecovery = microsoft + "/fixture/recovery";
+    await retry.waitForURL(microsoftRecovery);
+    assert.equal(recoverySubmits, 1);
+    await retry.getByRole("link", { name: "Complete sign-in" }).click();
+    await retry.waitForURL(microsoftRecovery);
+    assert.equal(recoverySubmits, 2);
+    await retry.getByRole("link", { name: "Complete sign-in" }).click();
+    await retry.locator('input[type="password"]').waitFor({ state: "visible" });
+    await retry.waitForFunction(
+      () => document.querySelector('input[type="password"]').value !== "",
+    );
+    await popup.bringToFront();
+    await retry.bringToFront();
+    assert.equal(recoverySubmits, 2, "F5 must not enter a sign-in loop");
+    await retry.close();
     await worker.evaluate(
       async ({ key, origin, pathname }) => {
         await chrome.storage.local.set({

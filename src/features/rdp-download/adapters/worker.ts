@@ -349,10 +349,11 @@ export function registerRdpHelper() {
       const current = await loadRdpPreferences();
       if (!(await policyEnabled(current))) return;
       const acknowledged = await result(id, acceptPolicy, [url]);
+      const recovering = run?.f5Recovery === "microsoft-visited";
       if (
         acknowledged?.result ||
         !run ||
-        run.f5Submitted ||
+        (run.f5Submitted && !recovering) ||
         !current.autoSubmitF5
       )
         return;
@@ -360,7 +361,12 @@ export function registerRdpHelper() {
       if (!ready?.result || !ready.documentId) return;
       const live = await loadRdpPreferences();
       if (!live.autoSubmitF5 || !(await policyEnabled(live))) return;
-      await write(id, { ...run, f5Submitted: true });
+      await write(
+        id,
+        recovering
+          ? { phase: "waiting", f5Submitted: true, f5Recovery: "submitted" }
+          : { ...run, f5Submitted: true },
+      );
       if (!(await focusedPage(id, url))) {
         if ((await currentUrl(id)) === url) await write(id, run);
         return;
@@ -377,11 +383,22 @@ export function registerRdpHelper() {
     if (!portal) return;
     await restored;
     if (address?.origin !== portal.origin) {
+      const microsoftRun =
+        address?.origin === microsoftAccountOrigin && ownedTabs.has(id)
+          ? await readRdpRun(id)
+          : undefined;
+      if (
+        microsoftRun?.phase === "waiting" &&
+        microsoftRun.f5Submitted &&
+        !microsoftRun.f5Recovery &&
+        (await currentUrl(id)) === url
+      ) {
+        await write(id, { ...microsoftRun, f5Recovery: "microsoft-visited" });
+      }
       if (
         portal.account &&
-        address?.origin === microsoftAccountOrigin &&
-        ownedTabs.has(id) &&
-        (await readRdpRun(id))?.phase === "waiting" &&
+        address &&
+        microsoftRun?.phase === "waiting" &&
         (await chrome.permissions.contains({
           origins: [microsoftAccountOrigin + "/*"],
         })) &&

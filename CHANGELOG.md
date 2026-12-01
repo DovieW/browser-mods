@@ -6,6 +6,7 @@
 
 - Clarify that the RDP download helper expects the name of the desktop tile shown after F5 sign-in.
 - Recognize Microsoft's security-key link on the password screen, including when it renders after the username step.
+- Resume once if a Microsoft sign-in returns to the filled F5 login form.
 
 ## 0.8.25 — 2026-12-01
 

@@ -13,6 +13,7 @@ export type Run = {
   desktopDocumentId?: string;
   started?: number;
   f5Submitted?: boolean;
+  f5Recovery?: "microsoft-visited" | "submitted";
   microsoftShortcuts?: ("username" | "password")[];
   microsoftSubmitted?: ("username" | "password")[];
   microsoftSecurityKey?: "options" | "selected";
