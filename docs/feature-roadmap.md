@@ -139,6 +139,12 @@ Consider extending Tab Discarder into a shared **Tab Actions** page. Reuse its f
 
 Keep these one-time actions distinct from scheduled refresh. Treat **Tab Actions** as a working name and preserve existing shortcut IDs if the page is renamed.
 
+### Manage tab groups from the command palette
+
+List open Chrome tab groups across windows and add fuzzy search by group name in the command palette. Let the user jump to a group or open a new tab directly inside it. Flag possible duplicate groups for review using matching names or overlapping tab URLs. A duplicate flag leaves both groups intact.
+
+Revisit what Chrome exposes for saved groups that are closed or synced from another device, including whether the palette can list and reopen them. Prototype the open-group workflows with the documented group query and tab assignment APIs. [Chrome tab groups API](https://developer.chrome.com/docs/extensions/reference/api/tabGroups#method-query) · [Chrome group assignment](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-group)
+
 ### Move the active tab across virtual desktops
 
 Add two Chrome shortcuts for Windows and KDE Plasma. **Move tab to desktop on the left** and **Move tab to desktop on the right** send the active tab to an existing Chrome window on the neighboring virtual desktop in that direction.
