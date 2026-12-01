@@ -184,7 +184,7 @@ export function registerRdpHelper() {
           return;
         }
         const reply: unknown = await chrome.runtime
-          .sendNativeMessage(nativeHost, { action: "bitwarden-autofill" })
+          .sendNativeMessage(nativeHost, { action: "bitwarden-autofill-alt-b" })
           .catch(() => null);
         if (
           !reply ||

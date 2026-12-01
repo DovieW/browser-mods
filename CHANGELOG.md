@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.25 — 2026-12-01
+
+- Use Alt+B for Bitwarden autofill during Microsoft sign-in. Automatic autofill requires desktop helper 0.4.6 or later.
+
 ## 0.8.24 — 2026-12-01
 
 - Bundle Dovie’s Theme 1.0.33 with a darker GitHub Dark Default toolbar and active-tab fill.

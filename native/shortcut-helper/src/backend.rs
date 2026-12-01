@@ -45,7 +45,8 @@ pub fn ready() -> bool {
 
 #[cfg(target_os = "linux")]
 pub fn send() -> Result<(), &'static str> {
-    send_keys(&["29:1", "42:1", "25:1", "25:0", "42:0", "29:0"])
+    // Linux input key codes for left Alt and B.
+    send_keys(&["56:1", "48:1", "48:0", "56:0"])
 }
 
 #[cfg(target_os = "linux")]
@@ -127,8 +128,8 @@ pub fn send() -> Result<(), &'static str> {
         },
         UI::{
             Input::KeyboardAndMouse::{
-                SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_CONTROL,
-                VK_P, VK_SHIFT,
+                SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_B,
+                VK_MENU,
             },
             WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
         },
@@ -157,12 +158,10 @@ pub fn send() -> Result<(), &'static str> {
         return Err("chrome_not_focused");
     }
     let keys = [
-        (VK_CONTROL, false),
-        (VK_SHIFT, false),
-        (VK_P, false),
-        (VK_P, true),
-        (VK_SHIFT, true),
-        (VK_CONTROL, true),
+        (VK_MENU, false),
+        (VK_B, false),
+        (VK_B, true),
+        (VK_MENU, true),
     ]
     .map(|(key, released)| INPUT {
         r#type: INPUT_KEYBOARD,

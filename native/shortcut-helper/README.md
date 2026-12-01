@@ -1,6 +1,6 @@
 # Browser Mods desktop helper
 
-The helper supports Google Chrome on **Kubuntu x64** and **Windows x64**. It checks for an existing Remote Desktop session and sends **Ctrl+Shift+P** to Bitwarden when enabled in Browser Mods. It runs on demand through Chrome Native Messaging and can also run an optional browser performance recorder independently of Chrome.
+The helper supports Google Chrome on **Kubuntu x64** and **Windows x64**. It checks for an existing Remote Desktop session and sends **Alt+B** to Bitwarden when enabled in Browser Mods. It runs on demand through Chrome Native Messaging and can also run an optional browser performance recorder independently of Chrome.
 
 ## Install a release
 
@@ -20,7 +20,7 @@ On Windows, from PowerShell in the extracted folder:
 .\browser-mods-helper.exe install YOUR_EXTENSION_ID
 ```
 
-The installer registers the Chrome host for the current user. In the RDP download helper settings, choose **Allow desktop session checks** if Chrome has yet to grant desktop helper access. Enabling **Use the desktop helper for Bitwarden autofill** also grants that access. For autofill, set Bitwarden's shortcut to **Ctrl+Shift+P** in `chrome://extensions/shortcuts`.
+The installer registers the Chrome host for the current user. In the RDP download helper settings, choose **Allow desktop session checks** if Chrome has yet to grant desktop helper access. Enabling **Use the desktop helper for Bitwarden autofill** also grants that access. For autofill, use Browser Mods 0.8.25 and desktop helper 0.4.6 or later. Set Bitwarden's shortcut to **Alt+B** in `chrome://extensions/shortcuts`.
 
 With desktop helper 0.2.0 or newer, Browser Mods checks the focused portal tab before downloading and again when you return to that tab. An established TCP connection owned by Remmina on Kubuntu or Remote Desktop Connection (`mstsc.exe`) on Windows counts as active. The check uses standard RDP (3389) and RD Gateway (443) ports. It suits a single desktop workflow and does not identify the destination. The check reports only whether a connection is active. An unavailable or older helper leaves the existing download and duplicate protection behavior in effect.
 

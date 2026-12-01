@@ -23,8 +23,9 @@ import {
 const microsoftStatusText = {
   "looking-for-form": "Waiting for a recognized Microsoft sign-in form.",
   "waiting-for-focus": "Return to the Microsoft sign-in tab to continue.",
-  "sending-shortcut": "Sending Ctrl+Shift+P to Bitwarden.",
-  "helper-failed": "The desktop helper could not send Ctrl+Shift+P.",
+  "sending-shortcut": "Sending Alt+B to Bitwarden.",
+  "helper-failed":
+    "Automatic autofill was unavailable. Press Alt+B to fill with Bitwarden.",
   "waiting-for-fill": "Shortcut sent. Waiting for Bitwarden to fill the form.",
   "no-fill": "Browser Mods did not see Bitwarden fill the Microsoft form.",
   submitting:
@@ -221,7 +222,7 @@ export function RdpSettings({
         <p role="status">
           {prefs.nativeAutofill && run.microsoftStatus
             ? microsoftStatusText[run.microsoftStatus]
-            : "Press Ctrl+Shift+P to fill the Microsoft form with Bitwarden. Complete verification to continue."}
+            : "Press Alt+B to fill the Microsoft form with Bitwarden. Complete verification to continue."}
         </p>
       )}
       {prefs?.enabled && prefs.portal?.account && (

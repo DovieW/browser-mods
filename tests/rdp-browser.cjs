@@ -412,7 +412,7 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
         chrome.runtime.sendNativeMessage = async (host, message) => {
           if (
             host !== "com.doview.browser_mods" ||
-            message.action !== "bitwarden-autofill"
+            message.action !== "bitwarden-autofill-alt-b"
           )
             return { ok: false };
           const [tab] = await chrome.tabs.query({

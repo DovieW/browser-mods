@@ -50,7 +50,7 @@ fn handle(
         Ok(value) if value == json!({"action":"status"}) => {
             json!({"ok":true,"version":VERSION,"ready":backend::ready()})
         }
-        Ok(value) if value == json!({"action":"bitwarden-autofill"}) => match send() {
+        Ok(value) if value == json!({"action":"bitwarden-autofill-alt-b"}) => match send() {
             Ok(()) => json!({"ok":true}),
             Err(code) => json!({"ok":false,"code":code}),
         },
@@ -214,15 +214,23 @@ mod tests {
             panic!("Invalid input sent a shortcut")
         }
         let mut frame = Vec::new();
-        respond(&mut frame, &json!({"action":"bitwarden-autofill"})).unwrap();
+        respond(&mut frame, &json!({"action":"bitwarden-autofill-alt-b"})).unwrap();
         assert_eq!(
             handle(read_request(frame.as_slice()), sent, || Ok(false)),
             json!({"ok":true})
         );
+        assert_eq!(
+            handle(
+                Ok(json!({"action":"bitwarden-autofill"})),
+                unexpected,
+                || Ok(false)
+            )["code"],
+            "invalid_request"
+        );
         frame.clear();
         respond(
             &mut frame,
-            &json!({"action":"bitwarden-autofill","key":"A"}),
+            &json!({"action":"bitwarden-autofill-alt-b","key":"A"}),
         )
         .unwrap();
         assert_eq!(
