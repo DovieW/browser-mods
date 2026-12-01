@@ -6,6 +6,18 @@
   color: #c9d1d9;
   background: #0d1117;
 }
+:root[data-background-color="near-black"] {
+  background-color: #010409;
+}
+:root[data-background-color="midnight"] {
+  background-color: #080a0e;
+}
+:root[data-background-color="dark-slate"] {
+  background-color: #0a0e14;
+}
+:root[data-background-color="charcoal"] {
+  background-color: #161b22;
+}
 * {
   box-sizing: border-box;
 }
@@ -125,18 +137,6 @@ a.background-mark:focus-visible {
 .artwork[data-dot-contrast="very-strong"] {
   --dot-ink: #526074;
 }
-.artwork[data-background="plain"][data-tone="graphite"] {
-  background: #181a1d;
-}
-.artwork[data-background="plain"][data-tone="navy"] {
-  background: #101928;
-}
-.artwork[data-background="plain"][data-tone="slate"] {
-  background: #20262f;
-}
-.artwork[data-background="plain"][data-tone="ink"] {
-  background: #080a0e;
-}
 .shortcuts {
   position: absolute;
   inset: 1.15rem 1.35rem auto auto;
@@ -225,6 +225,10 @@ a.background-mark:focus-visible {
   border: 1px solid var(--workspace-border);
   border-radius: 6px;
   background: var(--workspace-panel);
+}
+.background-field #background-color {
+  width: 10.5rem;
+  gap: 0.25rem;
 }
 .background-field [data-slot="checkbox"] {
   border-style: solid;

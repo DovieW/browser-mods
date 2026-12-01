@@ -40,12 +40,12 @@ export const backgroundChoices = {
     ["strong", "Strong"],
     ["very-strong", "Very strong"],
   ],
-  tone: [
+  color: [
+    ["near-black", "Near black"],
     ["midnight", "Midnight"],
-    ["graphite", "Graphite"],
-    ["navy", "Navy"],
-    ["slate", "Slate"],
-    ["ink", "Ink"],
+    ["dark-slate", "Dark slate"],
+    ["github-dark", "GitHub Dark Default"],
+    ["charcoal", "Charcoal"],
   ],
 } as const;
 
@@ -62,8 +62,15 @@ export const defaultBackground = {
   logoLinks: true,
   dotSpacing: "balanced",
   dotContrast: "soft",
-  tone: "midnight",
+  color: "github-dark",
 } as const;
+
+const legacyPlainTones = [
+  ["ink", "midnight"],
+  ["graphite", "charcoal"],
+  ["navy", "charcoal"],
+  ["slate", "charcoal"],
+] as const;
 
 export function parseBackground(values: Record<string, unknown>) {
   function option<T extends string>(
@@ -87,8 +94,14 @@ export function parseBackground(values: Record<string, unknown>) {
     return typeof value === "boolean" ? value : defaultBackground[key];
   }
 
+  const type = option("type", backgroundChoices.type, defaultBackground.type);
+  const legacyColor =
+    type === "plain"
+      ? legacyPlainTones.find(([tone]) => tone === values.tone)?.[1]
+      : undefined;
+
   return {
-    type: option("type", backgroundChoices.type, defaultBackground.type),
+    type,
     mode: option("mode", backgroundChoices.mode, defaultBackground.mode),
     speed: option("speed", backgroundChoices.speed, defaultBackground.speed),
     repeat: flag("repeat"),
@@ -116,7 +129,11 @@ export function parseBackground(values: Record<string, unknown>) {
       backgroundChoices.dotContrast,
       defaultBackground.dotContrast,
     ),
-    tone: option("tone", backgroundChoices.tone, defaultBackground.tone),
+    color: option(
+      "color",
+      backgroundChoices.color,
+      legacyColor ?? defaultBackground.color,
+    ),
   };
 }
 

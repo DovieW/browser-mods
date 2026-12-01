@@ -49,10 +49,10 @@ export function mountBackground(
   }
 
   function syncArtwork() {
+    document.documentElement.dataset.backgroundColor = settings.color;
     artwork.dataset.background = settings.type;
     artwork.dataset.dotSpacing = settings.dotSpacing;
     artwork.dataset.dotContrast = settings.dotContrast;
-    artwork.dataset.tone = settings.tone;
     artwork.toggleAttribute("data-color-on-hover", settings.logoHoverColor);
     if (settings.type === "logos") marks = drawLogos(sheet, settings);
     else {

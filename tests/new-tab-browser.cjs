@@ -293,12 +293,38 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     }
     for (const [field, value] of [
       ["Style", "Logos"],
+      ["Background color", "GitHub Dark Default"],
       ["Logo size", "Very large"],
       ["Logo spacing", "Wide"],
       ["Animation", "Blink"],
       ["Speed", "Very slow"],
     ]) {
       assert.equal((await combo(field).textContent()).trim(), value);
+    }
+    const pageBackground = () =>
+      narrow
+        .locator("html")
+        .evaluate((root) => getComputedStyle(root).backgroundColor);
+    assert.equal(await pageBackground(), "rgb(13, 17, 23)");
+    const palette = [
+      ["Near black", "rgb(1, 4, 9)"],
+      ["Midnight", "rgb(8, 10, 14)"],
+      ["Dark slate", "rgb(10, 14, 20)"],
+      ["GitHub Dark Default", "rgb(13, 17, 23)"],
+      ["Charcoal", "rgb(22, 27, 34)"],
+    ];
+    await combo("Background color").press("Enter");
+    const colorList = narrow.getByRole("listbox");
+    await colorList.waitFor();
+    assert.deepEqual(
+      await colorList.getByRole("option").allTextContents(),
+      palette.map(([name]) => name),
+    );
+    await narrow.keyboard.press("Escape");
+    await colorList.waitFor({ state: "hidden" });
+    for (const [name, color] of palette) {
+      await select("Background color", name, 5);
+      assert.equal(await pageBackground(), color);
     }
     assert.ok(await panel.getByLabel("Repeat").isChecked());
     assert.equal(
@@ -450,6 +476,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await narrow.bringToFront();
     await backgroundToggle.click();
     await select("Style", "Dotted", 3);
+    assert.equal(await pageBackground(), "rgb(22, 27, 34)");
     await colorToggle.waitFor({ state: "hidden" });
     await linkToggle.waitFor({ state: "hidden" });
     await select("Dot spacing", "Wide");
@@ -464,16 +491,21 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     );
     assert.equal(await marks.count(), 0);
     await select("Style", "Plain", 3);
-    await select("Tone", "Navy");
+    assert.equal(await pageBackground(), "rgb(22, 27, 34)");
     await narrow.reload();
     assert.equal(
       await narrow.locator(".artwork").getAttribute("data-background"),
       "plain",
     );
-    assert.equal(
-      await narrow.locator(".artwork").getAttribute("data-tone"),
-      "navy",
-    );
+    assert.equal(await pageBackground(), "rgb(22, 27, 34)");
+    await narrow.evaluate(() => {
+      localStorage.setItem(
+        "new-tab-background",
+        JSON.stringify({ type: "plain", tone: "ink" }),
+      );
+    });
+    await narrow.reload();
+    assert.equal(await pageBackground(), "rgb(8, 10, 14)");
     await narrow.evaluate(() => localStorage.removeItem("new-tab-background"));
     await narrow.close();
     await page.bringToFront();

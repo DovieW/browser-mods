@@ -129,6 +129,7 @@ function BackgroundControls({
   return (
     <>
       {choose("type", "Style")}
+      {choose("color", "Background color")}
       {settings.type === "logos" && (
         <>
           {choose("logoSize", "Logo size")}
@@ -176,7 +177,6 @@ function BackgroundControls({
           {choose("dotContrast", "Dot contrast")}
         </>
       )}
-      {settings.type === "plain" && choose("tone", "Tone")}
     </>
   );
 }
