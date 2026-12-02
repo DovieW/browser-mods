@@ -195,7 +195,7 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
       route.fulfill({
         contentType: "text/html",
         body: `<h1>Microsoft sign-in</h1>
-          <a href="${portal}/my.policy?autofill-recovery">Complete sign-in</a>`,
+          <a data-recovery-attempt="${recoverySubmits}" href="${portal}/my.policy?autofill-recovery">Complete sign-in</a>`,
       }),
     );
 
@@ -425,14 +425,16 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
       "A second filled F5 form must not be submitted in the same run",
     );
     const retry = await context.newPage();
-    await retry.goto(portal + "/my.policy?autofill-recovery");
-    const microsoftRecovery = microsoft + "/fixture/recovery";
-    await retry.waitForURL(microsoftRecovery);
-    assert.equal(recoverySubmits, 1);
-    await retry.getByRole("link", { name: "Complete sign-in" }).click();
-    await retry.waitForURL(microsoftRecovery);
-    assert.equal(recoverySubmits, 2);
-    await retry.getByRole("link", { name: "Complete sign-in" }).click();
+    const recoveryForm = portal + "/my.policy?autofill-recovery";
+    await retry.goto(recoveryForm);
+    for (const attempt of [1, 2]) {
+      // Both redirects use the same address. Wait for each new document.
+      const complete = retry.locator(`[data-recovery-attempt="${attempt}"]`);
+      await complete.waitFor();
+      assert.equal(recoverySubmits, attempt);
+      await complete.click();
+    }
+    await retry.waitForURL(recoveryForm, { waitUntil: "domcontentloaded" });
     await retry.locator('input[type="password"]').waitFor({ state: "visible" });
     await retry.waitForFunction(
       () => document.querySelector('input[type="password"]').value !== "",
