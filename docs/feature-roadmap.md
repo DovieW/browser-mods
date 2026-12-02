@@ -91,6 +91,22 @@ Add a tool to inspect unwanted JavaScript and injected page elements on a select
 
 Verify which sources Chrome allows Browser Mods to intercept before execution, including loaded scripts, inline code, and injections from other extensions. Report pre-execution blocking separately from removing page elements after they appear.
 
+### Turn off images on selected pages
+
+Add **Block images** and **Allow images** rules for an exact page URL, a path prefix, or a domain with optional subdomains. Match the page address so the rule also covers images served from another domain. For example, block images under `example.com/news/` and allow them on one selected article. Show which rule applies and whether a reload is needed to restore images after a change.
+
+Chrome's native image setting uses site-wide patterns. Verify request blocking for exact URLs and path prefixes separately, with an allowed and a blocked page from the same site open together. Test cross-origin images, lazy loading, CSS backgrounds, inline images, and same-tab navigation. Label the available effects **Block image requests** and **Hide images**, and verify each effect at the saved scope. [Chrome image settings](https://developer.chrome.com/docs/extensions/reference/api/contentSettings#images) · [Chrome network rule conditions](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-RuleCondition)
+
+### Shared rule behavior
+
+Standardize matching and editing for rules across Browser Mods. Start with image rules and reuse the shared parts for script and element rules, Site Blocker, and later rule-based features. Use existing URL Rules and Link opening rules as the starting point for the match types and editor.
+
+- **Scope.** Offer exact URL, path prefix, domain with optional subdomains, and all sites where the action supports it. Define how scheme, port, query, and fragment affect matches. Label the address being tested, such as **Page URL**, **Link source**, **Link destination**, or **Resource URL**.
+- **Exceptions and precedence.** Check each rule's exceptions before applying it. For actions that select one rule, prefer exact URLs, then the longest matching path prefix, then the most specific domain, then all sites. Use the displayed order to break ties. For actions that run in sequence, show each applied rule in that order.
+- **Controls.** Reuse rule names, on/off switches, and a preview that answers which rules apply to a sample URL and why. Show the action, missing site access, and any reload needed. Offer the scope and action options each feature can enforce.
+
+Share the scope validator, matching logic, preview, and editor controls. Keep redirecting, opening tabs, filtering requests, and changing page content in their feature adapters. Adopt the shared controls in existing features incrementally, with migration tests for saved rule IDs, enabled state, matches, and precedence.
+
 ### Discover and enable websites’ native dark mode
 
 Detect whether the rendered page is already dark using local checks. When an unfamiliar site appears light, investigate using OpenAI decision models or other browser-control approaches to find and enable the site's own dark theme. Review existing browser agents before choosing how much page context to provide and how to handle multiple steps, such as opening an account menu and then selecting Dark under Appearance.
