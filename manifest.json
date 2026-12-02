@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "version": "0.9.1",
+  "version": "0.9.2",
   "name": "Dovie's Browser Mods",
   "description": "Simple Chrome extension that adds useful shortcuts.",
   "icons": {
@@ -13,6 +13,7 @@
     "storage",
     "tabGroups",
     "scripting",
+    "sidePanel",
     "offscreen",
     "debugger",
     "alarms",
@@ -24,6 +25,9 @@
     "default_popup": "popup.html",
     "default_title": "Dovie's Browser Mods"
   },
+  "side_panel": {
+    "default_path": "webmcp-panel.html"
+  },
   "background": {
     "service_worker": "background.js"
   },
@@ -33,13 +37,21 @@
     "page": "options.html",
     "open_in_tab": true
   },
-  "optional_permissions": ["bookmarks", "downloads", "nativeMessaging"],
+  "optional_permissions": [
+    "bookmarks",
+    "downloads",
+    "nativeMessaging",
+    "management",
+    "contextMenus",
+    "tabCapture"
+  ],
   "web_accessible_resources": [
     {
       "resources": [
         "launcher.html",
         "launcher.js",
         "unicode-warning.html",
+        "blocked.html",
         "workspace.css",
         "theme/*.css"
       ],

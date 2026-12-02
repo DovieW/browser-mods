@@ -39,3 +39,5 @@ export function createPerformance(api: BrowserPort) {
     },
   };
 }
+export { pagePerformance } from "./adapters/page-alert-settings";
+export { registerPageAlertActions } from "./adapters/page-alert-worker";

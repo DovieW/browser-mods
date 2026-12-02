@@ -23,6 +23,18 @@ const COMMAND_ERROR_MESSAGES = {
     "You are at the newest available tab in this history. Use Older recent tab to move back.",
   no_other_window:
     "Open another Chrome window in the same browsing mode first.",
+  desktop_permission:
+    "Allow access in Browser Mods Options → Virtual desktops.",
+  desktop_source: "Keep the source Chrome window focused and try again.",
+  desktop_unavailable:
+    "The desktop layout could not be read. Check the Browser Mods desktop helper in Options.",
+  desktop_destination:
+    "Open a Chrome window on the neighboring desktop in the same browsing mode.",
+  desktop_ambiguous:
+    "Several Chrome windows match on that desktop. Leave one destination window and try again.",
+  desktop_edge: "There is no virtual desktop in that direction.",
+  desktop_split_view:
+    "Separate the split view before moving a tab to another desktop.",
   no_group: "Create a tab group in this window first.",
   no_url:
     "A selected tab has no available URL. Wait for it to load, then try again.",
@@ -30,6 +42,10 @@ const COMMAND_ERROR_MESSAGES = {
     "Select a web page first. This action needs an HTTP or HTTPS address.",
   permission_denied:
     "Site access was declined. Try Pause again and allow access.",
+  mono_permission:
+    "Open the Browser Mods toolbar menu and allow tab audio capture.",
+  mono_capture:
+    "Chrome could not route this tab’s audio. Use the toolbar or shortcut on the tab you want to hear in mono.",
   mute_partial:
     "Chrome could not mute some tabs. They may have closed or be in use.",
   media_partial:

@@ -144,7 +144,9 @@ export function actionSection(id: string): Section {
     return "Bookmarks";
   return id.startsWith("copy-")
     ? "Clipboard"
-    : id === "pause-all-tabs" || id === "mute-all-tabs"
+    : id === "pause-all-tabs" ||
+        id === "mute-all-tabs" ||
+        id === "toggle-tab-mono"
       ? "Media"
       : "Tabs";
 }

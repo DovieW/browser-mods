@@ -73,6 +73,44 @@ const UrlRulesSettings = lazy(async () => {
   const { UrlRulesSettings } = await import("../../url-rules/public-options");
   return { default: UrlRulesSettings };
 });
+const ExtensionManagerSettings = lazy(async () => {
+  const { ExtensionManagerSettings } =
+    await import("../../extension-manager/public-options");
+  return { default: ExtensionManagerSettings };
+});
+const ExtensionArchiveSettings = lazy(async () => {
+  const { ExtensionArchiveSettings } =
+    await import("../../extension-archive/public-options");
+  return { default: ExtensionArchiveSettings };
+});
+const YoutubeAutoplaySettings = lazy(async () => {
+  const { YoutubeAutoplaySettings } =
+    await import("../../youtube-autoplay/public-options");
+  return { default: YoutubeAutoplaySettings };
+});
+const PageAlertSettings = lazy(async () => {
+  const { PageAlertSettings } =
+    await import("../../performance/public-options");
+  return { default: PageAlertSettings };
+});
+const WebmcpSettings = lazy(async () => {
+  const { WebmcpSettings } = await import("../../webmcp/public-options");
+  return { default: WebmcpSettings };
+});
+const DesktopMoveSettings = lazy(async () => {
+  const { DesktopMoveSettings } =
+    await import("../../virtual-desktop/public-options");
+  return { default: DesktopMoveSettings };
+});
+const RootDomainSettings = lazy(async () => {
+  const { RootDomainSettings } =
+    await import("../../domain-copy/public-options");
+  return { default: RootDomainSettings };
+});
+const PageRulesSettings = lazy(async () => {
+  const { PageRulesSettings } = await import("../../page-rules/public-options");
+  return { default: PageRulesSettings };
+});
 const SelectionHighlightSettings = lazy(async () => {
   const { SelectionHighlightSettings } =
     await import("../../selection-highlight/public-options");
@@ -624,6 +662,13 @@ export function Options({
                   >
                     {muting ? "Muting tabs…" : "Mute all tabs"}
                   </button>
+                  <p className="muted">
+                    Open the toolbar’s media controls on a tab to play its audio
+                    in mono.
+                  </p>
+                  <Suspense fallback={null}>
+                    <YoutubeAutoplaySettings />
+                  </Suspense>
                 </>
               )}
               {page === "Quick Bookmark" && (
@@ -733,6 +778,7 @@ export function Options({
                 ) : (
                   <Suspense fallback={<p role="status">Loading tabs…</p>}>
                     <TabDiscardPanel
+                      reviewSource={control === "slow-tab"}
                       initialMode={
                         control === "tab-refresh-schedules" ||
                         control === "tab-reload-actions"
@@ -764,6 +810,33 @@ export function Options({
                   <UrlRulesSettings />
                 </Suspense>
               )}
+              {page === "Performance" && (
+                <Suspense fallback={null}>
+                  <PageAlertSettings />
+                </Suspense>
+              )}
+              {page === "WebMCP inspector" && (
+                <Suspense fallback={null}>
+                  <WebmcpSettings />
+                </Suspense>
+              )}
+              {page === "Virtual desktops" && (
+                <Suspense fallback={null}>
+                  <DesktopMoveSettings />
+                </Suspense>
+              )}
+              {page === "Copy root domain" && (
+                <Suspense
+                  fallback={<p role="status">Loading context menu settings…</p>}
+                >
+                  <RootDomainSettings />
+                </Suspense>
+              )}
+              {page === "Page rules" && (
+                <Suspense fallback={<p role="status">Loading page rules…</p>}>
+                  <PageRulesSettings source={sourceTab} />
+                </Suspense>
+              )}
               {page === "Selection highlighting" && (
                 <Suspense
                   fallback={
@@ -788,6 +861,20 @@ export function Options({
                     tabId={sourceTab?.id}
                   />
                 </div>
+              )}
+              {page === "Extension manager" && (
+                <Suspense
+                  fallback={<p role="status">Loading extension manager…</p>}
+                >
+                  <ExtensionManagerSettings />
+                </Suspense>
+              )}
+              {page === "Extension ZIP export" && (
+                <Suspense
+                  fallback={<p role="status">Loading extension ZIP export…</p>}
+                >
+                  <ExtensionArchiveSettings />
+                </Suspense>
               )}
               {page === "Logs" && <Logs port={port} />}
               {page === "Site access" && (

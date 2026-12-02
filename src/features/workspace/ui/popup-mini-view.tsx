@@ -203,6 +203,9 @@ export function PopupMiniView({
           <>
             {action("Mute all tabs", () => run("mute-all-tabs"))}
             {action("Pause all media", () => run("pause-all-tabs"))}
+            {action(data?.mono ? "Restore tab audio" : "Play tab in mono", () =>
+              run("toggle-tab-mono"),
+            )}
           </>
         );
       case "tab-discarder":

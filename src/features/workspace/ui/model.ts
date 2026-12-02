@@ -36,6 +36,10 @@ export const optionsSections = {
     "Tab Discarder",
     "Link opening rules",
     "URL rules",
+    "Page rules",
+    "Copy root domain",
+    "WebMCP inspector",
+    "Virtual desktops",
     "Selection highlighting",
     "ChatGPT tabs",
     "Middle-click search",
@@ -43,7 +47,13 @@ export const optionsSections = {
   ],
   Shortcuts: ["Keyboard shortcuts", "Assignment history"],
   "Appearance & controls": ["Toolbar popup", "Command palette", "Chrome theme"],
-  Maintenance: ["Backups", "Site access", "Logs"],
+  Maintenance: [
+    "Extension manager",
+    "Extension ZIP export",
+    "Backups",
+    "Site access",
+    "Logs",
+  ],
 } as const;
 export const defaultOptionsPage = featureRoutes.Tabs[1];
 
@@ -61,6 +71,46 @@ export function workflow(action: Result) {
 }
 
 export const settings = [
+  {
+    label: "Move tabs to the left or right virtual desktop",
+    page: "Virtual desktops",
+    control: "virtual-desktop-moves",
+  },
+  {
+    label: "YouTube background autoplay",
+    page: "Media controls",
+    control: "youtube-background-autoplay",
+  },
+  {
+    label: "In-page alerts for long tasks and slow tabs",
+    page: "Performance",
+    control: "page-performance-alerts",
+  },
+  {
+    label: "WebMCP tool notices, descriptions and inputs",
+    page: "WebMCP inspector",
+    control: "webmcp-settings",
+  },
+  {
+    label: "Copy Root Domain from the link context menu",
+    page: "Copy root domain",
+    control: "copy-root-domain",
+  },
+  {
+    label: "Search extensions, profiles, always-on and undo",
+    page: "Extension manager",
+    control: "extension-manager",
+  },
+  {
+    label: "Export a versioned archive, CRX or Web Store listing",
+    page: "Extension ZIP export",
+    control: "extension-archive",
+  },
+  {
+    label: "Site blocker, block images, external scripts and element rules",
+    page: "Page rules",
+    control: "page-rules",
+  },
   {
     label: "Mute all tabs",
     page: "Media controls",

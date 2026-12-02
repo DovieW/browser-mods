@@ -73,3 +73,14 @@ The helper never presses Enter.
 ## Build and release
 
 Run `cargo test --locked` and `cargo build --release --locked` in this directory. A `helper-v*` tag matching `Cargo.toml` builds both platform archives and publishes their SHA-256 checksums. The extension keeps its own version and release tags.
+
+
+## Moving tabs between virtual desktops
+
+Version 0.4.7 adds left and right virtual desktop lookup for Chrome on KDE
+Plasma and Windows. Install it with the Browser Mods extension ID and grant
+access in **Options → Virtual desktops**. Assign both shortcuts in **Keyboard
+shortcuts**, then open a normal Chrome window on each desktop you want to use.
+Chrome moves the selected tab when the helper identifies one destination
+window in the same browsing mode. Windows reads the desktop order exposed by
+Explorer and checks window membership with the virtual desktop manager.

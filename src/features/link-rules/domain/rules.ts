@@ -1,3 +1,4 @@
+import { httpUrl as webUrl, hostMatches } from "../../../core/rules/scope";
 export const modes = {
   foreground: "New tab and switch to it",
   background: "New tab in the background",
@@ -42,19 +43,7 @@ export type LinkRule = LinkRuleDraft & { id: string };
 export const maxRules = 100;
 export const allWebsites = "*://*/*";
 
-export function webUrl(value: string) {
-  try {
-    const url = new URL(value);
-    if (
-      (url.protocol === "http:" || url.protocol === "https:") &&
-      !url.username &&
-      !url.password
-    )
-      return url;
-  } catch {
-    // Invalid or unsupported links use the site's behavior.
-  }
-}
+export { webUrl };
 
 export function gmailProtectedDestination(source: URL, url: URL) {
   if (
@@ -228,7 +217,6 @@ export function selectRule(
   return choices.find(
     ({ rule, site }) =>
       matchesSourcePath(site, source) &&
-      (target.hostname === rule.destination ||
-        (rule.subdomains && target.hostname.endsWith("." + rule.destination))),
+      hostMatches(target.hostname, rule.destination, rule.subdomains),
   )?.rule;
 }

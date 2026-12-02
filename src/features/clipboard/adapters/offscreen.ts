@@ -20,6 +20,26 @@ function clearCopiedImage() {
   releaseCopiedImage = undefined;
 }
 
+function copyText(text: string) {
+  clearCopiedImage();
+  // The offscreen document cannot use navigator.clipboard without focus.
+  const field = document.getElementById(
+    "clipboard",
+  ) as HTMLTextAreaElement | null;
+  if (!field) return false;
+  try {
+    field.value = text;
+    field.select();
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    field.value = "";
+    field.blur();
+  }
+}
+
 export function registerOffscreen() {
   chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
     if (!raw || typeof raw !== "object" || sender.tab) return false;
@@ -110,25 +130,32 @@ export function registerOffscreen() {
       );
       return true;
     }
-    if (message.type !== "copy-url" || typeof message.text !== "string") return;
-    clearCopiedImage();
-    // Offscreen documents cannot be focused. Chrome's documented clipboard pattern
-    // uses execCommand here because navigator.clipboard requires document focus.
-    const field = document.getElementById("clipboard") as HTMLTextAreaElement;
-    let ok = false;
-    try {
-      field.value = message.text;
-      field.select();
-      // Offscreen clipboard copying requires Chrome's unfocused-document fallback.
-      // eslint-disable-next-line @typescript-eslint/no-deprecated
-      ok = document.execCommand("copy");
-    } catch {
-      /* The caller surfaces clipboard failures. */
-    } finally {
-      field.value = "";
-      field.blur();
+    if (
+      message.type === "copy-root-domain" &&
+      typeof message.url === "string" &&
+      sender.url === chrome.runtime.getURL("background.js")
+    ) {
+      const address = URL.parse(message.url);
+      if (
+        !address ||
+        !["http:", "https:"].includes(address.protocol) ||
+        !address.hostname
+      )
+        return false;
+      void import("tldts").then(
+        ({ getDomain }) => {
+          const host = address.hostname.replace(/\.$/, "");
+          const domain = getDomain(host, { allowPrivateDomains: true }) ?? host;
+          respond({ ok: copyText(domain) });
+        },
+        () => {
+          respond({ ok: false });
+        },
+      );
+      return true;
     }
-    respond({ ok });
+    if (message.type === "copy-url" && typeof message.text === "string")
+      respond({ ok: copyText(message.text) });
   });
 }
 

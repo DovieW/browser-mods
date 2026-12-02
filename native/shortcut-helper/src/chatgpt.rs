@@ -128,3 +128,6 @@ fn paste(seconds: u64, expires: u64, expected: Option<u64>) -> Result<(), &'stat
         Err("unsupported")
     }
 }
+
+#[cfg(target_os = "linux")]
+pub(crate) use plasma::chrome_desktop_snapshot;

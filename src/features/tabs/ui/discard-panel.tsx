@@ -75,15 +75,17 @@ const protectionLabels = {
 export function TabDiscardPanel({
   sourceId,
   initialMode = "discard",
+  reviewSource = false,
 }: {
   sourceId: number | undefined;
   initialMode?: "discard" | "reload" | "duplicates";
+  reviewSource?: boolean;
 }) {
   const [snapshot, setSnapshot] =
     useState<Awaited<ReturnType<typeof loadDiscardTabs>>>();
   const [filters, setFilters] = useState(initialFilters);
   const [options, setOptions] = useState<DiscardOptions>({
-    includeActive: false,
+    includeActive: reviewSource,
     includePinned: false,
     includeAudible: false,
   });
@@ -110,7 +112,10 @@ export function TabDiscardPanel({
     let mounted = true;
     void loadDiscardTabs(sourceId)
       .then((value) => {
-        if (mounted) setSnapshot(value);
+        if (!mounted) return;
+        setSnapshot(value);
+        if (reviewSource && value.sourceTabId !== undefined)
+          setChecked({ [String(value.sourceTabId)]: true });
       })
       .catch(() => {
         if (mounted) setError("Could not load your tabs.");
@@ -118,7 +123,7 @@ export function TabDiscardPanel({
     return () => {
       mounted = false;
     };
-  }, [sourceId, mode]);
+  }, [sourceId, mode, reviewSource]);
   const scope = useMemo(
     () => ({
       ...options,

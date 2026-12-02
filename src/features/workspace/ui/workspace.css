@@ -1140,3 +1140,46 @@ button.workspace-icon-button {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+.workflow-settings {
+  container-type: inline-size;
+}
+
+.workflow-settings fieldset {
+  min-inline-size: 0;
+  margin: 14px 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 10px;
+}
+
+.workflow-settings legend {
+  padding-inline: 5px;
+  font-weight: 600;
+}
+
+.workflow-settings .custom-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  overflow-wrap: anywhere;
+}
+
+.workflow-settings .custom-row .settings-actions {
+  justify-content: flex-end;
+}
+
+@container (width < 540px) {
+  .workflow-settings .custom-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workflow-settings .custom-row .settings-actions {
+    justify-content: flex-start;
+  }
+
+  .workflow-settings .custom-row > button {
+    justify-self: start;
+  }
+}

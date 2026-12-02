@@ -9,6 +9,7 @@ use std::{
 mod backend;
 mod chatgpt;
 mod codex;
+mod desktops;
 mod performance;
 mod rdp;
 
@@ -60,6 +61,7 @@ fn handle(
         },
         Ok(value) => codex::request(&value)
             .or_else(|| chatgpt::web_request(&value))
+            .or_else(|| desktops::request(&value))
             .unwrap_or_else(|| match chatgpt::request(&value) {
                 Some(Ok(Some(at))) => json!({"ok":true,"at":at}),
                 Some(Ok(None)) if value["action"] == "chatgpt-status" => {

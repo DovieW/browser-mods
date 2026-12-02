@@ -72,3 +72,14 @@ Browser Mods pins jsPDF 4.2.1 for compositing PNG strips into paginated, raster 
 Before implementing runtime validation, overlays, large lists or a UI redesign, consult the corresponding entry above and record adoption or deferral in the feature decision/PR. Update the status here after a real comparison or installation. These recommendations do not install anything automatically and do not make future projects depend on the same libraries.
 
 All adopted code ships locally in the extension. Keep dependencies out of unrelated contexts, pin the resolved version in the lockfile, and review transitive dependencies, maintenance, licenses and actual bundled cost. A small library that removes substantial risk can be preferable to a larger body of custom code.
+
+## Extension archives and root domains
+
+- **fflate 0.8.3** reads local ZIP and CRX payloads and writes normalized ZIPs.
+  The 34 KB archive worker also contains the validation code for this workflow.
+  It starts when a user exports a package and terminates after export or cancel.
+  Both downloaded and expanded bytes are bounded. [fflate](https://github.com/101arrowz/fflate)
+- **tldts 7.6.4** supplies the Public Suffix List for Copy Root Domain, including
+  private suffixes. The roughly 277 KB lookup chunk loads in the offscreen
+  document on the first copy. The worker and Options startup paths do not load
+  the suffix index. [tldts](https://github.com/remusao/tldts)

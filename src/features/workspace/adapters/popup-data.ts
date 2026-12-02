@@ -21,7 +21,7 @@ import {
   loadRdpPreferences,
   enableRdp,
 } from "../../rdp-download/public-ui";
-import { mediaBrowser } from "../../media/public-ui";
+import { mediaBrowser, tabMonoActive } from "../../media/public-ui";
 import {
   recorderSnapshot,
   setRecorderRecording,
@@ -33,6 +33,7 @@ export type PopupData = {
   summary: string;
   details?: string[];
   host?: string;
+  mono?: boolean;
   media?: { id: number; title: string; muted: boolean }[];
   rdpEnabled?: boolean;
   recorderAction?: "start" | "resume" | "pause";
@@ -226,9 +227,10 @@ export async function loadPopupData(
       return { summary: "Save this page or find a bookmark" };
     case "media-controls": {
       if (!source) return { summary: "No tabs playing audio" };
-      const [audible, muted] = await Promise.all([
+      const [audible, muted, mono] = await Promise.all([
         chrome.tabs.query({ windowType: "normal", audible: true }),
         chrome.tabs.query({ windowType: "normal", muted: true }),
+        tabMonoActive(source.id).catch(() => false),
       ]);
       const results = [
         ...new Map(
@@ -252,6 +254,7 @@ export async function loadPopupData(
           ]
             .filter(Boolean)
             .join(" · ") || "No tabs playing audio",
+        mono,
         media: results.map((tab) => ({
           id: tab.id ?? -1,
           title: tab.title ?? "Untitled tab",

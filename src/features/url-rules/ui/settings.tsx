@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Checkbox } from "../../../ui/checkbox";
+import { RuleScopeFields } from "../../../ui/rule-scope-fields";
 import { Input } from "../../../ui/input";
 import { Select } from "../../../ui/select";
 import { urlRulesOptions as port } from "../adapters/options";
@@ -219,56 +220,29 @@ export function UrlRulesSettings() {
               {editor.id ? "Edit" : "New"}{" "}
               {draft.kind === "redirect" ? "redirect" : "query cleanup"}
             </legend>
-            <label className="field">
-              Match type
-              <Select
-                aria-label="URL rule match type"
-                value={draft.scope}
-                options={scopeOptions}
-                disabled={busy}
-                onValueChange={(value) => {
-                  field("scope", value as UrlScope);
-                }}
-              />
-            </label>
-            {draft.scope !== "any" && (
-              <label className="field">
-                {draft.scope === "domain" ? "Matching domain" : "Matching URL"}
-                <Input
-                  name="source"
-                  required
-                  maxLength={1024}
-                  type={draft.scope === "domain" ? "text" : "url"}
-                  value={draft.source}
-                  onChange={(event) => {
-                    field("source", event.target.value);
-                  }}
-                />
-              </label>
-            )}
-            {draft.scope === "domain" && (
-              <label className="check">
-                <Checkbox
-                  checked={draft.subdomains}
-                  disabled={busy}
-                  onCheckedChange={(value) => {
-                    field("subdomains", value === true);
-                  }}
-                />
-                Include subdomains
-              </label>
-            )}
-            <label className="field">
-              Excluded domains and their subdomains
-              <Input
-                name="exceptions"
-                placeholder="example.com, accounts.example.org"
-                value={draft.exceptions}
-                onChange={(event) => {
-                  field("exceptions", event.target.value);
-                }}
-              />
-            </label>
+            <RuleScopeFields
+              typeLabel="URL rule match type"
+              addressLabel="Matching URL"
+              options={scopeOptions}
+              value={draft}
+              disabled={busy}
+              onChange={(change) => {
+                setEditor(
+                  (current) =>
+                    current && {
+                      ...current,
+                      draft: {
+                        ...current.draft,
+                        ...change,
+                        scope: (change.scope ??
+                          current.draft.scope) as UrlScope,
+                      },
+                    },
+                );
+                setError("");
+                setPreview(undefined);
+              }}
+            />
             {draft.kind === "redirect" ? (
               <label className="field">
                 Destination URL

@@ -427,12 +427,49 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
     const retry = await context.newPage();
     const recoveryForm = portal + "/my.policy?autofill-recovery";
     await retry.goto(recoveryForm);
+    await retry.bringToFront();
     for (const attempt of [1, 2]) {
       // Both redirects use the same address. Wait for each new document.
       const complete = retry.locator(`[data-recovery-attempt="${attempt}"]`);
-      await complete.waitFor();
+      await complete.waitFor({ timeout: 12000 }).catch(async (reason) => {
+        const state = await popup.evaluate(async (address) => {
+          const tab = (await chrome.tabs.query({})).find(
+            (entry) => entry.url === address,
+          );
+          if (!tab) return undefined;
+          const key = `mods.rdp.run.${tab.id}`;
+          return {
+            active: tab.active,
+            status: tab.status,
+            run: (await chrome.storage.session.get(key))[key],
+          };
+        }, retry.url());
+        throw Error(
+          `RDP recovery attempt ${attempt} at ${retry.url()}: ${JSON.stringify(state)}`,
+          { cause: reason },
+        );
+      });
       assert.equal(recoverySubmits, attempt);
-      await complete.click();
+      if (attempt === 1) {
+        // A real sign-in keeps this page open long enough for the helper
+        // to observe the Microsoft stage before the user returns to F5.
+        await popup.waitForFunction(
+          async (address) => {
+            const [tab] = await chrome.tabs.query({ url: address });
+            if (tab?.id === undefined) return false;
+            const key = `mods.rdp.run.${tab.id}`;
+            const stored = await chrome.storage.session.get(key);
+            return stored[key]?.f5Recovery === "microsoft-visited";
+          },
+          microsoft + "/fixture/recovery",
+          { polling: 50 },
+        );
+      }
+      await Promise.all([
+        retry.waitForURL(recoveryForm, { waitUntil: "domcontentloaded" }),
+        complete.click(),
+      ]);
+      await retry.bringToFront();
     }
     await retry.waitForURL(recoveryForm, { waitUntil: "domcontentloaded" });
     await retry.locator('input[type="password"]').waitFor({ state: "visible" });

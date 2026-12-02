@@ -27,7 +27,7 @@ async function apply(rules: NavigationRule[]) {
     const compiled = networkRule(
       rule,
       firstRuleId + index,
-      ordered.length - index,
+      300 + ordered.length - index,
     );
     return compiled ? [compiled] : [];
   });

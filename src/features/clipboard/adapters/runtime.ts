@@ -1,3 +1,4 @@
+import { createOffscreenClient } from "../../../platform/chrome/offscreen";
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import type {
   CommandContext,
@@ -39,35 +40,12 @@ export function createClipboard(
   >,
   readScreenshotLabelStyle: () => Promise<ScreenshotLabelStyle>,
   activatePane: (tab: Tab) => Promise<unknown>,
+  document = createOffscreenClient(chrome),
 ) {
   const captureScreenshot = createScreenshot(chrome, activatePane);
-  let creatingOffscreen: Promise<void> | undefined;
   async function offscreen(type: string, payload: Record<string, unknown>) {
     try {
-      const url = chrome.runtime.getURL("offscreen.html");
-      const contexts = await chrome.runtime.getContexts({
-        contextTypes: ["OFFSCREEN_DOCUMENT"],
-        documentUrls: [url],
-      });
-      if (!contexts.length) {
-        if (!creatingOffscreen)
-          creatingOffscreen = chrome.offscreen
-            .createDocument({
-              url: "offscreen.html",
-              reasons: ["CLIPBOARD", "BLOBS", "IFRAME_SCRIPTING"],
-              justification:
-                "Copy selected tab links or a captured PNG image to the clipboard.",
-            })
-            .finally(() => {
-              creatingOffscreen = undefined;
-            });
-        await creatingOffscreen;
-      }
-      const response: unknown = await chrome.runtime.sendMessage({
-        target: "offscreen",
-        type,
-        ...payload,
-      });
+      const response = await document.send(type, payload);
       if (!succeeded(response)) throw commandError("clipboard_failed");
       return response;
     } catch {

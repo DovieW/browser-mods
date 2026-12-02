@@ -81,6 +81,14 @@ export const commands = {
     shortcutGroup: "TABS",
     description: "Move highlighted tab(s) to the back",
   },
+  "move-tab-desktop-left": {
+    shortcutGroup: "WINDOWS",
+    description: "Move active tab to the desktop on the left",
+  },
+  "move-tab-desktop-right": {
+    shortcutGroup: "WINDOWS",
+    description: "Move active tab to the desktop on the right",
+  },
   "switch-windows": {
     shortcutGroup: "WINDOWS",
     description: "Switch between windows",
@@ -148,6 +156,10 @@ export const commands = {
   "cycle-tab-groups": {
     shortcutGroup: "GROUPS",
     description: "Move highlighted tabs to the next group",
+  },
+  "toggle-tab-mono": {
+    shortcutGroup: "MEDIA",
+    description: "Toggle mono audio for the current tab",
   },
   "mute-all-tabs": {
     shortcutGroup: "MEDIA",

@@ -14,6 +14,12 @@ import {
 import { registerUrlRules } from "../features/url-rules/public";
 import { registerSelectionHighlight } from "../features/selection-highlight/public";
 import { registerChatgptActivity } from "../features/chatgpt-activity/public";
+import { registerPageRules } from "../features/page-rules/public";
+
+import { registerYouTubeAutoplay } from "../features/youtube-autoplay/public";
+import { pagePerformance } from "../features/performance/public";
+import { webmcp, registerWebmcpPanel } from "../features/webmcp/public";
+
 export default defineBackground(() => {
   const customNewTab =
     chrome.runtime.getManifest().chrome_url_overrides?.newtab === "newtab.html";
@@ -24,6 +30,11 @@ export default defineBackground(() => {
   registerMiddleClickSearch();
   registerDomainWarning();
   registerUrlRules();
+  registerPageRules();
+  registerYouTubeAutoplay();
+  pagePerformance.register();
+  webmcp.register();
+  registerWebmcpPanel();
   registerSelectionHighlight();
   registerChatgptActivity();
   registerTabActions(

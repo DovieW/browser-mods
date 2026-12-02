@@ -1,3 +1,4 @@
+import { allowTabMono } from "../../media/public-ui";
 import type { BookmarkRequest } from "../../../contracts/quick-bookmark";
 import { SPLIT_SCREENSHOT_ORIGINS } from "../../../contracts/clipboard";
 import { succeeded } from "../../../contracts/action-messages";
@@ -88,6 +89,8 @@ export function workspaceBrowser() {
     },
     commands: () => readBrowserCommands(chrome.commands),
     async run(command: string) {
+      if (command === "toggle-tab-mono" && !(await allowTabMono()))
+        throw Error("Tab audio access declined.");
       if (
         command === "pause-all-tabs" &&
         !(await chrome.permissions.request({ origins: MEDIA_ORIGINS }))

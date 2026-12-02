@@ -19,14 +19,20 @@ import { createCommandFeedback } from "../platform/chrome/command-feedback";
 import { createActionLog } from "../platform/chrome/action-log";
 import { createContextService } from "../platform/chrome/context";
 import { commandError, commandErrorCode } from "../core/actions/errors";
-import { createPerformance } from "../features/performance/public";
+import {
+  createPerformance,
+  registerPageAlertActions,
+} from "../features/performance/public";
 import {
   actOnGroup,
   createTabs,
   matchesPopupDiscardScope,
 } from "../features/tabs/public";
 import { createFullPage, createClipboard } from "../features/clipboard/public";
-import { createMedia } from "../features/media/public";
+import { moveTabToDesktop } from "../features/virtual-desktop/public";
+import { createOffscreenClient } from "../platform/chrome/offscreen";
+import { registerRootDomain } from "../features/domain-copy/public";
+import { createMedia, createTabMono } from "../features/media/public";
 import { internalCommandId, type CommandId } from "../core/actions/catalog";
 import { CHATGPT_ATTACHMENT_COMMAND } from "../contracts/chatgpt-screenshot";
 import { createChatgptScreenshot } from "../features/chatgpt-screenshot/public";
@@ -36,6 +42,9 @@ const sourceSensitiveCommands = [
   "discard-domain-and-subdomain-tabs",
   CHATGPT_ATTACHMENT_COMMAND,
   "profile-current-tab",
+  "toggle-tab-mono",
+  "move-tab-desktop-left",
+  "move-tab-desktop-right",
   "copy-full-page-screenshot",
   "copy-full-page-fast",
   "copy-full-page-scroll",
@@ -69,10 +78,12 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
     moveAllGroups,
     cycleGroups,
   } = tabs;
+  const offscreen = createOffscreenClient(chrome);
   const clipboard = createClipboard(
     chrome,
     readScreenshotLabelStyle,
     tabs.activateWithoutHistory,
+    offscreen,
   );
   const fullPage = createFullPage(chrome, clipboard, readPreferences);
   const log = createActionLog(chrome.storage.local);
@@ -82,6 +93,7 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
     readPreferences,
     (code) => log({ action: "chatgpt-browser", level: "error", code }),
   );
+  const mono = createTabMono(chrome, offscreen);
   const { muteAllTabs, pauseAllTabs, pauseTab } = createMedia(chrome);
   let commandQueue: Promise<unknown> = Promise.resolve();
   function enqueueCommand<T>(task: () => Promise<T>): Promise<T> {
@@ -152,6 +164,10 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
     "move-tabs-right": (context) => moveSide(context, 1),
     "move-tabs-to-front": (context) => moveEdge(context, false),
     "move-tabs-to-back": (context) => moveEdge(context, true),
+    "move-tab-desktop-left": (context, _granted, tab) =>
+      moveTabToDesktop(chrome, context, "left", tab),
+    "move-tab-desktop-right": (context, _granted, tab) =>
+      moveTabToDesktop(chrome, context, "right", tab),
     "switch-windows": (context) => cycleWindows(context, false),
     "move-tabs-to-window": (context) => cycleWindows(context, true),
     "toggle-collapse-groups": async (context) => {
@@ -182,6 +198,15 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
       });
     },
     "cycle-tab-groups": cycleGroups,
+    "toggle-tab-mono": ({ active }, _granted, source) => {
+      if (
+        !active ||
+        active.id !== (source?.id ?? active.id) ||
+        active.pendingUrl
+      )
+        throw commandError("invalid_target");
+      return mono.toggle(active.id);
+    },
     "mute-all-tabs": muteAllTabs,
     "pause-all-tabs": pauseAllTabs,
   };
@@ -434,7 +459,10 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
     });
     fullPage.register(scope);
     feedback.register(scope);
+    mono.register();
+    registerRootDomain(offscreen, reportError);
     performance.register(scope);
+    registerPageAlertActions(scope, chrome, performance.open);
     chatgptScreenshot.register(scope);
   }
   return {

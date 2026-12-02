@@ -1,0 +1,112 @@
+import * as z from "zod/mini";
+import {
+  httpUrl,
+  matchesScope,
+  normalizeScope,
+  scopeFields,
+  scopeSpecificity,
+} from "../../../core/rules/scope";
+
+export const pageActions = {
+  "block-site": "Block site",
+  "block-images": "Block image requests",
+  "hide-images": "Hide images",
+  "allow-images": "Allow images",
+  "block-script": "Block an external script",
+  "hide-element": "Hide an element",
+} as const;
+
+const ruleSchema = z.object({
+  ...scopeFields,
+  scope: z.literal(["exact", "path", "domain", "any"]),
+  action: z.literal([
+    "block-site",
+    "block-images",
+    "hide-images",
+    "allow-images",
+    "block-script",
+    "hide-element",
+  ]),
+  name: z.string().check(z.maxLength(120)),
+  detail: z.string().check(z.maxLength(1024)),
+  enabled: z.boolean(),
+});
+export type PageDraft = z.infer<typeof ruleSchema>;
+export type PageRule = PageDraft & { id: string };
+export const maxPageRules = 64;
+
+export function validatePageRule(value: unknown): PageDraft | undefined {
+  const parsed = ruleSchema.safeParse(value);
+  if (!parsed.success) return;
+  const rule = normalizeScope(parsed.data);
+  if (!rule) return;
+  const name = rule.name.trim();
+  let detail = rule.detail.trim();
+  if (!name) return;
+  if (rule.action === "block-site" && rule.scope === "any") return;
+  if (rule.action === "block-script") {
+    if (rule.scope !== "domain" || !rule.subdomains) return;
+    const script = httpUrl(detail);
+    if (!script || detail.includes("#")) return;
+    detail = script.href;
+  } else if (rule.action === "hide-element") {
+    if (!detail || /[{}@;\\<>]|\/\*/.test(detail)) return;
+  } else if (rule.action !== "block-site") {
+    detail = "";
+  }
+  return { ...rule, name, detail };
+}
+
+export function readPageRules(raw: unknown) {
+  const rules = new Map<string, PageRule>();
+  if (Array.isArray(raw)) {
+    for (const value of raw.slice(0, maxPageRules) as unknown[]) {
+      if (
+        !value ||
+        typeof value !== "object" ||
+        !("id" in value) ||
+        typeof value.id !== "string" ||
+        !/^[\da-f-]{36}$/.test(value.id)
+      )
+        continue;
+      const rule = validatePageRule(value);
+      if (rule) rules.set(value.id, { ...rule, id: value.id });
+    }
+  }
+  return [...rules.values()];
+}
+
+export function imageRule(rule: PageDraft) {
+  return (
+    rule.action === "block-images" ||
+    rule.action === "hide-images" ||
+    rule.action === "allow-images"
+  );
+}
+
+export function orderedPageRules(rules: PageRule[]) {
+  return rules
+    .filter((rule) => rule.enabled)
+    .sort((left, right) => scopeSpecificity(right) - scopeSpecificity(left));
+}
+
+export function matchingPageRules(rules: PageRule[], page: URL) {
+  const matched = orderedPageRules(rules).filter((rule) =>
+    matchesScope(rule, page),
+  );
+  const site = matched.find((rule) => rule.action === "block-site");
+  if (site) return [site];
+  const image = matched.find(imageRule);
+  return matched.filter((rule) => rule === image || !imageRule(rule));
+}
+
+export function isStyleRelevant(rule: PageRule, page: URL) {
+  if (!needsPageStyle(rule)) return false;
+  if (rule.scope === "exact" || rule.scope === "path")
+    return new URL(rule.source).origin === page.origin;
+  return matchesScope(rule, page);
+}
+
+export function needsPageStyle(rule: PageRule) {
+  return rule.action === "hide-images" || rule.action === "hide-element";
+}

@@ -609,3 +609,65 @@ mod tests {
         assert!(target(&format!("{id} 123 4000 {id}"), 5000, 1).is_none());
     }
 }
+
+pub(crate) fn chrome_desktop_snapshot(
+    direction: crate::desktops::Direction,
+) -> Result<serde_json::Value, &'static str> {
+    use serde_json::Value;
+    let started = epoch()?;
+    let marker = format!("BModsDesktop{}{}", std::process::id(), started.as_micros());
+    let step = direction.step();
+    let script = format!(
+        r#"
+(function () {{
+    const source = workspace.activeWindow;
+    function isChrome(window) {{
+        return window && window.normalWindow && !window.transient &&
+            /^(google-chrome(-stable|-for-testing)?|chromium(-browser)?)$/i.test(String(window.resourceClass));
+    }}
+    function titleHash(caption) {{
+        const title = "{marker}" + String(caption).replace(/ - (Google Chrome( for Testing)?|Chromium)$/, "").trim();
+        let hash = 2166136261;
+        for (let i = 0; i < title.length; i++) hash = Math.imul(hash ^ title.charCodeAt(i), 16777619);
+        return hash >>> 0;
+    }}
+    if (!isChrome(source) || source.onAllDesktops) {{
+        print("{marker} " + JSON.stringify({{ok:false, code:"desktop_source"}}));
+        return;
+    }}
+    const desktops = workspace.desktops;
+    const current = desktops.findIndex(desktop => desktop.id === workspace.currentDesktop.id);
+    const column = current % workspace.desktopGridWidth;
+    const next = current + ({step});
+    if (current < 0 || column + ({step}) < 0 || column + ({step}) >= workspace.desktopGridWidth ||
+        next < 0 || next >= desktops.length) {{
+        print("{marker} " + JSON.stringify({{ok:false, code:"desktop_edge"}}));
+        return;
+    }}
+    const destination = desktops[next].id;
+    const candidates = workspace.windowList().filter(window => isChrome(window) && window.pid === source.pid);
+    if (candidates.length > 64) {{
+        print("{marker} " + JSON.stringify({{ok:false, code:"desktop_ambiguous"}}));
+        return;
+    }}
+    const windows = candidates.map(window => ({{
+        title: titleHash(window.caption),
+        left: Math.round(window.frameGeometry.x),
+        top: Math.round(window.frameGeometry.y),
+        width: Math.round(window.frameGeometry.width),
+        height: Math.round(window.frameGeometry.height),
+        source: window.internalId.toString() === source.internalId.toString(),
+        destination: !window.onAllDesktops && window.desktops.length === 1 &&
+            window.desktops[0].id === destination &&
+            (!window.activities.length || window.activities.includes(workspace.currentActivity))
+    }}));
+    print("{marker} " + JSON.stringify({{ok:true, salt:"{marker}", windows}}));
+}})();
+"#
+    );
+    let native = Script::new(&marker, &script)?;
+    let observed = native.start().and_then(|()| reply(&marker, started, 6));
+    let _ = scripting("unloadScript", &[&marker]);
+    let value: Value = serde_json::from_str(&observed?).map_err(|_| "desktop_unavailable")?;
+    Ok(value)
+}
