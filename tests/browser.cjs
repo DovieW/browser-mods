@@ -454,7 +454,7 @@ const http = require("node:http");
       },
     );
     await check(
-      "real pages titled New Tab and unrelated new tabs survive",
+      "real pages titled New Tab survive window-wide New Tab cleanup",
       async () => {
         const { ids } = await reset(3);
         await evaluate(
@@ -465,10 +465,11 @@ const http = require("node:http");
           },
           { ids, base },
         );
+        await waitForUrl(ids[2], "chrome://newtab/");
         await run("open-tab-near");
         const tabs = await snapshot();
         assert.ok(tabs.some((tab) => tab.id === ids[1]));
-        assert.ok(tabs.some((tab) => tab.id === ids[2]));
+        assert.ok(!tabs.some((tab) => tab.id === ids[2]));
       },
     );
     await check("rapid C-A-C toggle uses immediate history", async () => {
@@ -1209,6 +1210,8 @@ const http = require("node:http");
           includeOtherWindows: true,
           wrap: false,
           rememberPreviews: false,
+          closeOtherNewTabs: true,
+          closeNewTabsInOtherGroups: false,
         });
         assert.deepEqual(
           await evaluate(async () =>

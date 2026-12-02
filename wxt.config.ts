@@ -28,15 +28,14 @@ const youtubeManifest = youtubeClientId
       },
     }
   : {};
-const newTabPreview = process.env.BROWSER_MODS_NEW_TAB_PREVIEW === "1";
 // Chrome can use these manifest icon sizes before the New Tab document loads.
-const previewFavicons = {
+const newTabFavicons = {
   16: "new-tab-favicon-16.png",
   32: "new-tab-favicon.png",
 };
-const previewManifest = {
+const newTabManifest = {
   chrome_url_overrides: { newtab: "newtab.html" },
-  icons: { ...sourceManifest.icons, ...previewFavicons },
+  icons: { ...sourceManifest.icons, ...newTabFavicons },
   action: { ...sourceManifest.action, default_icon: sourceManifest.icons },
 };
 const labelsPath = process.env.BROWSER_MODS_SHORTCUT_LABELS;
@@ -61,7 +60,6 @@ const manifestCommands = Object.fromEntries(
 
 export default defineConfig({
   srcDir: "src",
-  ...(newTabPreview ? { outDir: ".output/new-tab-preview" } : {}),
   manifestVersion: manifestVersion as 3,
   imports: false,
   manifest: { ...manifest, ...youtubeManifest, commands: manifestCommands },
@@ -89,18 +87,12 @@ export default defineConfig({
     plugins: [verifyOutput()],
   }),
   hooks: {
-    "entrypoints:resolved": (_wxt, entries) => {
-      const entry = entries.find(({ name }) => name === "newtab");
-      if (entry && !newTabPreview) entry.skipped = true;
-    },
     "build:publicAssets": (_wxt, files) => {
-      if (newTabPreview) {
-        for (const name of Object.values(previewFavicons))
-          files.push({
-            absoluteSrc: resolve("src/features/new-tab/ui", name),
-            relativeDest: name,
-          });
-      }
+      for (const name of Object.values(newTabFavicons))
+        files.push({
+          absoluteSrc: resolve("src/features/new-tab/ui", name),
+          relativeDest: name,
+        });
       for (const name of [
         "popup.css",
         "PRIVACY.md",
@@ -142,7 +134,7 @@ export default defineConfig({
       generated.options_ui = sourceManifest.options_ui;
       if (generated.action)
         generated.action.default_title = sourceManifest.action.default_title;
-      if (newTabPreview) Object.assign(generated, previewManifest);
+      Object.assign(generated, newTabManifest);
     },
     "build:done": (wxt, output) => {
       if (wxt.config.command !== "build") return;
@@ -150,7 +142,7 @@ export default defineConfig({
         ...sourceManifest,
         ...youtubeManifest,
         commands: manifestCommands,
-        ...(newTabPreview ? previewManifest : {}),
+        ...newTabManifest,
       };
       const generated = JSON.parse(JSON.stringify(output.manifest));
       if (!isDeepStrictEqual(generated, expected))

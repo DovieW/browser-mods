@@ -1,3 +1,4 @@
+import { EMPTY_NEW_TAB_HASH } from "../../../contracts/browser";
 import { mountBackground } from "./background-settings";
 import { handoff, openChat, requestChatAccess } from "../adapters/chatgpt";
 import { nextLocalDay, quoteFor } from "../domain/quote";
@@ -80,6 +81,14 @@ export function mountNewTab() {
   }
 
   function updateControls() {
+    // Chrome keeps the virtual New Tab address. The actual document URL
+    // exposes only whether the in-memory composer can safely be closed.
+    const hash =
+      sending || uncertain || question.value || images.length
+        ? "#draft"
+        : EMPTY_NEW_TAB_HASH;
+    if (location.hash !== hash) history.replaceState(null, "", hash);
+
     send.disabled =
       sending || uncertain || (!question.value.trim() && !images.length);
     copy.hidden = manual.hidden || !question.value.trim();

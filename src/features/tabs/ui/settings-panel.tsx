@@ -139,6 +139,26 @@ export function TabSettingsPanel() {
                 {label}
               </label>
             ))}
+            <label className="check" id="close-other-new-tabs">
+              <Checkbox
+                checked={settings.closeOtherNewTabs}
+                disabled={pending}
+                onCheckedChange={(checked) =>
+                  void save({ closeOtherNewTabs: checked === true })
+                }
+              />
+              Close other empty New Tabs in this window
+            </label>
+            <label className="check" id="close-new-tabs-in-other-groups">
+              <Checkbox
+                checked={settings.closeNewTabsInOtherGroups}
+                disabled={pending || !settings.closeOtherNewTabs}
+                onCheckedChange={(checked) =>
+                  void save({ closeNewTabsInOtherGroups: checked === true })
+                }
+              />
+              Also close empty New Tabs in other groups
+            </label>
             <button onClick={() => void save(TAB_SETTINGS_DEFAULTS)}>
               Restore defaults
             </button>

@@ -49,7 +49,7 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
 
 (async () => {
   const run = await fs.mkdtemp(path.join(os.tmpdir(), "new-tab-browser-"));
-  const source = path.resolve(".output/new-tab-preview/chrome-mv3");
+  const source = path.resolve(".output/chrome-mv3");
   const extension = path.join(run, "extension");
   await fs.cp(source, extension, { recursive: true });
   const file = path.join(extension, "manifest.json");
@@ -818,6 +818,93 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await page.getByRole("button", { name: "Enable retry" }).click();
     assert.equal(await submit.isEnabled(), true);
     await unknown.close();
+    const worker =
+      context.serviceWorkers()[0] ||
+      (await context.waitForEvent("serviceworker"));
+    const controls = await context.newPage();
+    await controls.goto(new URL("/options.html", worker.url()).href);
+    const cleanup = controls.getByRole("checkbox", {
+      name: "Close other empty New Tabs in this window",
+    });
+    const otherGroups = controls.getByRole("checkbox", {
+      name: "Also close empty New Tabs in other groups",
+    });
+    await cleanup.waitFor();
+    assert.equal(await cleanup.isChecked(), true);
+    assert.equal(await otherGroups.isChecked(), false);
+
+    async function emptyTab() {
+      const tab = await context.newPage();
+      await tab.goto("chrome://newtab/");
+      await tab.waitForFunction(() => location.hash === "#empty");
+      const id = await tab.evaluate(
+        async () => (await chrome.tabs.getCurrent()).id,
+      );
+      return { tab, id };
+    }
+    async function open(command) {
+      await controls.bringToFront();
+      const result = await controls.evaluate(
+        (command) =>
+          chrome.runtime.sendMessage({
+            target: "background",
+            type: "run-command",
+            command,
+          }),
+        command,
+      );
+      assert.equal(result.ok, true, JSON.stringify(result));
+    }
+    const firstEmpty = await emptyTab();
+    const secondEmpty = await emptyTab();
+    const grouped = await emptyTab();
+    const pinned = await emptyTab();
+    const imageDraft = await emptyTab();
+    await imageDraft.tab.locator("#images").setInputFiles(sample);
+    await worker.evaluate(
+      async ({ grouped, pinned }) => {
+        await chrome.tabs.group({ tabIds: [grouped] });
+        await chrome.tabs.update(pinned, { pinned: true });
+      },
+      { grouped: grouped.id, pinned: pinned.id },
+    );
+
+    await open("open-tab-near");
+    async function existingIds() {
+      return worker.evaluate(async () =>
+        (await chrome.tabs.query({})).map(({ id }) => id),
+      );
+    }
+    const remaining = await existingIds();
+    assert.ok(!remaining.includes(firstEmpty.id));
+    assert.ok(!remaining.includes(secondEmpty.id));
+    assert.ok(remaining.includes(grouped.id));
+    assert.ok(remaining.includes(pinned.id));
+    assert.ok(remaining.includes(imageDraft.id));
+    assert.equal(await prompt.inputValue(), "Keep my draft");
+
+    await controls.bringToFront();
+    await otherGroups.click();
+    await controls.waitForFunction(async () => {
+      const key = "tabSwitchingV1-closeNewTabsInOtherGroups";
+      return (await chrome.storage.sync.get(key))[key] === true;
+    });
+    await open("open-tab-at-end");
+    assert.ok(!(await existingIds()).includes(grouped.id));
+    assert.equal(await imageDraft.tab.locator("#attachments li").count(), 1);
+
+    await controls.bringToFront();
+    await cleanup.click();
+    await controls.waitForFunction(async () => {
+      const key = "tabSwitchingV1-closeOtherNewTabs";
+      return (await chrome.storage.sync.get(key))[key] === false;
+    });
+    const kept = await emptyTab();
+    await open("open-tab-near");
+    assert.ok((await existingIds()).includes(kept.id));
+    console.log(
+      "PASS New Tab cleanup, cross-group setting, pinned tabs, and text and image drafts",
+    );
     assert.deepEqual(errors, []);
     console.log(
       "PASS New Tab override, local quotes, navigation, IME, text and image sends, and draft recovery",

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.10.4 — 2026-12-02
+
+- Ship the Browser Mods New Tab page with a ChatGPT composer, rotating quotes, and customizable backgrounds.
+- New Tab shortcuts close other empty New Tabs in the current window. Tab switching settings let you disable cleanup or include other groups. Drafts and pinned tabs are preserved.
+
 ## 0.10.3 — 2026-12-02
 
 - Pin matching tabs by domain or URL. Choose a one-time run, automatic pinning on navigation, or pinning when a loaded tab becomes active.

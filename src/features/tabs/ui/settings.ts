@@ -26,6 +26,8 @@ export function setupTabSettings() {
     }
     seconds.value = slider.value = String(settings.pauseMs / 1000);
     seconds.disabled = slider.disabled = !settings.resetAfterPause;
+    element<HTMLInputElement>("closeNewTabsInOtherGroups").disabled =
+      !settings.closeOtherNewTabs;
   }
   async function refresh() {
     render(await readTabSettings());
@@ -58,7 +60,7 @@ export function setupTabSettings() {
     element("closeSettings").focus();
     try {
       await refresh();
-      status.textContent = "Changes apply on your next history shortcut.";
+      status.textContent = "Changes apply on your next shortcut.";
     } catch {
       status.textContent =
         "Could not load settings. Reopen Settings to try again.";

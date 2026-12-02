@@ -54,6 +54,11 @@ const settingsCatalog = {
     heading: "mod-settings",
     search: [
       ["tab-switching", "Tab-switching behavior"],
+      ["close-other-new-tabs", "Close other empty New Tabs in this window"],
+      [
+        "close-new-tabs-in-other-groups",
+        "Also close empty New Tabs in other groups",
+      ],
       ["mod-settings", "Enable or disable features"],
     ],
   },

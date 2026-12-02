@@ -92,8 +92,11 @@ test("end tab is ungrouped; ungrouped group shortcut falls back to near tab", as
   });
   await h.run("open-tab-at-end");
   assert.equal(h.tabs.at(-1).groupId, -1);
+  const previous = h.tabs.at(-1).id;
   await h.run("add-tab-to-current-group");
-  assert.equal(h.tabs.length, 3);
+  assert.equal(h.tabs.length, 2);
+  assert.ok(!ids(h).includes(previous));
+  assert.equal(h.tabs.at(-1).groupId, -1);
 });
 
 for (const [command, tabs, expected] of [

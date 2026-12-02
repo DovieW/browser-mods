@@ -1,3 +1,5 @@
+export const EMPTY_NEW_TAB_HASH = "#empty";
+
 export interface Tab extends chrome.tabs.Tab {
   id: number;
   url: string;
@@ -27,6 +29,8 @@ export interface TabSettings {
   includeOtherWindows: boolean;
   wrap: boolean;
   rememberPreviews: boolean;
+  closeOtherNewTabs: boolean;
+  closeNewTabsInOtherGroups: boolean;
 }
 export interface Walk {
   ids: number[];

@@ -6,6 +6,8 @@ export const TAB_SETTINGS_DEFAULTS = Object.freeze({
   includeOtherWindows: true,
   wrap: false,
   rememberPreviews: false,
+  closeOtherNewTabs: true,
+  closeNewTabsInOtherGroups: false,
 });
 
 export function normalizeTabSettings(
@@ -30,5 +32,13 @@ export function normalizeTabSettings(
       typeof value.rememberPreviews === "boolean"
         ? value.rememberPreviews
         : false,
+    closeOtherNewTabs:
+      typeof value.closeOtherNewTabs === "boolean"
+        ? value.closeOtherNewTabs
+        : TAB_SETTINGS_DEFAULTS.closeOtherNewTabs,
+    closeNewTabsInOtherGroups:
+      typeof value.closeNewTabsInOtherGroups === "boolean"
+        ? value.closeNewTabsInOtherGroups
+        : TAB_SETTINGS_DEFAULTS.closeNewTabsInOtherGroups,
   };
 }

@@ -1,4 +1,6 @@
 import { isBlankTab, sections } from "../domain/policy";
+import { EMPTY_NEW_TAB_HASH } from "../../../contracts/browser";
+import { createTabSettings } from "./settings";
 import { present } from "../../../core/present";
 import { parkActiveTab } from "./discard";
 import { readSession } from "./session";
@@ -8,12 +10,16 @@ import { commandError, commandErrorCode } from "../../../core/actions/errors";
 import { createContextService } from "../../../platform/chrome/context";
 
 export function createTabOperations(
-  chrome: Pick<BrowserPort, "tabs" | "windows" | "tabGroups" | "storage">,
+  chrome: Pick<
+    BrowserPort,
+    "tabs" | "windows" | "tabGroups" | "storage" | "runtime"
+  >,
   confirmed?: (count: number, incognito: boolean) => void,
   customNewTab = false,
 ) {
   const NONE = -1;
-  const { normalWindows, safeGetTab } = createContextService(chrome);
+  const { readTabSettings } = createTabSettings(chrome.storage);
+  const { normalWindows } = createContextService(chrome);
   async function createNewTab(context: CommandContext, position: string) {
     if (!context.active) return;
     const groupId = position !== "end" ? context.active.groupId : NONE;
@@ -24,33 +30,54 @@ export function createTabOperations(
         : position === "group" && groupId !== NONE
           ? present(groupTabs.at(-1)).index + 1
           : context.active.index + 1;
-    const candidate =
-      position === "near" || (position === "group" && groupId === NONE)
-        ? context.tabs[index]
-        : context.tabs[index - 1];
-    const reusable =
-      (!customNewTab || context.window.incognito) &&
-      isBlankTab(candidate) &&
-      candidate.groupId === groupId;
     // Create and group before closing anything: one-tab windows/groups stay alive.
     const created = await chrome.tabs.create({
       windowId: context.window.id,
-      index: reusable ? candidate.index : index,
+      index,
       active: true,
     });
     if (groupId !== NONE)
       await chrome.tabs.group({ groupId, tabIds: created.id });
     else await chrome.tabs.ungroup(created.id);
-    if (reusable) {
-      const fresh = await safeGetTab(candidate.id);
-      if (
-        isBlankTab(fresh) &&
-        fresh.groupId === groupId &&
-        fresh.windowId === context.window.id
-      ) {
-        await chrome.tabs.remove(candidate.id);
-      }
+    const { closeOtherNewTabs, closeNewTabsInOtherGroups } =
+      await readTabSettings();
+    if (!closeOtherNewTabs) return;
+
+    const canClose = (tab: Tab) =>
+      isBlankTab(tab) &&
+      (tab.groupId === NONE ||
+        tab.groupId === groupId ||
+        closeNewTabsInOtherGroups);
+    const originalIds = new Set(
+      context.tabs.filter(canClose).map(({ id }) => id),
+    );
+    if (!originalIds.size) return;
+
+    // Recheck the original tabs after the new tab is in place. Tabs can
+    // navigate, move, or be pinned while Chrome creates and groups it.
+    const current = await chrome.tabs.query({ windowId: context.window.id });
+    const candidates = current.filter(
+      (tab) => originalIds.has(tab.id) && !tab.active && canClose(tab),
+    );
+    if (!candidates.length) return;
+
+    let ids = candidates.map(({ id }) => id);
+    if (customNewTab && !context.window.incognito) {
+      // Chrome reports the virtual chrome://newtab URL for overrides. Only
+      // close our own documents that currently report an empty composer.
+      const contexts = await chrome.runtime.getContexts({
+        contextTypes: ["TAB"],
+        windowIds: [context.window.id],
+        tabIds: ids,
+        frameIds: [0],
+        documentUrls: [
+          chrome.runtime.getURL("newtab.html") + EMPTY_NEW_TAB_HASH,
+        ],
+      });
+      const empty = new Set(contexts.map(({ tabId }) => tabId));
+      ids = ids.filter((id) => empty.has(id));
     }
+    if (ids.length) await chrome.tabs.remove(ids);
   }
 
   async function highlightIds(
