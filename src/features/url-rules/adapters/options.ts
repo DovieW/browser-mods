@@ -17,7 +17,7 @@ async function send(
     unknown,
     UrlRuleReply | undefined
   >({ type, id, value });
-  if (reply && "ok" in reply && reply.ok === true) return reply;
+  if (reply && "ok" in reply) return reply;
   throw Error(
     reply && "error" in reply ? reply.error : "Could not update URL rules.",
   );

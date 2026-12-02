@@ -225,7 +225,7 @@ and fixture responses for cloud requests.
 
 ## URL rules on loaded tabs
 
-Three alternating comparisons of 0.10.0 and 0.10.1 on the Kubuntu IdeaPad used
+Three alternating comparisons of 0.10.0 and the 0.10.1 candidate on the Kubuntu IdeaPad used
 Chromium 153.0.8010.12 and 15 popup opens per disposable profile. Across the
 three runs per build, median first open was 167.6 to 175.1 ms, warm p50 was
 119.3 to 121.6 ms, and warm p95 was 150.2 to 146.9 ms. No median reached the

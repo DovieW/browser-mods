@@ -60,7 +60,7 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
       console.error("Browser Mods: Could not apply automatic URL rules.");
     });
   }
-  async function save(id: string | null, value: unknown) {
+  async function save(id: string | null, value: unknown): Promise<undefined> {
     const before = await loadUrlRules();
     const rule = normaliseRule(value);
     if (!rule || (id && !before.some((record) => record.id === id)))
@@ -109,7 +109,7 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
       !("type" in raw)
     )
       return false;
-    let task: (() => Promise<{ run: UrlRuleRun } | void>) | undefined;
+    let task: (() => Promise<{ run: UrlRuleRun } | undefined>) | undefined;
     if (
       raw.type === "mods.urlRules.run" &&
       "id" in raw &&
@@ -137,7 +137,7 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
       typeof raw.id === "string"
     ) {
       const { id } = raw;
-      task = async () => {
+      task = async (): Promise<undefined> => {
         const before = await loadUrlRules();
         const next = before.filter((rule) => rule.id !== id);
         if (next.length !== before.length) await write(before, next);

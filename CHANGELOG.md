@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.10.1 — 2026-12-02
+## 0.10.2 — 2026-12-02
 
 - Run an enabled URL rule on matching loaded tabs. Background updates follow Tab-load protection.
 - Opt in per rule to apply URL changes when a loaded tab becomes active.
