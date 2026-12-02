@@ -12,6 +12,7 @@ import {
   scopes,
   type NavigationRule,
   type NavigationRuleDraft,
+  type UrlRuleRun,
   type UrlScope,
 } from "../domain/rules";
 
@@ -26,6 +27,7 @@ type Draft = {
   names: string;
   keep: string;
   enabled: boolean;
+  onActivate: boolean;
 };
 const empty: Draft = {
   kind: "redirect",
@@ -38,6 +40,7 @@ const empty: Draft = {
   names: "",
   keep: "",
   enabled: true,
+  onActivate: false,
 };
 const tokens = (text: string) => text.split(/[\s,]+/).filter(Boolean);
 
@@ -48,6 +51,7 @@ function asDraft(rule: NavigationRule): Draft {
     exceptions: rule.exceptions.join(", "),
     names: rule.kind === "strip" ? rule.names.join(", ") : "",
     keep: rule.kind === "strip" ? rule.keep.join(", ") : "",
+    onActivate: rule.onActivate === true,
   };
 }
 
@@ -58,6 +62,19 @@ function validate(draft: Draft) {
     names: tokens(draft.names),
     keep: tokens(draft.keep),
   });
+}
+
+function runNotice({ started, queued, skipped }: UrlRuleRun) {
+  const messages = [];
+  if (started)
+    messages.push(`Applied to ${started} ${started === 1 ? "tab" : "tabs"}.`);
+  if (queued)
+    messages.push(
+      `Waiting to update ${queued} ${queued === 1 ? "tab" : "tabs"}.`,
+    );
+  if (skipped)
+    messages.push(`Skipped ${skipped} ${skipped === 1 ? "tab" : "tabs"}.`);
+  return messages.join(" ") || "No matching loaded tabs to update.";
 }
 
 export function UrlRulesSettings() {
@@ -169,12 +186,16 @@ export function UrlRulesSettings() {
   return (
     <section
       aria-label="Manage automatic URL rules"
+      className="workflow-settings"
       id="url-rules"
       tabIndex={-1}
     >
       <p>
         Redirect matching site addresses or remove query parameters when a page
         opens. Each rule runs after you grant access to its site.
+      </p>
+      <p id="url-rule-open-tab-help" className="muted">
+        Running a rule on a loaded tab opens the updated address in that tab.
       </p>
       <div className="settings-actions">
         <button
@@ -316,6 +337,17 @@ export function UrlRulesSettings() {
               />
               Enable this rule
             </label>
+            <label className="check">
+              <Checkbox
+                aria-describedby="url-rule-open-tab-help"
+                disabled={busy}
+                checked={draft.onActivate}
+                onCheckedChange={(value) => {
+                  field("onActivate", value === true);
+                }}
+              />
+              Also run when a loaded tab becomes active
+            </label>
             <div className="settings-actions">
               <button type="submit">Save URL rule</button>
               <button
@@ -362,7 +394,7 @@ export function UrlRulesSettings() {
         </dl>
       )}
       {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      <div role="status">{notice && <p>{notice}</p>}</div>
       {state && !state.rules.length && (
         <p className="muted">No URL rules yet.</p>
       )}
@@ -383,13 +415,30 @@ export function UrlRulesSettings() {
                 </small>
                 <small>
                   {active
-                    ? "Active"
+                    ? rule.onActivate
+                      ? "On navigation and tab activation"
+                      : "On navigation"
                     : rule.enabled
                       ? "Site access needed"
                       : "Disabled"}
                 </small>
               </span>
               <div className="settings-actions">
+                {active && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label={`Run on open tabs for ${label}`}
+                    aria-describedby="url-rule-open-tab-help"
+                    onClick={() =>
+                      void change(async () => {
+                        setNotice(runNotice(await port.run(rule.id)));
+                      })
+                    }
+                  >
+                    Run on open tabs
+                  </button>
+                )}
                 {rule.enabled && !active && (
                   <button
                     type="button"

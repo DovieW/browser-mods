@@ -47,3 +47,23 @@ The packaged workflows exercised real navigations and a Chrome alarm, group acti
 ChatGPT's current composer identifies its form with data attributes and labels its streaming button **Stop**. Browser Mods recognizes that control within matching forms and still supports the older stop buttons. It observes the composers and their direct ancestor changes. When there is no composer, it looks for newly mounted composer elements in inserted subtrees. The indicator ignores hidden controls, preserves the latest ChatGPT title, and allows a one-time 200 ms grace period when the controls disappear during a redraw. A visible Send or Voice button clears it immediately. The Chrome fixture exercises the old and current markup, an unrelated Stop button, hidden copies, a composer replacement, a complete unmount and remount, background tabs, and disabling the feature. [ChatGPT composer](https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/337882.38be049a4e.js) · [Button rendering](https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/7078.94e861d157.js) · [CSS visibility](https://drafts.csswg.org/cssom-view/#dom-element-checkvisibility)
 
 Across three alternating profiles per version and 15 shortcut-only popup opens per profile on Chromium 153.0.8010.12, the median first open was 65.7 ms in 0.9.0 and 54.6 ms in 0.9.1. Median warm P95 was 38.7 and 41.6 ms, with a 109.5 ms outlier in one candidate profile. The popup and worker bundles matched byte for byte. The opt-in content script grew from 2.8 to 4.3 kB.
+
+## URL rules for loaded tabs
+
+Keep this in the URL rules editor. The per-rule **Run on open tabs** action
+looks up loaded tabs in the Options tab's browsing mode. **Also run when a
+loaded tab becomes active** checks the selected tab on a Chrome activation
+event. Existing rules default to navigation-time behavior.
+
+Both actions use the same matcher, exceptions and site grants as the URL
+preview and network rules. The bulk action goes through Tab-load protection.
+Before a queued navigation starts, Browser Mods rechecks the tab's address,
+the rule, and its site grant. Disabling or removing a rule stops its pending
+updates. The worker caches the activation rules until settings change and
+reads tab state only when an enabled rule has opted in. There are no new
+permissions, dependencies or page scripts.
+
+The Chrome fixture exercises running a saved rule on two loaded tabs, pacing
+at the load limit, selecting a loaded tab after worker suspension, and
+disabling the rule. The Options page uses the existing form controls and a
+live result message. [Performance record](../performance.md)

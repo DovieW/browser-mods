@@ -3,7 +3,7 @@ import {
   parseTabTarget,
   type DiscardTarget,
 } from "../../../contracts/tab-discard";
-import type { TabLoads } from "../../../contracts/tab-load";
+import type { TabLoads, TabRuleNavigation } from "../../../contracts/tab-load";
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import { loadSettingsKey, readLoadSettings } from "../domain/settings";
 import { getLoadSettings } from "./settings";
@@ -13,8 +13,9 @@ const alarmName = "mods.tabLoad.resume";
 const maxJobs = 1024;
 const reservationMs = 1500;
 
+type ExistingLoad = { schedule?: number } | { navigation: TabRuleNavigation };
 type Job = DiscardTarget & { incognito: boolean } & (
-    { waiting: string } | { schedule?: number }
+    { waiting: string } | ExistingLoad
   );
 
 function webAddress(value: string) {
@@ -38,7 +39,13 @@ function canReload(tab: Tab) {
   );
 }
 
-export function registerTabLoads(api: BrowserPort): TabLoads {
+export function registerTabLoads(
+  api: BrowserPort,
+  allowNavigation: (
+    source: string,
+    rule: TabRuleNavigation,
+  ) => Promise<boolean>,
+): TabLoads {
   const waitingPage = api.runtime.getURL("tab-wait.html");
   const holds = [0, 0];
   const reservations = new Map<number, { until: number; incognito: boolean }>();
@@ -92,6 +99,27 @@ export function registerTabLoads(api: BrowserPort): TabLoads {
                     ...target,
                     incognito: item.incognito,
                     waiting: item.waiting,
+                  });
+                continue;
+              }
+              if ("navigation" in item) {
+                const navigation = item.navigation;
+                if (
+                  navigation &&
+                  typeof navigation === "object" &&
+                  "ruleId" in navigation &&
+                  typeof navigation.ruleId === "string" &&
+                  "destination" in navigation &&
+                  typeof navigation.destination === "string" &&
+                  webAddress(navigation.destination)
+                )
+                  jobs.push({
+                    ...target,
+                    incognito: item.incognito,
+                    navigation: {
+                      ruleId: navigation.ruleId,
+                      destination: navigation.destination,
+                    },
                   });
                 continue;
               }
@@ -197,6 +225,7 @@ export function registerTabLoads(api: BrowserPort): TabLoads {
     } else if (
       tab.windowId === job.windowId &&
       tab.url === job.url &&
+      (!("navigation" in job) || tab.status === "complete") &&
       canReload(tab)
     ) {
       return tab;
@@ -206,9 +235,15 @@ export function registerTabLoads(api: BrowserPort): TabLoads {
   async function runJob(job: Job, tab: Tab) {
     if ("waiting" in job) {
       await api.tabs.update(tab.id, { url: job.url });
+    } else if ("navigation" in job) {
+      if (!(await allowNavigation(job.url, job.navigation))) return false;
+      // The tab can change while checking the rule and its site access.
+      if (!(await target(job))) return false;
+      await api.tabs.update(tab.id, { url: job.navigation.destination });
     } else {
       await api.tabs.reload(tab.id);
     }
+    return true;
   }
 
   async function drain() {
@@ -231,8 +266,7 @@ export function registerTabLoads(api: BrowserPort): TabLoads {
       if (!tab || !("waiting" in job)) await save(remaining);
       if (!tab) continue;
       try {
-        await runJob(job, tab);
-        if (enabled && !tab.active) {
+        if ((await runJob(job, tab)) && enabled && !tab.active) {
           // A waiting navigation saves the rest of the queue after it starts.
           await started(tab, place, !("waiting" in job));
         }
@@ -340,6 +374,45 @@ export function registerTabLoads(api: BrowserPort): TabLoads {
     return true;
   });
 
+  function loadExisting(tab: Tab, change: ExistingLoad) {
+    return enqueue(async () => {
+      const job = {
+        id: tab.id,
+        windowId: tab.windowId,
+        url: tab.url,
+        incognito: tab.incognito,
+        ...change,
+      };
+      const live = await target(job);
+      if (!live) return "skipped";
+      if (live.active || !(await preferences()).enabled)
+        return (await runJob(job, live)) ? "started" : "skipped";
+      await restore();
+      const existing = jobs.find(({ id }) => id === live.id);
+      if (existing) {
+        const same =
+          "navigation" in job
+            ? "navigation" in existing &&
+              existing.navigation.ruleId === job.navigation.ruleId &&
+              existing.navigation.destination === job.navigation.destination
+            : !("navigation" in existing);
+        return same ? "queued" : "skipped";
+      }
+      const place = await capacity(live.incognito);
+      if (place && !jobs.some((item) => item.incognito === live.incognito)) {
+        if (!(await runJob(job, live))) return "skipped";
+        await started(live, place);
+        return "started";
+      }
+      if (jobs.length >= maxJobs)
+        throw Error("Too many tabs are waiting to load.");
+      await save([...jobs, job]);
+      await arm();
+      if (place) wake();
+      return "queued";
+    });
+  }
+
   return {
     async open(options, incognito) {
       const url = options.url;
@@ -376,44 +449,9 @@ export function registerTabLoads(api: BrowserPort): TabLoads {
         return tab;
       });
     },
-    reload(tab, schedule) {
-      return enqueue(async () => {
-        const live = await target({
-          id: tab.id,
-          windowId: tab.windowId,
-          url: tab.url,
-          incognito: tab.incognito,
-        });
-        if (!live) return "skipped";
-        if (live.active || !(await preferences()).enabled) {
-          await api.tabs.reload(live.id);
-          return "started";
-        }
-        await restore();
-        const place = await capacity(live.incognito);
-        if (place && !jobs.some((job) => job.incognito === live.incognito)) {
-          await api.tabs.reload(live.id);
-          await started(live, place);
-          return "started";
-        }
-        if (jobs.some(({ id }) => id === live.id)) return "queued";
-        if (jobs.length >= maxJobs)
-          throw Error("Too many tabs are waiting to load.");
-        await save([
-          ...jobs,
-          {
-            id: live.id,
-            windowId: live.windowId,
-            url: live.url,
-            incognito: live.incognito,
-            ...(schedule === undefined ? {} : { schedule }),
-          },
-        ]);
-        await arm();
-        if (place) wake();
-        return "queued";
-      });
-    },
+    reload: (tab, schedule) =>
+      loadExisting(tab, schedule === undefined ? {} : { schedule }),
+    navigate: (tab, navigation) => loadExisting(tab, { navigation }),
     cancelScheduled(id) {
       return enqueue(async () => {
         await restore();

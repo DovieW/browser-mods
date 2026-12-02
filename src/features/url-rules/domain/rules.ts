@@ -21,6 +21,7 @@ export type UrlScope = keyof typeof scopes;
 
 const base = {
   enabled: z.boolean(),
+  onActivate: z.optional(z.boolean()),
   ...scopeFields,
   scope: z.literal(["exact", "prefix", "domain", "any"]),
 };
@@ -40,6 +41,8 @@ const draftSchema = z.discriminatedUnion("kind", [
 ]);
 export type NavigationRuleDraft = z.infer<typeof draftSchema>;
 export type NavigationRule = NavigationRuleDraft & { id: string };
+export type UrlRuleRun = { started: number; queued: number; skipped: number };
+export type UrlRuleReply = { ok: true; run?: UrlRuleRun } | { error: string };
 
 export function putNavigationRule(
   rules: NavigationRule[],

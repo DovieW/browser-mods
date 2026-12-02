@@ -1,3 +1,6 @@
+import type { TabLoads } from "../../../contracts/tab-load";
+import type { BrowserPort } from "../../../platform/chrome/browser";
+import { isOptionsSender } from "../../../platform/chrome/options-sender";
 import {
   cyclicRules,
   maxNavigationRules,
@@ -7,6 +10,7 @@ import {
   originPattern,
   putNavigationRule,
   type NavigationRule,
+  type UrlRuleRun,
 } from "../domain/rules";
 import {
   allowedPatterns,
@@ -15,6 +19,7 @@ import {
   ownedRule,
   urlRulesKey,
 } from "./storage";
+import { registerUrlRuleActivations, runOnOpenTabs } from "./open-tabs";
 
 async function apply(rules: NavigationRule[]) {
   const [already, grants] = await Promise.all([
@@ -39,7 +44,8 @@ async function apply(rules: NavigationRule[]) {
   });
 }
 
-export function registerUrlRules() {
+export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
+  registerUrlRuleActivations(api);
   let pending = Promise.resolve<unknown>(undefined);
   function queue<T>(task: () => Promise<T>) {
     const job = pending.then(task);
@@ -97,16 +103,25 @@ export function registerUrlRules() {
     });
   chrome.runtime.onMessage.addListener((raw: unknown, sender, send) => {
     if (
-      sender.id !== chrome.runtime.id ||
-      sender.frameId !== 0 ||
-      sender.url?.split(/[?#]/, 1)[0] !==
-        chrome.runtime.getURL("options.html") ||
+      !isOptionsSender(sender) ||
       !raw ||
       typeof raw !== "object" ||
       !("type" in raw)
     )
       return false;
-    let task: (() => Promise<void>) | undefined;
+    let task: (() => Promise<{ run: UrlRuleRun } | void>) | undefined;
+    if (
+      raw.type === "mods.urlRules.run" &&
+      "id" in raw &&
+      typeof raw.id === "string" &&
+      sender.tab
+    ) {
+      const id = raw.id;
+      const { incognito } = sender.tab;
+      task = async () => ({
+        run: await runOnOpenTabs(api, loads, id, incognito),
+      });
+    }
     if (
       raw.type === "mods.urlRules.save" &&
       "id" in raw &&
@@ -130,15 +145,15 @@ export function registerUrlRules() {
     }
     if (!task) return false;
     void queue(task).then(
-      () => {
-        send({ ok: true });
+      (result) => {
+        send({ ok: true, ...result });
       },
       (reason: unknown) => {
         send({
           error:
             reason instanceof Error
               ? reason.message
-              : "Could not save this URL rule.",
+              : "Could not apply this URL rule.",
         });
       },
     );

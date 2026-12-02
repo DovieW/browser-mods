@@ -154,7 +154,12 @@ const settingsCatalog = {
   },
   "URL rules": {
     section: "Features",
-    search: [["url-rules", "Automatic URL redirects and query stripping"]],
+    search: [
+      [
+        "url-rules",
+        "URL redirects, query cleanup and running rules on open tabs",
+      ],
+    ],
   },
   "Page rules": {
     section: "Features",

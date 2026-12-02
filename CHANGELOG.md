@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.10.1 — 2026-12-02
+
+- Run an enabled URL rule on matching loaded tabs. Background updates follow Tab-load protection.
+- Opt in per rule to apply URL changes when a loaded tab becomes active.
+
 ## 0.10.0 — 2026-12-02
 
 - Queue background opens and reloads handled by Browser Mods when Chrome reaches the configured loading limit. The default is five simultaneous loads and a ten-second pause.

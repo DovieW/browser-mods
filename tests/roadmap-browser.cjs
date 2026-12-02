@@ -4,6 +4,7 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { chromium } = require("playwright");
+const { stopWorker } = require("./browser-worker.cjs");
 
 async function until(read, predicate, reason, timeout = 8_000) {
   const end = Date.now() + timeout;
@@ -52,11 +53,17 @@ async function capture(page, name) {
 (async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mods-roadmap-"));
   const hits = new Map();
+  let holdCleanup = true;
+  let heldCleanup;
   const server = http.createServer((request, response) => {
     hits.set(request.url, (hits.get(request.url) ?? 0) + 1);
     const url = new URL(request.url, "http://fixture.test");
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     response.setHeader("Cache-Control", "no-store");
+    if (holdCleanup && /^\/clean\?keep=(first|second)$/.test(request.url)) {
+      heldCleanup = response;
+      return;
+    }
     response.end(`<title>${url.pathname.slice(1) || "fixture"}</title>
       <a href="/opened" target="_blank">Open another tab</a>
       <p id="term">alpha</p><p>alpha Alpha alphabet</p>`);
@@ -140,8 +147,115 @@ async function capture(page, name) {
         /selection-highlight|chatgpt-activity|link-opening-rules/.test(id),
       ),
     );
+    const loaded = await context.newPage();
+    const secondLoaded = await context.newPage();
+    const unmatched = await context.newPage();
+    const original = base + "/clean?keep=first&utm_source=live#section";
+    const originalSecond = base + "/clean?keep=second&utm_source=live";
+    const updated = base + "/clean?keep=first#section";
+    const updatedSecond = base + "/clean?keep=second";
+    const untouched = base + "/unmatched?utm_source=live";
+    await loaded.goto(original);
+    await secondLoaded.goto(originalSecond);
+    await unmatched.goto(untouched);
+    await options.bringToFront();
     await routeOptions("URL rules");
     await saveCleanup(options, base);
+    const cleanup = options.getByRole("listitem").filter({
+      has: options.getByText(base + "/clean", { exact: true }),
+    });
+    await loaded.bringToFront();
+    assert.equal(
+      await loaded.evaluate(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return location.href;
+      }),
+      original,
+    );
+    await options.bringToFront();
+    const loadSettingsKey = "mods.tabLoad.v1";
+    await worker.evaluate(
+      (key) => chrome.storage.local.set({ [key]: { limit: 1, pause: 1 } }),
+      loadSettingsKey,
+    );
+    await cleanup.getByRole("button", { name: /^Run on open tabs/ }).click();
+    await options
+      .getByRole("status")
+      .getByText("Applied to 1 tab. Waiting to update 1 tab.", { exact: true })
+      .waitFor();
+    await until(
+      () => heldCleanup,
+      Boolean,
+      "The first tab update did not start",
+    );
+    const deferred = await stopWorker(context, options, id);
+    try {
+      holdCleanup = false;
+      heldCleanup.end("<title>Cleaned</title>");
+      await loaded.waitForURL(updated);
+      await secondLoaded.waitForURL(updatedSecond);
+      assert.equal(deferred.restarts(), 1);
+    } finally {
+      await deferred.close();
+    }
+    assert.equal(unmatched.url(), untouched);
+    await cleanup.getByRole("button", { name: /^Run on open tabs/ }).click();
+    await options.getByText("No matching loaded tabs to update.").waitFor();
+    await worker.evaluate(
+      (key) => chrome.storage.local.remove(key),
+      loadSettingsKey,
+    );
+
+    // Same-document URL changes bypass request-time rules. The activation
+    // option handles that already-loaded address when a tab is selected.
+    await loaded.evaluate(
+      (url) => history.replaceState(null, "", url),
+      original,
+    );
+    const editCleanup = cleanup.getByRole("button", { name: /^Edit / });
+    await editCleanup.click();
+    const activate = options.getByRole("checkbox", {
+      name: "Also run when a loaded tab becomes active",
+    });
+    assert.equal(await activate.isChecked(), false);
+    await activate.focus();
+    await options.keyboard.press("Space");
+    assert.equal(await activate.isChecked(), true);
+    await capture(options, "url-rules-activation-editor");
+    await options.getByRole("button", { name: "Save URL rule" }).click();
+    await cleanup.getByText("On navigation and tab activation").waitFor();
+    const stopped = await stopWorker(context, options, id);
+    try {
+      await loaded.bringToFront();
+      await loaded.waitForURL(updated);
+      assert.equal(stopped.restarts(), 1);
+    } finally {
+      await stopped.close();
+    }
+    await options.bringToFront();
+    await loaded.evaluate(
+      (url) => history.replaceState(null, "", url),
+      original,
+    );
+    await cleanup.getByRole("button", { name: /^Disable / }).click();
+    await cleanup.getByText("Disabled", { exact: true }).waitFor();
+    await loaded.bringToFront();
+    assert.equal(
+      await loaded.evaluate(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return location.href;
+      }),
+      original,
+    );
+    await options.bringToFront();
+    await cleanup.getByRole("button", { name: /^Enable / }).click();
+    await cleanup.getByText("On navigation and tab activation").waitFor();
+    await loaded.close();
+    await secondLoaded.close();
+    await unmatched.close();
+    console.log(
+      "PASS URL rules apply to loaded tabs, respect the load limit, survive a worker restart and stop when disabled",
+    );
     const example =
       base + "/clean?keep=one&utm_source=A%2BB&keep=two%2b&space=a+b";
     const stripped = base + "/clean?keep=one&keep=two%2b&space=a+b";
@@ -605,6 +719,7 @@ async function capture(page, name) {
       "PASS a real Chrome alarm refreshes the selected tab and Stop clears the alarm",
     );
   } finally {
+    if (heldCleanup && !heldCleanup.writableEnded) heldCleanup.end();
     await context?.close();
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));

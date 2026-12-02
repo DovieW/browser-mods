@@ -11,7 +11,10 @@ import {
   readPreferences,
   watchPreferences,
 } from "../features/workspace/public";
-import { registerUrlRules } from "../features/url-rules/public";
+import {
+  allowUrlRuleNavigation,
+  registerUrlRules,
+} from "../features/url-rules/public";
 import { registerSelectionHighlight } from "../features/selection-highlight/public";
 import { registerChatgptActivity } from "../features/chatgpt-activity/public";
 import { registerPageRules } from "../features/page-rules/public";
@@ -30,7 +33,7 @@ export default defineBackground(() => {
   const customNewTab =
     chrome.runtime.getManifest().chrome_url_overrides?.newtab === "newtab.html";
   const browser = createBrowserPort(chrome);
-  const loads = registerTabLoads(browser);
+  const loads = registerTabLoads(browser, allowUrlRuleNavigation);
   const worker = createWorker(browser, customNewTab);
   worker.register();
   registerMeeting(browser, worker.offscreen);
@@ -39,7 +42,7 @@ export default defineBackground(() => {
   registerLinkRules(loads);
   registerMiddleClickSearch(loads);
   registerDomainWarning();
-  registerUrlRules();
+  registerUrlRules(browser, loads);
   registerPageRules();
   registerBhSearch();
   registerDarkReader(worker.reportError);

@@ -4,6 +4,7 @@ import {
   orderedRules,
   originPattern,
   type NavigationRuleDraft,
+  type UrlRuleReply,
 } from "../domain/rules";
 import { allowedPatterns, loadUrlRules } from "./storage";
 
@@ -12,16 +13,13 @@ async function send(
   id: string | null,
   value?: NavigationRuleDraft,
 ) {
-  const reply: unknown = await chrome.runtime.sendMessage({ type, id, value });
-  if (reply && typeof reply === "object" && "ok" in reply && reply.ok === true)
-    return;
+  const reply = await chrome.runtime.sendMessage<
+    unknown,
+    UrlRuleReply | undefined
+  >({ type, id, value });
+  if (reply && "ok" in reply && reply.ok === true) return reply;
   throw Error(
-    reply &&
-      typeof reply === "object" &&
-      "error" in reply &&
-      typeof reply.error === "string"
-      ? reply.error
-      : "Could not update URL rules.",
+    reply && "error" in reply ? reply.error : "Could not update URL rules.",
   );
 }
 
@@ -32,9 +30,17 @@ export const urlRulesOptions = {
   },
   allow: (draft: NavigationRuleDraft) =>
     chrome.permissions.request({ origins: [originPattern(draft)] }),
-  save: (id: string | null, value: NavigationRuleDraft) =>
-    send("mods.urlRules.save", id, value),
-  remove: (id: string) => send("mods.urlRules.remove", id),
+  async save(id: string | null, value: NavigationRuleDraft) {
+    await send("mods.urlRules.save", id, value);
+  },
+  async remove(id: string) {
+    await send("mods.urlRules.remove", id);
+  },
+  async run(id: string) {
+    const reply = await send("mods.urlRules.run", id);
+    if (!reply.run) throw Error("Could not run this rule on open tabs.");
+    return reply.run;
+  },
 };
 
 export async function readUrlRulePreview() {

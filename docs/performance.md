@@ -222,3 +222,19 @@ Thirty alternating runs of the existing native status request measured
 2.35 to 2.54 ms median. The local key checks and isolated silent desktop
 capture used the actual compiled helper. Browser fixtures used synthetic audio
 and fixture responses for cloud requests.
+
+## URL rules on loaded tabs
+
+Three alternating comparisons of 0.10.0 and 0.10.1 on the Kubuntu IdeaPad used
+Chromium 153.0.8010.12 and 15 popup opens per disposable profile. Across the
+three runs per build, median first open was 167.6 to 175.1 ms, warm p50 was
+119.3 to 121.6 ms, and warm p95 was 150.2 to 146.9 ms. No median reached the
+review threshold.
+
+One manual run queries loaded tabs once using the saved site's address
+pattern. It matches addresses locally, then sends only matching updates
+through the existing Tab-load protection. The browser fixture opens
+two matching tabs and one nonmatching tab and observes a single load in
+progress at a limit of one. A cold activation reads saved rules once.
+Warm activations with the feature off make no rule-specific Chrome API calls.
+There are no new timers or page observers.

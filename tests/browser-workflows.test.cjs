@@ -9,6 +9,96 @@ function load(module, globals = {}) {
   return policy;
 }
 
+test("running a URL rule keeps open tabs in their browsing mode and rechecks queued access", async () => {
+  const id = "c6f9269c-3325-43e3-b9b7-3655a2731a76";
+  const source =
+    "https://example.test/clean?keep=1&utm_source=chatgpt.com#part";
+  const destination = "https://example.test/clean?keep=1#part";
+  const rule = {
+    id,
+    enabled: true,
+    kind: "strip",
+    scope: "domain",
+    source: "example.test",
+    subdomains: true,
+    exceptions: ["exclude.example.test"],
+    query: "names",
+    names: ["utm_source"],
+    keep: [],
+  };
+  let granted = true;
+  const permissions = {
+    async contains({ origins }) {
+      assert.equal(origins[0], "*://*.example.test/*");
+      return granted;
+    },
+  };
+  const { runOnOpenTabs, allowUrlRuleNavigation } = load(
+    "src/features/url-rules/adapters/open-tabs.ts",
+    {
+      chrome: {
+        permissions,
+        storage: {
+          local: { get: async () => ({ "mods.urlRules.v1": [rule] }) },
+        },
+      },
+    },
+  );
+  const tab = { url: source, status: "complete", incognito: false };
+  const navigated = [];
+  let queries = 0;
+  const api = {
+    permissions,
+    tabs: {
+      async query(query) {
+        queries++;
+        assert.equal(query.windowType, "normal");
+        assert.equal(query.status, "complete");
+        return [
+          { ...tab, id: 1 },
+          { ...tab, id: 2, incognito: true },
+          { ...tab, id: 3, discarded: true },
+          { ...tab, id: 4, frozen: true },
+          { ...tab, id: 5, pendingUrl: "https://different.example.test/" },
+          { ...tab, id: 6, mutedInfo: { reason: "capture" } },
+          {
+            ...tab,
+            id: 7,
+            url: source.replace("example.", "exclude.example."),
+          },
+          { ...tab, id: 8, url: destination },
+        ];
+      },
+    },
+  };
+  const loads = {
+    async navigate(current, navigation) {
+      navigated.push(current.id);
+      assert.equal(navigation.ruleId, id);
+      assert.equal(navigation.destination, destination);
+      return "queued";
+    },
+  };
+  const result = await runOnOpenTabs(api, loads, id, false);
+  assert.equal(result.queued, 1);
+  assert.deepEqual(navigated, [1]);
+  assert.equal(queries, 1);
+  assert.equal(
+    await allowUrlRuleNavigation(source, { ruleId: id, destination }),
+    true,
+  );
+  granted = false;
+  assert.equal(
+    await allowUrlRuleNavigation(source, { ruleId: id, destination }),
+    false,
+  );
+  await assert.rejects(
+    runOnOpenTabs(api, loads, id, false),
+    /Allow site access/,
+  );
+  assert.equal(queries, 1);
+});
+
 test("host permission scopes distinguish schemes, subdomains and combined grants", () => {
   const { hostPermissionCovered, hostPermissionsOverlap } = load(
     "src/core/rules/host-permissions.ts",
