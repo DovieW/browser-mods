@@ -115,7 +115,18 @@ const settingsCatalog = {
     section: "Features",
     feature: "RDP",
     source: true,
-    search: [["rdp-settings", "Desktop helper and RDP settings"]],
+    search: [
+      ["rdp-settings", "Desktop helper and RDP settings"],
+      ["rdp-auto-download", "Automatically download the RDP file"],
+      [
+        "rdp-after-flow",
+        "Only download after reaching the desktop page through the F5 flow",
+      ],
+      [
+        "rdp-pause-inactive",
+        "Wait until the portal tab is active before downloading",
+      ],
+    ],
   },
   Performance: {
     section: "Features",

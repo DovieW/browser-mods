@@ -6,6 +6,7 @@ import {
   readPreferences,
   runPrefix,
   type Portal,
+  type DownloadOption,
 } from "../domain/portal";
 import { nativeHost, requestDesktopAccess } from "./native";
 
@@ -48,6 +49,16 @@ export async function configurePortal(portal: Portal) {
 export async function enableRdp(enabled: boolean) {
   const current = await loadRdpPreferences();
   await chrome.storage.local.set({ [preferenceKey]: { ...current, enabled } });
+}
+
+export async function setRdpDownloadOption(
+  option: DownloadOption,
+  enabled: boolean,
+) {
+  const current = await loadRdpPreferences();
+  await chrome.storage.local.set({
+    [preferenceKey]: { ...current, [option]: enabled },
+  });
 }
 
 export async function setPolicyAcceptance(origin: string, enabled: boolean) {

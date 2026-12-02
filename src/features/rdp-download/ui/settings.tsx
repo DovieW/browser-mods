@@ -9,6 +9,7 @@ import {
   setAutoSubmitF5,
   setNativeAutofill,
   setPolicyAcceptance,
+  setRdpDownloadOption,
   setPreferSecurityKey,
 } from "../adapters/storage";
 import { hasDesktopAccess, requestDesktopAccess } from "../adapters/native";
@@ -19,6 +20,18 @@ import {
   type Preferences,
   type Run,
 } from "../domain/portal";
+
+const downloadOptions = {
+  autoDownload: ["rdp-auto-download", "Automatically download the RDP file"],
+  downloadAfterFlow: [
+    "rdp-after-flow",
+    "Only download after reaching the desktop page through the F5 flow",
+  ],
+  pauseDownloadWhenInactive: [
+    "rdp-pause-inactive",
+    "Wait until the portal tab is active before downloading",
+  ],
+} as const;
 
 const microsoftStatusText = {
   "looking-for-form": "Waiting for a recognized Microsoft sign-in form.",
@@ -123,8 +136,31 @@ export function RdpSettings({
             void save(() => enableRdp(checked === true));
           }}
         />
-        Enable automatic RDP downloads
+        Enable RDP download helper
       </label>
+      {prefs?.enabled &&
+        (Object.keys(downloadOptions) as (keyof typeof downloadOptions)[]).map(
+          (key) => {
+            const [id, label] = downloadOptions[key];
+            return (
+              <label className="check" key={key} id={id}>
+                <Checkbox
+                  checked={prefs[key] !== false}
+                  disabled={
+                    busy ||
+                    (key !== "autoDownload" && prefs.autoDownload === false)
+                  }
+                  onCheckedChange={(checked) => {
+                    void save(() =>
+                      setRdpDownloadOption(key, checked === true),
+                    );
+                  }}
+                />
+                {label}
+              </label>
+            );
+          },
+        )}
       {prefs?.enabled && (
         <form
           onSubmit={(event) => {

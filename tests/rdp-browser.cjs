@@ -204,10 +204,34 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
       `chrome-extension://${id}/options.html#RDP%20download%20helper`,
     );
     const toggle = popup.getByRole("checkbox", {
-      name: "Enable automatic RDP downloads",
+      name: "Enable RDP download helper",
     });
     await toggle.waitFor();
     assert.equal(await toggle.isChecked(), true);
+    const automatic = popup.getByRole("checkbox", {
+      name: "Automatically download the RDP file",
+    });
+    const onlyAfterFlow = popup.getByRole("checkbox", {
+      name: "Only download after reaching the desktop page through the F5 flow",
+    });
+    const pauseInactive = popup.getByRole("checkbox", {
+      name: "Wait until the portal tab is active before downloading",
+    });
+    for (const option of [automatic, onlyAfterFlow, pauseInactive])
+      assert.equal(await option.isChecked(), true);
+
+    async function phaseFor(url, phase) {
+      return worker.evaluate(
+        async ({ url, phase }) => {
+          const [tab] = (await chrome.tabs.query({})).filter(
+            (tab) => tab.url === url,
+          );
+          const key = "mods.rdp.run." + tab?.id;
+          return (await chrome.storage.session.get(key))[key]?.phase === phase;
+        },
+        { url, phase },
+      );
+    }
     const portalUrl = popup.getByRole("textbox", { name: "F5 portal URL" });
     assert.equal(await portalUrl.inputValue(), "");
     await portalUrl.fill("http://remote.test");
@@ -336,6 +360,9 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
     await recovery.close();
 
     const ambiguous = await context.newPage();
+    const ambiguousEntry = portal + "/my.policy?ambiguous";
+    await ambiguous.goto(ambiguousEntry);
+    await until(() => phaseFor(ambiguousEntry, "waiting"));
     await ambiguous.goto(portal + webtop + "?ambiguous");
     await popup.waitForFunction(
       async () => {
@@ -640,6 +667,7 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
         await chrome.storage.local.set({
           [key]: {
             enabled: true,
+            downloadAfterFlow: false,
             portal: { origin, path: pathname, desktop: "Work Desktop" },
           },
         });
@@ -696,6 +724,76 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
     await activate(portalId);
     assert.equal(await (await afterDisconnect).failure(), null);
     assert.equal(requests, 4);
+    await alreadyConnected.close();
+    await popup.reload();
+    async function setOption(locator, key, checked) {
+      await popup.bringToFront();
+      if ((await locator.isChecked()) !== checked) await locator.click();
+      await popup.waitForFunction(
+        async ({ preferenceKey, key, checked }) =>
+          ((await chrome.storage.local.get(preferenceKey))[preferenceKey]?.[
+            key
+          ] !==
+            false) ===
+          checked,
+        { preferenceKey, key, checked },
+      );
+    }
+    await setOption(onlyAfterFlow, "downloadAfterFlow", true);
+    const existing = await context.newPage();
+    await existing.goto(portal + webtop + "?already-open");
+    await existing.getByText("Work Desktop", { exact: true }).waitFor();
+    await activate(parkedId);
+    const beforeExisting = await checks();
+    await existing.bringToFront();
+    await existing.waitForTimeout(350);
+    assert.equal(await checks(), beforeExisting);
+    assert.equal(requests, 4);
+    await existing.close();
+
+    async function startPortal(token) {
+      const tab = await context.newPage();
+      await tab.bringToFront();
+      const entry = portal + "/my.policy?" + token;
+      await tab.goto(entry);
+      await until(() => phaseFor(entry, "waiting"));
+      return tab;
+    }
+    await setOption(automatic, "autoDownload", false);
+    assert.equal(await onlyAfterFlow.isEnabled(), false);
+    assert.equal(await pauseInactive.isEnabled(), false);
+    const manualOnly = await startPortal("manual-only");
+    await manualOnly.goto(portal + webtop + "?manual-only");
+    await manualOnly.getByText("Work Desktop", { exact: true }).waitFor();
+    await manualOnly.waitForTimeout(350);
+    assert.equal(requests, 4);
+    await manualOnly.close();
+
+    await setOption(automatic, "autoDownload", true);
+    const paused = await startPortal("paused");
+    await activate(parkedId);
+    const pausedDesktop = portal + webtop + "?paused";
+    await paused.goto(pausedDesktop);
+    await until(() => phaseFor(pausedDesktop, "ready"));
+    assert.equal(requests, 4);
+    const resumed = paused.waitForEvent("download", { timeout: 8000 });
+    await paused.bringToFront();
+    assert.equal(await (await resumed).failure(), null);
+    assert.equal(requests, 5);
+    await paused.close();
+
+    await setOption(pauseInactive, "pauseDownloadWhenInactive", false);
+    const background = await startPortal("background");
+    await activate(parkedId);
+    const backgroundDownload = background.waitForEvent("download", {
+      timeout: 8000,
+    });
+    await background.goto(portal + webtop + "?background");
+    assert.equal(await (await backgroundDownload).failure(), null);
+    assert.equal(requests, 6);
+    console.log(
+      "PASS RDP download switches, fresh visits, and background pause and resume",
+    );
     console.log(
       "PASS RDP defaults, sign-in, foreground recovery, download deduplication, and active-session checks across tab activations",
     );

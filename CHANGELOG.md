@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.10.5 — 2026-12-02
+
+- Control automatic RDP file downloads separately from sign-in assistance. By default, download only after a fresh F5 portal flow and wait until the portal tab is active.
+
 ## 0.10.4 — 2026-12-02
 
 - Ship the Browser Mods New Tab page with a ChatGPT composer, rotating quotes, and customizable backgrounds.

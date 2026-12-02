@@ -9,7 +9,8 @@ export type Portal = {
 };
 export const microsoftAccountOrigin = "https://login.microsoftonline.com";
 export type Run = {
-  phase: "waiting" | "requested" | "downloaded" | "connected" | "stopped";
+  phase:
+    "waiting" | "ready" | "requested" | "downloaded" | "connected" | "stopped";
   desktopDocumentId?: string;
   started?: number;
   f5Submitted?: boolean;
@@ -26,7 +27,10 @@ export type Run = {
     | "no-fill"
     | "submitting";
 };
-export type Preferences = {
+export type DownloadOption =
+  "autoDownload" | "downloadAfterFlow" | "pauseDownloadWhenInactive";
+
+export type Preferences = Partial<Record<DownloadOption, boolean>> & {
   enabled: boolean;
   portal?: Portal;
   policyOrigin?: string;
@@ -82,13 +86,20 @@ export function readPreferences(value: unknown): Preferences {
     portalAddress(raw.policyOrigin)?.origin === raw.policyOrigin
       ? raw.policyOrigin
       : undefined;
-  const preferences: Preferences = policyOrigin
-    ? {
-        enabled,
-        policyOrigin,
-        ...(raw.autoSubmitF5 === true ? { autoSubmitF5: true } : {}),
-      }
-    : { enabled };
+  const preferences: Preferences = {
+    enabled,
+    ...(policyOrigin
+      ? {
+          policyOrigin,
+          ...(raw.autoSubmitF5 === true ? { autoSubmitF5: true } : {}),
+        }
+      : {}),
+    ...(raw.autoDownload === false ? { autoDownload: false } : {}),
+    ...(raw.downloadAfterFlow === false ? { downloadAfterFlow: false } : {}),
+    ...(raw.pauseDownloadWhenInactive === false
+      ? { pauseDownloadWhenInactive: false }
+      : {}),
+  };
   const portal = raw.portal;
   if (
     !portal ||

@@ -219,11 +219,18 @@ export function submitFilledF5(expectedUrl: string, action: "wait" | "submit") {
 export async function inspectPortal(
   portal: Portal,
   expectedUrl: string,
-  action: "inspect" | "download",
+  action: "identify" | "inspect" | "download" | "download-in-background",
 ) {
   if (location.href !== expectedUrl || location.origin !== portal.origin)
     return "unknown" as const;
-  if (action !== "inspect" && document.visibilityState !== "visible")
+  if (action === "identify") {
+    const navigation = performance.getEntriesByType("navigation")[0] as
+      PerformanceNavigationTiming | undefined;
+    return location.pathname === portal.path && navigation?.type === "navigate"
+      ? ("ready" as const)
+      : ("unknown" as const);
+  }
+  if (action === "download" && document.visibilityState !== "visible")
     return "paused" as const;
 
   const normalize = (value: string) => value.trim().replace(/\s+/g, " ");
@@ -285,7 +292,7 @@ export async function inspectPortal(
       return text.some((value) => value && normalize(value) === portal.desktop);
     });
 
-  if (action === "download") {
+  if (action === "download" || action === "download-in-background") {
     const controls = matches();
     if (controls.length !== 1) return "unknown" as const;
     controls[0]?.click();

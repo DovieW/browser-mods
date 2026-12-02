@@ -104,6 +104,37 @@ export function registerRdpHelper() {
     );
   };
 
+  async function downloadPreferences(
+    portal: Portal,
+    id: number,
+    url: string,
+    run: Run | undefined,
+    checkFocus = true,
+  ) {
+    const live = await loadRdpPreferences();
+    if (
+      !live.enabled ||
+      live.autoDownload === false ||
+      (live.downloadAfterFlow !== false &&
+        run?.phase !== "ready" &&
+        run?.phase !== "waiting") ||
+      live.portal?.origin !== portal.origin ||
+      live.portal.path !== portal.path ||
+      live.portal.desktop !== portal.desktop ||
+      !(await permitted(portal))
+    )
+      return;
+    const tab = await chrome.tabs.get(id).catch(() => null);
+    if (tab?.url !== url || tab.pendingUrl) return;
+    if (
+      checkFocus &&
+      live.pauseDownloadWhenInactive !== false &&
+      (!tab.active || !(await chrome.windows.get(tab.windowId)).focused)
+    )
+      return;
+    return live;
+  }
+
   async function runMicrosoftAutofill(
     id: number,
     url: string,
@@ -430,16 +461,22 @@ export function registerRdpHelper() {
       }
       if (
         ownedTabs.has(id) &&
-        (!address || !isMicrosoftSignIn(address)) &&
+        (!address ||
+          !isMicrosoftSignIn(address) ||
+          microsoftRun?.phase === "ready") &&
         (await currentUrl(id)) === url
       )
         await clear(id);
       return;
     }
-    if (!(await focusedPage(id, url))) return;
-    if (!(await permitted(portal))) return;
-
     const previous = await readRdpRun(id);
+    if (address.pathname === portal.path) {
+      await handleDesktopPage(portal, id, url, previous);
+      return;
+    }
+    if (previous?.phase === "ready" && (await currentUrl(id)) === url)
+      await clear(id);
+    if (!(await focusedPage(id, url)) || !(await permitted(portal))) return;
     if (
       address.pathname === "/vdesk/hangup.php3" ||
       (address.pathname === "/my.logout.php3" &&
@@ -464,26 +501,69 @@ export function registerRdpHelper() {
       return;
     }
 
-    if (address.pathname !== portal.path) {
-      if (previous?.phase === "waiting") {
-        await write(id, { ...waiting, phase: "stopped" });
+    if (previous?.phase === "waiting")
+      await write(id, { ...previous, phase: "stopped" });
+  }
+
+  async function handleDesktopPage(
+    portal: Portal,
+    id: number,
+    url: string,
+    previous: Run | undefined,
+  ) {
+    let run = previous;
+    const live = await downloadPreferences(portal, id, url, run, false);
+    if (!live) {
+      if (
+        (run?.phase === "waiting" || run?.phase === "ready") &&
+        (await loadRdpPreferences()).autoDownload === false &&
+        (await currentUrl(id)) === url
+      )
+        await write(id, { ...run, phase: "stopped" });
+      return;
+    }
+    if (run?.phase === "waiting") {
+      const visit = await result(id, inspectPortal, [portal, url, "identify"]);
+      if (visit?.result === "ready" && visit.documentId) {
+        run = { ...run, phase: "ready", desktopDocumentId: visit.documentId };
+        await write(id, run);
+      } else if (live.downloadAfterFlow !== false) {
+        if (visit?.documentId) await write(id, { ...run, phase: "stopped" });
+        return;
       }
+    }
+    const pendingRun = run;
+    const canInspect = await downloadPreferences(portal, id, url, pendingRun);
+    if (!canInspect) return;
+    const page = await result(
+      id,
+      inspectPortal,
+      [portal, url, "inspect"],
+      canInspect.downloadAfterFlow !== false
+        ? pendingRun?.desktopDocumentId
+        : undefined,
+    );
+    const current = await downloadPreferences(portal, id, url, pendingRun);
+    if (!current || !page?.documentId) return;
+    if (
+      current.downloadAfterFlow !== false &&
+      page.documentId !== pendingRun?.desktopDocumentId
+    )
+      return;
+    if (page.result !== "ready") {
+      await write(id, { ...pendingRun, phase: "stopped" });
       return;
     }
-    const page = await result(id, inspectPortal, [portal, url, "inspect"]);
-    if (!(await stillEnabled(portal, id, url))) return;
-    if (page?.result !== "ready") {
-      await write(id, { ...waiting, phase: "stopped" });
-      return;
-    }
+    const waiting: Run =
+      pendingRun?.phase === "ready" ? pendingRun : { phase: "waiting" };
 
     // Downloads have no tab ID. Allow only one outstanding request for the portal.
     downloadQueue = downloadQueue
       .catch(() => {})
       .then(async () => {
-        if (!(await stillEnabled(portal, id, url))) return;
+        if (!(await downloadPreferences(portal, id, url, pendingRun))) return;
         const connected = await remoteDesktopIsActive();
-        if (!(await stillEnabled(portal, id, url))) return;
+        if (!(await downloadPreferences(portal, id, url, pendingRun))) return;
         const latest = await readRdpRun(id);
         if (
           latest?.phase === "requested" &&
@@ -508,7 +588,7 @@ export function registerRdpHelper() {
           !(latest.phase === "connected" && connected === false) &&
           (latest.phase === "requested" ||
             latest.phase === "downloaded" ||
-            latest.desktopDocumentId)
+            (latest.desktopDocumentId && latest.phase !== "ready"))
         ) {
           const visit = await result(id, isFreshPortalVisit, []);
           if (!visit?.result || visit.documentId === latest.desktopDocumentId)
@@ -534,15 +614,23 @@ export function registerRdpHelper() {
           ...(page.documentId ? { desktopDocumentId: page.documentId } : {}),
         };
         await write(id, requested);
-        if (!(await stillEnabled(portal, id, url))) {
-          if ((await currentUrl(id)) === url && !(await focusedPage(id, url)))
-            await write(id, waiting);
+        const allowed = await downloadPreferences(portal, id, url, pendingRun);
+        if (
+          !allowed ||
+          (allowed.downloadAfterFlow !== false &&
+            pendingRun?.desktopDocumentId !== page.documentId)
+        ) {
+          if ((await currentUrl(id)) === url) await write(id, waiting);
           return;
         }
+        const action =
+          allowed.pauseDownloadWhenInactive === false
+            ? "download-in-background"
+            : "download";
         const download = await result(
           id,
           inspectPortal,
-          [portal, url, "download"],
+          [portal, url, action],
           page.documentId,
         );
         if (download?.result === "paused") await write(id, waiting);
