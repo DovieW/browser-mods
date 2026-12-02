@@ -89,6 +89,12 @@ Detect whether the rendered page is already dark using local checks. When an unf
 
 Verify that the page switches to its native dark theme before saving a reusable site rule. Apply verified rules on future visits without another model call, and revisit discovery when a site changes. Evaluate the first-visit delay, what page data discovery needs, and how to keep automated actions scoped to theme settings.
 
+### Use Dark Reader as a fallback for very bright pages
+
+Keep Dark Reader's **Enabled by default** option off. Detect very bright pages locally and consider Dark Reader when the site's own dark mode is unavailable or could not be enabled. Prototype having the desktop helper send the configured **Alt+Shift+E** shortcut to Dark Reader's **Toggle current site** command, with a focus and tab check before sending it.
+
+Dark Reader's site toggle adds or removes the host from its enabled list in this mode. Both its enabled and disabled lists can sync through browser storage when **Synchronize settings** is enabled. Verify how to respect manual exclusions and recognize an existing rule so automation cannot accidentally toggle a site back off or undo a synced preference. [Dark Reader site toggling](https://darkreader.org/tips/configure-toggle-automation/) · [Toggle implementation](https://github.com/darkreader/darkreader/blob/main/src/background/extension.ts#L2810) · [Settings storage](https://github.com/darkreader/darkreader/blob/main/src/background/user-storage.ts)
+
 ### Detect WebMCP tools on a page
 
 When a page exposes WebMCP tools, show a small on-page popup. **Dismiss** hides it for the current visit. **Never show again** remembers the choice for that site. **Show more details** opens a Chrome sidebar listing the tools available to that page, with their names, descriptions, and inputs where available.
