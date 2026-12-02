@@ -1,0 +1,541 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+async function until(read, predicate, reason, timeout = 8_000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const value = await read();
+    if (predicate(value)) return value;
+    await new Promise((resolve) => setTimeout(resolve, 45));
+  }
+  throw Error(reason);
+}
+
+async function select(page, label, option) {
+  await page.getByRole("combobox", { name: label, exact: true }).click();
+  await page
+    .getByRole("option", { name: option, exact: typeof option === "string" })
+    .click();
+}
+
+async function saveCleanup(options, base) {
+  await options.getByRole("button", { name: "Add query cleanup" }).click();
+  await select(options, "URL rule match type", "URL prefix");
+  await options.getByLabel("Matching URL").fill(base + "/clean");
+  await options
+    .getByLabel("Parameter names to remove")
+    .fill("utm_source, keep");
+  await options.getByLabel("Parameter names to keep").fill("keep");
+  await options.getByRole("button", { name: "Save URL rule" }).click();
+  await options.getByText("URL rule saved.").waitFor();
+}
+
+async function saveRedirect(options, source, destination) {
+  await options.getByRole("button", { name: "Add redirect" }).click();
+  await select(options, "URL rule match type", "Exact URL");
+  await options.getByLabel("Matching URL").fill(source);
+  await options.getByLabel("Destination URL").fill(destination);
+  await options.getByRole("button", { name: "Save URL rule" }).click();
+}
+
+async function capture(page, name) {
+  const directory = process.env.MODS_ROADMAP_SCREENSHOTS;
+  if (!directory) return;
+  await fs.mkdir(directory, { recursive: true });
+  await page.screenshot({ path: path.join(directory, name + ".png") });
+}
+
+(async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mods-roadmap-"));
+  const hits = new Map();
+  const server = http.createServer((request, response) => {
+    hits.set(request.url, (hits.get(request.url) ?? 0) + 1);
+    const url = new URL(request.url, "http://fixture.test");
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
+    response.setHeader("Cache-Control", "no-store");
+    response.end(`<title>${url.pathname.slice(1) || "fixture"}</title>
+      <a href="/opened" target="_blank">Open another tab</a>
+      <p id="term">alpha</p><p>alpha Alpha alphabet</p>`);
+  });
+  let context;
+  try {
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const extension = path.join(root, "extension");
+    await fs.cp(
+      process.env.SHORTCUTS_TEST_EXTENSION || ".output/chrome-mv3",
+      extension,
+      { recursive: true },
+    );
+    // Headless Chrome can't approve the permission dialog. Only this fixture
+    // grants site and bookmark access ahead of time.
+    const manifestFile = path.join(extension, "manifest.json");
+    const manifest = JSON.parse(await fs.readFile(manifestFile, "utf8"));
+    manifest.host_permissions = ["*://127.0.0.1/*", "https://chatgpt.com/*"];
+    manifest.optional_permissions = manifest.optional_permissions.filter(
+      (permission) => permission !== "bookmarks",
+    );
+    manifest.permissions.push("bookmarks");
+    await fs.writeFile(manifestFile, JSON.stringify(manifest));
+    context = await chromium.launchPersistentContext(
+      path.join(root, "profile"),
+      {
+        channel: "chromium",
+        headless: true,
+        viewport: { width: 1280, height: 880 },
+        args: [
+          `--disable-extensions-except=${extension}`,
+          `--load-extension=${extension}`,
+        ],
+      },
+    );
+    context.setDefaultTimeout(9_000);
+    await context.route("https://chatgpt.com/**", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<title>Chat fixture</title><form id="composer-background"><textarea id="prompt-textarea"></textarea><button type="button" id="compose" data-testid="send-button">Send</button></form>`,
+      }),
+    );
+    const worker =
+      context.serviceWorkers()[0] ||
+      (await context.waitForEvent("serviceworker"));
+    const id = new URL(worker.url()).host;
+    const ext = `chrome-extension://${id}/`;
+    const options = await context.newPage();
+    const routeOptions = (page, control) =>
+      options.goto(
+        ext +
+          "options.html#" +
+          encodeURIComponent(control ? `${page}|${control}` : page),
+      );
+    const routes = async () =>
+      worker.evaluate(() => chrome.declarativeNetRequest.getDynamicRules());
+    const scripts = async () =>
+      worker.evaluate(() => chrome.scripting.getRegisteredContentScripts());
+    const findTabs = (url) =>
+      worker.evaluate((url) => chrome.tabs.query({ url }), url);
+    const waitTab = (url) =>
+      until(
+        () => findTabs(url),
+        (tabs) => tabs.some((tab) => tab.status === "complete"),
+        `Tab for ${url} did not finish`,
+      );
+    const openTab = (url) =>
+      worker.evaluate((url) => chrome.tabs.create({ url, active: false }), url);
+
+    assert.equal((await routes()).length, 0);
+    assert.ok(
+      !(await scripts()).some(({ id }) =>
+        /selection-highlight|chatgpt-activity|link-opening-rules/.test(id),
+      ),
+    );
+    await routeOptions("URL rules");
+    await saveCleanup(options, base);
+    const example =
+      base + "/clean?keep=one&utm_source=A%2BB&keep=two%2b&space=a+b";
+    const stripped = base + "/clean?keep=one&keep=two%2b&space=a+b";
+    await options.getByLabel("Example URL").fill(example);
+    await options.getByRole("button", { name: "Preview URL result" }).click();
+    await options.getByText(stripped, { exact: true }).waitFor();
+    await saveRedirect(options, base + "/from", example);
+    await options.getByText("URL rule saved.").waitFor();
+    const linkPage = await context.newPage();
+    await linkPage.goto(base + "/from");
+    assert.equal(linkPage.url(), stripped);
+    assert.equal(hits.get("/from") ?? 0, 0);
+    assert.equal(
+      hits.get("/clean?keep=one&utm_source=A%2BB&keep=two%2b&space=a+b") ?? 0,
+      0,
+    );
+    await saveRedirect(options, stripped, base + "/from");
+    await options
+      .getByRole("alert")
+      .filter({ hasText: "could loop" })
+      .waitFor();
+    await options.getByRole("button", { name: "Cancel", exact: true }).click();
+    await capture(options, "url-rules-desktop");
+    await options.setViewportSize({ width: 450, height: 780 });
+    assert.ok(
+      await options.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await capture(options, "url-rules-narrow");
+    await options.setViewportSize({ width: 1280, height: 880 });
+    await options
+      .getByRole("button", { name: `Disable ${base}/from`, exact: true })
+      .click();
+    await options
+      .getByRole("button", { name: `Enable ${base}/from`, exact: true })
+      .waitFor();
+    await linkPage.goto(base + "/from");
+    assert.equal(linkPage.url(), base + "/from");
+    await options.getByRole("button", { name: "Add query cleanup" }).click();
+    await select(options, "URL rule match type", "URL prefix");
+    await options.getByLabel("Matching URL").fill(base + "/drop-query");
+    await select(options, "Query cleanup mode", "Entire query string");
+    await options.getByRole("button", { name: "Save URL rule" }).click();
+    await options.getByText("URL rule saved.").waitFor();
+    await linkPage.goto(base + "/drop-query?a=1&b=two");
+    assert.equal(linkPage.url(), base + "/drop-query");
+    console.log(
+      "PASS redirect, named parameter stripping, preview, loop rejection and disable",
+    );
+
+    await routeOptions("Link opening rules");
+    await options.getByLabel("Source site hostname").fill("127.0.0.1");
+    await options.getByRole("button", { name: "Save site override" }).click();
+    await until(
+      scripts,
+      (items) =>
+        items.some(({ id }) => id === "browser-mods-link-opening-rules"),
+      "Background rules were not registered",
+    );
+    await linkPage.goto(base + "/opener");
+    await linkPage.bringToFront();
+    const opened = context.waitForEvent("page");
+    await linkPage.getByRole("link", { name: "Open another tab" }).click();
+    const background = await opened;
+    await background.waitForURL(base + "/opened");
+    assert.equal((await waitTab(base + "/opened"))[0].active, false);
+    assert.equal((await waitTab(base + "/opener"))[0].active, true);
+    await options
+      .getByRole("button", { name: "Remove override for 127.0.0.1" })
+      .click();
+    await until(
+      scripts,
+      (items) =>
+        !items.some(({ id }) => id === "browser-mods-link-opening-rules"),
+      "Background rules remained registered after teardown",
+    );
+    console.log(
+      "PASS per-site background tab opening preserves focus and unregisters on removal",
+    );
+
+    const scheduled = await openTab(base + "/scheduled");
+    await waitTab(base + "/scheduled");
+    await routeOptions("Tab Discarder", "tab-reload-actions");
+    await options
+      .getByRole("searchbox", { name: "Title contains" })
+      .fill("scheduled");
+    let row = options.getByRole("checkbox", { name: "Select scheduled" });
+    await row.check();
+    await options.getByRole("button", { name: "Reload selected" }).click();
+    await options.getByText("1 queued for reload.", { exact: true }).waitFor();
+    await until(
+      async () => hits.get("/scheduled"),
+      (count) => count >= 2,
+      "Reload did not send a second request",
+    );
+    assert.equal((await waitTab(base + "/scheduled"))[0].active, false);
+    await row.check();
+    await options.getByRole("button", { name: "Activate selected" }).click();
+    await until(
+      () => findTabs(base + "/scheduled"),
+      (tabs) => tabs[0]?.active,
+      "Selected tab did not activate",
+    );
+    await options.bringToFront();
+    await options.getByLabel("Refresh interval (seconds)").fill("30");
+    await options
+      .getByRole("button", { name: "Schedule selected tab" })
+      .click();
+    await options.getByText("1 scheduled tab.", { exact: true }).waitFor();
+    const initialLoads = hits.get("/scheduled");
+    assert.ok(
+      await worker.evaluate(() => chrome.alarms.get("mods.tabRefresh")),
+    );
+    await capture(options, "tab-actions");
+
+    const copies = await Promise.all([
+      openTab(base + "/duplicate"),
+      openTab(base + "/duplicate"),
+      openTab(base + "/duplicate"),
+    ]);
+    await until(
+      () => findTabs(base + "/duplicate"),
+      (tabs) =>
+        tabs.length === 3 && tabs.every(({ status }) => status === "complete"),
+      "Duplicate fixture tabs did not load",
+    );
+    await routeOptions("Tab Discarder", "duplicate-tabs");
+    await options
+      .getByRole("searchbox", { name: "Title contains" })
+      .fill("duplicate");
+    await options
+      .getByRole("checkbox", { name: "Select duplicate", exact: true })
+      .first()
+      .waitFor();
+    await options.getByRole("button", { name: "Select all eligible" }).click();
+    await options
+      .getByRole("button", { name: "Close selected duplicates…" })
+      .click();
+    assert.equal((await findTabs(base + "/duplicate")).length, copies.length);
+    await options.getByRole("button", { name: "Confirm closing tabs" }).click();
+    await options.getByText("2 closed.", { exact: true }).waitFor();
+    assert.equal((await findTabs(base + "/duplicate")).length, 1);
+    console.log(
+      "PASS reload preserves focus, activation focuses its tab, and duplicate cleanup keeps a copy",
+    );
+
+    const folderId = await worker.evaluate(async () => {
+      const [bookmarks] = await chrome.bookmarks.getTree();
+      return (
+        await chrome.bookmarks.create({
+          parentId: bookmarks.children[0].id,
+          title: "Roadmap Saves",
+        })
+      ).id;
+    });
+    await routeOptions("Quick Bookmark");
+    await select(options, "Instant Bookmark folder", /Roadmap Saves/);
+    await options.getByText("Instant Bookmark folder saved.").waitFor();
+    const controls = await context.newPage();
+    await controls.goto(ext + "popup.html");
+    await linkPage.bringToFront();
+    for (let i = 0; i < 2; i++) {
+      const saved = await controls.evaluate(() =>
+        chrome.runtime.sendMessage({
+          target: "background",
+          type: "run-command",
+          command: "instant-bookmark",
+        }),
+      );
+      assert.deepEqual(saved, { ok: true });
+    }
+    const bookmarks = await worker.evaluate(
+      (folder) => chrome.bookmarks.getChildren(folder),
+      folderId,
+    );
+    assert.deepEqual(
+      bookmarks.map(({ url }) => url),
+      [base + "/opener"],
+    );
+    console.log(
+      "PASS Instant Bookmark saves to the chosen folder and repeated saves keep one bookmark",
+    );
+
+    const groupFixture = await worker.evaluate(async (site) => {
+      const first = await chrome.tabs.create({
+        url: site + "/first-group",
+        active: false,
+      });
+      const secondWindow = await chrome.windows.create({
+        url: [site + "/outside-group", site + "/next-group"],
+        focused: false,
+      });
+      const next = (
+        await chrome.tabs.query({ windowId: secondWindow.id })
+      ).find(({ index }) => index === 1);
+      const firstGroup = await chrome.tabs.group({
+        tabIds: [first.id],
+        createProperties: { windowId: first.windowId },
+      });
+      const nextGroup = await chrome.tabs.group({
+        tabIds: [next.id],
+        createProperties: { windowId: secondWindow.id },
+      });
+      await chrome.tabGroups.update(firstGroup, { title: "Release Notes" });
+      await chrome.tabGroups.update(nextGroup, { title: "Release Notes" });
+      return { firstGroup, nextGroup, secondWindow: secondWindow.id };
+    }, base);
+    async function groupPicker() {
+      const panel = await context.newPage();
+      await worker.evaluate(() =>
+        chrome.storage.session.set({ "mods.palette.open": true }),
+      );
+      await panel.goto(ext + "popup.html");
+      await panel
+        .getByRole("combobox", { name: "Search Browser Mods" })
+        .fill("Find tab groups");
+      await panel.getByRole("option", { name: /Find tab groups/ }).click();
+      await panel.getByRole("combobox", { name: "Search groups" }).fill("rln");
+      await panel
+        .getByRole("option", {
+          name: /Jump to Release Notes.*Possible duplicate/,
+        })
+        .last()
+        .waitFor();
+      assert.equal(
+        await panel
+          .getByRole("option", {
+            name: /Jump to Release Notes.*Possible duplicate/,
+          })
+          .count(),
+        2,
+      );
+      return panel;
+    }
+    const jumpPicker = await groupPicker();
+    await capture(jumpPicker, "tab-groups");
+    await jumpPicker
+      .getByRole("option", { name: /Jump to Release Notes/ })
+      .last()
+      .click();
+    await until(
+      () =>
+        worker.evaluate(
+          (groupId) => chrome.tabs.query({ groupId }),
+          groupFixture.nextGroup,
+        ),
+      (tabs) => tabs.some(({ active }) => active),
+      "Group jump did not activate a member",
+    );
+    assert.equal(
+      await worker.evaluate(
+        async (id) => (await chrome.windows.get(id)).focused,
+        groupFixture.secondWindow,
+      ),
+      true,
+    );
+    const newTabPicker = await groupPicker();
+    await newTabPicker
+      .getByRole("option", { name: /Open new tab in Release Notes/ })
+      .first()
+      .click();
+    await until(
+      () =>
+        worker.evaluate(
+          (groupId) => chrome.tabs.query({ groupId }),
+          groupFixture.firstGroup,
+        ),
+      (tabs) =>
+        tabs.length === 2 &&
+        tabs.some(
+          ({ active, url }) => active && url.startsWith("chrome://newtab"),
+        ),
+      "New tab was not placed in the group",
+    );
+    console.log(
+      "PASS fuzzy cross-window group search, duplicate flags, jump and open in group",
+    );
+
+    await routeOptions("Selection highlighting");
+    await options
+      .getByRole("checkbox", { name: "Enable selection highlighting" })
+      .check();
+    await options.getByLabel("Sites to highlight on").fill("127.0.0.1");
+    await options.getByRole("checkbox", { name: "Match whole words" }).check();
+    await options.getByRole("checkbox", { name: "Match case" }).check();
+    await options
+      .getByRole("button", { name: "Save highlighting settings" })
+      .click();
+    await options.getByText(/Selection highlighting applies/).waitFor();
+    await linkPage.goto(base + "/highlight");
+    await linkPage.bringToFront();
+    await linkPage.evaluate(() => {
+      const range = new Range();
+      range.selectNodeContents(document.querySelector("#term"));
+      const selected = document.getSelection();
+      selected.removeAllRanges();
+      selected.addRange(range);
+    });
+    const highlight = "dovies-browser-mods-selection";
+    await linkPage.waitForFunction(
+      (name) => CSS.highlights.get(name)?.size === 2,
+      highlight,
+    );
+    assert.equal(
+      await linkPage.evaluate(() => document.getSelection().toString()),
+      "alpha",
+    );
+    await linkPage.evaluate(() =>
+      document.body.append(
+        Object.assign(document.createElement("p"), {
+          textContent: "another alpha",
+        }),
+      ),
+    );
+    await linkPage.waitForFunction(
+      (name) => CSS.highlights.get(name)?.size === 3,
+      highlight,
+    );
+    await options
+      .getByRole("checkbox", { name: "Enable selection highlighting" })
+      .uncheck();
+    await options
+      .getByRole("button", { name: "Save highlighting settings" })
+      .click();
+    await linkPage.waitForFunction(
+      (name) => !CSS.highlights.has(name),
+      highlight,
+    );
+    console.log(
+      "PASS CSS selection highlighting preserves text and updates and clears on disable",
+    );
+
+    const chat = await context.newPage();
+    const otherChat = await context.newPage();
+    await chat.goto("https://chatgpt.com/c/roadmap-one");
+    await otherChat.goto("https://chatgpt.com/c/roadmap-two");
+    await routeOptions("ChatGPT tabs");
+    const activityToggle = { name: "Show when ChatGPT is responding" };
+    await options.getByRole("checkbox", activityToggle).click();
+    await options
+      .getByRole("checkbox", { ...activityToggle, checked: true })
+      .waitFor();
+    const generation = (page, testId) =>
+      page
+        .locator("#compose")
+        .evaluate(
+          (node, value) => node.setAttribute("data-testid", value),
+          testId,
+        );
+    await generation(chat, "stop-button");
+    await chat.waitForFunction(() => document.title === "◌ Chat fixture");
+    assert.equal(await otherChat.title(), "Chat fixture");
+    await chat.evaluate(() => {
+      document.title = "New conversation name";
+    });
+    await chat.waitForFunction(
+      () => document.title === "◌ New conversation name",
+    );
+    await generation(chat, "send-button");
+    await chat.waitForFunction(
+      () => document.title === "New conversation name",
+    );
+    await generation(chat, "stop-generating-button");
+    await chat.waitForFunction(
+      () => document.title === "◌ New conversation name",
+    );
+    await options.getByRole("checkbox", activityToggle).click();
+    await chat.waitForFunction(
+      () => document.title === "New conversation name",
+    );
+    console.log(
+      "PASS background ChatGPT indicator, independent tabs, title restoration and teardown",
+    );
+
+    await until(
+      async () => hits.get("/scheduled"),
+      (count) => count > initialLoads,
+      "The real Chrome alarm did not reload its scheduled tab",
+      44_000,
+    );
+    await routeOptions("Tab Discarder", "tab-refresh-schedules");
+    assert.ok(await worker.evaluate((id) => chrome.tabs.get(id), scheduled.id));
+    await options
+      .getByRole("button", { name: `Stop refreshing ${base}/scheduled` })
+      .click();
+    await options.getByText("No scheduled tabs.").waitFor();
+    assert.equal(
+      await worker.evaluate(() => chrome.alarms.get("mods.tabRefresh")),
+      undefined,
+    );
+    console.log(
+      "PASS a real Chrome alarm refreshes the selected tab and Stop clears the alarm",
+    );
+  } finally {
+    await context?.close();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    await fs.rm(root, { recursive: true, force: true });
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

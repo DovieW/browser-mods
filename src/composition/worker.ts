@@ -1,4 +1,7 @@
-import { performBookmark } from "../features/quick-bookmark/public";
+import {
+  createInstantBookmark,
+  performBookmark,
+} from "../features/quick-bookmark/public";
 import {
   authorizeLauncher,
   openPalette,
@@ -17,7 +20,11 @@ import { createActionLog } from "../platform/chrome/action-log";
 import { createContextService } from "../platform/chrome/context";
 import { commandError, commandErrorCode } from "../core/actions/errors";
 import { createPerformance } from "../features/performance/public";
-import { createTabs, matchesPopupDiscardScope } from "../features/tabs/public";
+import {
+  actOnGroup,
+  createTabs,
+  matchesPopupDiscardScope,
+} from "../features/tabs/public";
 import { createFullPage, createClipboard } from "../features/clipboard/public";
 import { createMedia } from "../features/media/public";
 import { internalCommandId, type CommandId } from "../core/actions/catalog";
@@ -32,6 +39,7 @@ const sourceSensitiveCommands = [
   "copy-full-page-screenshot",
   "copy-full-page-fast",
   "copy-full-page-scroll",
+  "instant-bookmark",
 ];
 
 export function createWorker(chrome: BrowserPort, customNewTab = false) {
@@ -115,6 +123,7 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
       return performance.profile(source ?? active);
     },
     "save-bookmark": () => openPalette(chrome, "folders"),
+    "instant-bookmark": createInstantBookmark(chrome),
     "open-bookmark": () => openPalette(chrome, "bookmarks"),
     "duplicate-tab": duplicateTabs,
     "discard-tabs": discardTabs,
@@ -337,6 +346,29 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
           regularWindow = !incognito;
           const result = await tabs.discardBatch(plan, incognito);
           respond({ ok: true, result });
+          return;
+        }
+        if (message.type === "tab-group-action") {
+          if (
+            !isLauncher &&
+            sender.url?.split(/[?#]/, 1)[0] !==
+              chrome.runtime.getURL("popup.html")
+          )
+            throw commandError("invalid_target");
+          if ((await readPreferences()).disabled.includes("Tabs"))
+            throw commandError("action_failed");
+          const { window } = await commandContext();
+          if (sender.tab && sender.tab.incognito !== window.incognito)
+            throw commandError("invalid_target");
+          regularWindow = !window.incognito;
+          await actOnGroup(
+            chrome,
+            message.groupId,
+            message.windowId,
+            message.action,
+            window.incognito,
+          );
+          respond({ ok: true });
           return;
         }
         if (message.type === "run-command") {

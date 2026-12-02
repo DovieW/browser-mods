@@ -31,6 +31,7 @@ import {
   type Preferences,
 } from "../domain/preferences";
 import { workspaceBrowser, type WorkspacePort } from "../adapters/browser";
+import { useGroupPicker } from "./group-picker";
 
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "Could not complete this action.";
@@ -65,6 +66,12 @@ function App({
   const [libraryRevision, setLibraryRevision] = useState(0);
   const bookmarkScope = isBookmarkScope(scope) ? scope : undefined;
   const bookmarksEnabled = !prefs.disabled.includes("Bookmarks");
+  const groupsEnabled = !prefs.disabled.includes("Tabs");
+  const groupPicker = useGroupPicker(
+    scope === "groups" && groupsEnabled,
+    query,
+    port,
+  );
   const [busy, setBusy] = useState(false);
   const [current, setCurrent] = useState<
     Awaited<ReturnType<WorkspacePort["currentTab"]>>
@@ -166,7 +173,10 @@ function App({
   }, [ready, palette]);
   useEffect(() => {
     let alive = true;
-    if ((prefs.searchMode === "everything" && query) || scope === "tabs")
+    if (
+      (!scope && prefs.searchMode === "everything" && query) ||
+      scope === "tabs"
+    )
       void port
         .tabs()
         .then((t) => {
@@ -318,6 +328,21 @@ function App({
     .sort(byOrder);
   if (scope === "tabs") results = [];
   if (bookmarkScope) results = [];
+  if (scope === "groups") results = groupsEnabled ? groupPicker.results : [];
+  if (!scope && groupsEnabled)
+    results.push({
+      id: "find-tab-groups",
+      label: "Find tab groups",
+      description: "Search and open a Chrome tab group",
+      group: "Tabs",
+      stay: true,
+      run: () => {
+        setScope("groups");
+        setQuery("");
+        input.current?.focus();
+        return Promise.resolve();
+      },
+    });
   if (!scope && prefs.searchMode !== "commands")
     results.push(
       ...settings.map((s) => ({
@@ -397,7 +422,7 @@ function App({
     "save-bookmark": "add bookmark folder quick bookmark",
   };
   const terms = query.toLocaleLowerCase().trim().split(/\s+/);
-  if (!bookmarkScope)
+  if (!bookmarkScope && scope !== "groups")
     results = results.filter((r) =>
       terms.every((t) =>
         `${r.label} ${r.description ?? ""} ${r.id} ${workflow(r)} ${aliases[r.id] ?? ""}`
@@ -605,17 +630,21 @@ function App({
               </div>
               {!results.length && (
                 <p className="muted" role="status">
-                  {bookmarkScope
-                    ? !bookmarksEnabled
-                      ? "Quick Bookmark is disabled."
-                      : bookmarkLoading
-                        ? "Loading bookmarks…"
-                        : library
-                          ? "No matches."
-                          : "Allow bookmarks access to use this picker."
-                    : scope === "tabs"
-                      ? "No matching tabs."
-                      : "No matches. Try a shorter search."}
+                  {scope === "groups"
+                    ? groupsEnabled
+                      ? groupPicker.empty
+                      : "Enable Tabs & windows to use tab groups."
+                    : bookmarkScope
+                      ? !bookmarksEnabled
+                        ? "Quick Bookmark is disabled."
+                        : bookmarkLoading
+                          ? "Loading bookmarks…"
+                          : library
+                            ? "No matches."
+                            : "Allow bookmarks access to use this picker."
+                      : scope === "tabs"
+                        ? "No matching tabs."
+                        : "No matches. Try a shorter search."}
                 </p>
               )}
               {bookmarkScope === "bookmarks" && results.length > 0 && (

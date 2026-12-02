@@ -64,6 +64,25 @@ const LinkRulesSettings = lazy(async () => {
   const { LinkRulesSettings } = await import("../../link-rules/public-options");
   return { default: LinkRulesSettings };
 });
+const InstantBookmarkSettings = lazy(async () => {
+  const { InstantBookmarkSettings } =
+    await import("../../quick-bookmark/public-options");
+  return { default: InstantBookmarkSettings };
+});
+const UrlRulesSettings = lazy(async () => {
+  const { UrlRulesSettings } = await import("../../url-rules/public-options");
+  return { default: UrlRulesSettings };
+});
+const SelectionHighlightSettings = lazy(async () => {
+  const { SelectionHighlightSettings } =
+    await import("../../selection-highlight/public-options");
+  return { default: SelectionHighlightSettings };
+});
+const ChatgptActivitySettings = lazy(async () => {
+  const { ChatgptActivitySettings } =
+    await import("../../chatgpt-activity/public-options");
+  return { default: ChatgptActivitySettings };
+});
 
 export function Options({
   port,
@@ -626,6 +645,11 @@ export function Options({
                     </a>
                     .
                   </p>
+                  <Suspense
+                    fallback={<p role="status">Loading Instant Bookmark…</p>}
+                  >
+                    <InstantBookmarkSettings />
+                  </Suspense>
                 </>
               )}
               {page === "Screenshots" && (
@@ -709,6 +733,14 @@ export function Options({
                 ) : (
                   <Suspense fallback={<p role="status">Loading tabs…</p>}>
                     <TabDiscardPanel
+                      initialMode={
+                        control === "tab-refresh-schedules" ||
+                        control === "tab-reload-actions"
+                          ? "reload"
+                          : control === "duplicate-tabs"
+                            ? "duplicates"
+                            : "discard"
+                      }
                       sourceId={
                         Number(
                           new URLSearchParams(location.search).get("sourceTab"),
@@ -727,6 +759,27 @@ export function Options({
                 </Suspense>
               )}
               {page === "Middle-click search" && <MiddleClickSearchSettings />}
+              {page === "URL rules" && (
+                <Suspense fallback={<p role="status">Loading URL rules…</p>}>
+                  <UrlRulesSettings />
+                </Suspense>
+              )}
+              {page === "Selection highlighting" && (
+                <Suspense
+                  fallback={
+                    <p role="status">Loading selection highlighting…</p>
+                  }
+                >
+                  <SelectionHighlightSettings />
+                </Suspense>
+              )}
+              {page === "ChatGPT tabs" && (
+                <Suspense
+                  fallback={<p role="status">Loading ChatGPT tab settings…</p>}
+                >
+                  <ChatgptActivitySettings />
+                </Suspense>
+              )}
               {page === "Unicode domain warning" && <DomainWarningSettings />}
               {page === "RDP download helper" && (
                 <div id="rdp-settings" tabIndex={-1}>

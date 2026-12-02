@@ -164,6 +164,23 @@ export function workspaceBrowser() {
       });
       if (!succeeded(result)) throw Error("This tab is no longer available.");
     },
+    async groupAction(
+      groupId: number,
+      windowId: number,
+      action: "jump" | "new-tab",
+    ) {
+      const result: unknown = await chrome.runtime.sendMessage({
+        target: "background",
+        type: "tab-group-action",
+        groupId,
+        windowId,
+        action,
+      });
+      if (!succeeded(result))
+        throw Error(
+          "This tab group changed. Reopen the group picker and try again.",
+        );
+    },
     async bookmarks(query: string) {
       if (!(await chrome.permissions.contains({ permissions: ["bookmarks"] })))
         return [];

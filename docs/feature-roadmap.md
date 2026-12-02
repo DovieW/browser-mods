@@ -27,10 +27,10 @@ Complete the existing [migration backlog](migration.md), including [Instant Omni
 
 The selected-text web search and URL-opening workflow from [Middle Click to Search](https://github.com/DovieW/middle-click-search) is available under **Features → Middle-click search**. The [migration backlog](migration.md) tracks the remaining optional workflows.
 
-Add these workflows to the integration backlog:
+[Instant Bookmark](https://github.com/DovieW/instant-bookmark) and [Simple Tab Deduplicate](https://github.com/DovieW/simple-tab-deduplicate) shipped their first workflows in 0.9.0. Pick an Instant Bookmark destination under **Quick Bookmark**. Review duplicates under **Tab Discarder → Tab action**.
 
-- [Instant Bookmark](https://github.com/DovieW/instant-bookmark) for saving a bookmark directly from a keyboard shortcut. Plan how this works alongside Quick Bookmark's folder picker.
-- [Simple Tab Deduplicate](https://github.com/DovieW/simple-tab-deduplicate) for previewing duplicate tabs and choosing which ones to keep or close.
+The integration backlog includes these workflows.
+
 - [Dovie's Site Blocker](https://github.com/DovieW/dovies-site-blocker) for site blocking, saved reasons, and recognition of links to those sites.
 - [Copy Root Domain](https://github.com/DovieW/copy-domain) for copying a link's root domain from its context menu.
 - [Right Click B&H Search](https://github.com/DovieW/bh-search) for searching B&H from the context menu.
@@ -55,6 +55,8 @@ Full Page Screen Capture's public README says its Store release uses a private b
 
 ## Feature design and acceptance
 
+The [0.9.0 browsing workflows](decisions/2026-12-01-roadmap-browsing-workflows.md) cover background link opening, URL redirects and query stripping, reload and activation, scheduled refresh, open tab groups, tab deduplication, Instant Bookmark, selection highlighting, and the ChatGPT responding indicator. The decision records the shipped scope and the remaining browser constraints.
+
 ### Custom New Tab page
 
 Use the [quote collection](new-tab-quotes.md) when designing the Browser Mods New Tab page. Dovie's Theme uses “Accelerate.” in the vertical tab sidebar.
@@ -67,21 +69,21 @@ Decide the first AI workflows, audio capture approach for desktop apps, and supp
 
 ### Automatic URL redirects
 
-Add rules that send a matching page or URL to a chosen destination. Match an exact URL, a URL path prefix, or a domain with optional subdomains. Choose triggers per rule, including ordinary link clicks and direct navigation such as typing or pasting an address. Bookmark opens, back and forward navigation, reloads, and redirects initiated by websites are additional trigger candidates. Verify which triggers Chrome can reliably distinguish before offering them as separate options.
+**Implemented in 0.9.0** under **URL rules**. Match an exact address, a URL prefix, or a domain with optional subdomains. Preview and toggle each rule. More specific scopes take precedence, and rules that can loop are rejected.
 
-Review this alongside [Link opening rules](ui-interaction.md), which control where a link opens. Define precedence for overlapping rules, prevent redirect loops, and give each rule an on/off toggle. Pattern syntax and how to handle paths and query parameters remain open.
+Investigate per-rule trigger filters for link clicks, address-bar navigation, bookmarks, history, reloads and site redirects where Chrome can distinguish them reliably.
 
 ### Automatic URL stripping
 
-Apply enabled stripping rules automatically on every matching navigation by default. Give each rule its own URL scope (all sites, a domain with optional subdomains, a path prefix, or an exact URL), exceptions, and optional trigger filters shared with automatic redirects where Chrome can distinguish them reliably.
+**Implemented in 0.9.0** under **URL rules**. Remove named query parameters or the entire query from matching navigations. Rules support scope, domain exceptions and a local preview. Named rules can keep specific parameters.
 
-Let each rule choose what to remove, such as named query parameters, parameter names matching a prefix, the entire query string, the fragment, or specific path segments. Include a per-rule keep list for query parameters and a before-and-after preview. Preserve untouched components, including parameter order, duplicate values, and encoding. Define how stripping and redirect rules interact, and ensure that reapplying a rule to the cleaned URL leaves it stable.
+Revisit parameter-name prefixes, fragment and path stripping, and the trigger filters proposed for redirects.
 
 ### Keep newly opened tabs in the background
 
-Add an opt-in **Always open in background** default under [Link opening rules](ui-interaction.md). Keep the current tab selected when a website opens a new tab. Consider overrides by source site so users can enable protection on selected sites or let a site follow Chrome's normal behavior. Give explicit foreground actions and matching link-opening rules precedence over the default.
+**Implemented for ordinary links in 0.9.0** under [Link opening rules](ui-interaction.md). Enable it globally or for selected source sites. Explicit Chrome gestures and matching link-opening rules take precedence.
 
-Prototype links that request a new tab and tabs opened by page scripts. Verify which cases can keep focus on the original tab from the start, without a visible switch. Check that sign-in and payment windows still work and define any exceptions based on those tests.
+Investigate behavior for tabs opened by page scripts. Verify focus and sign-in and payment windows before extending the scope.
 
 ### Block injected scripts and content on selected pages
 
@@ -155,15 +157,13 @@ the clipboard for the handoff. [Desktop helper setup](../native/shortcut-helper/
 
 ### Indicate when a ChatGPT tab is responding
 
-Prototype an opt-in indicator for each ChatGPT tab while a response is still generating. Prefix the tab title with a quiet monochrome glyph such as `◌` and remove it when generation finishes, is stopped, or fails. Preserve the conversation title if ChatGPT renames it during generation. Chrome owns the native loading spinner, so use the title for the first version. [Chrome tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-update) · [HTML document title](https://html.spec.whatwg.org/multipage/dom.html#document.title)
-
-Verify a reliable generation signal from ChatGPT's own UI, such as the stop control, including in background tabs. Scope observation to ChatGPT while the feature is enabled and keep no conversation content. Test multiple chats responding independently and clear the indicator on navigation or disable.
+**Implemented in 0.9.0** under **ChatGPT tabs**. The opt-in indicator adds `◌` while a stop control is visible, including in background tabs. It preserves the conversation title and clears when the control disappears or the feature is disabled.
 
 ### Reload and activate selected tabs
 
-Consider extending Tab Discarder into a shared **Tab Actions** page. Reuse its filters and selection to reload loaded tabs, wake discarded tabs, or discard selected tabs. Offer a separate action to bring a chosen tab to the foreground so waking tabs in bulk can preserve focus.
+**Implemented in 0.9.0** under **Tab Discarder → Tab action → Reload or activate**. Reuse the existing filters to reload loaded tabs in place or activate one tab. Activating a discarded tab lets Chrome wake it.
 
-Keep these one-time actions distinct from scheduled refresh. Treat **Tab Actions** as a working name and preserve existing shortcut IDs if the page is renamed.
+Bulk wake stays on the roadmap after the background-reload probe for discarded tabs crashed Chromium.
 
 ### Protect against too many tabs loading at once
 
@@ -171,11 +171,13 @@ Add a configurable limit on simultaneous tab loads, defaulting to **5 tabs**, an
 
 During design, verify which load events can be counted reliably and how unloading interacts with restored sessions, foreground navigation, and tabs Chrome protects from discard.
 
+The 0.9.0 probe crashed Chromium while discarding a loading tab. Revisit with a way to defer loads before they start.
+
 ### Manage tab groups from the command palette
 
-List open Chrome tab groups across windows and add fuzzy search by group name in the command palette. Let the user jump to a group or open a new tab directly inside it. Flag possible duplicate groups for review using matching names or overlapping tab URLs. A duplicate flag leaves both groups intact.
+**Implemented for open groups in 0.9.0** with **Find tab groups** in the command palette. Fuzzy search covers open windows. Jump to a group, open a tab in it, or review flags for matching names and shared tab addresses.
 
-Revisit what Chrome exposes for saved groups that are closed or synced from another device, including whether the palette can list and reopen them. Prototype the open-group workflows with the documented group query and tab assignment APIs. [Chrome tab groups API](https://developer.chrome.com/docs/extensions/reference/api/tabGroups#method-query) · [Chrome group assignment](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-group)
+Revisit what Chrome exposes for saved groups that are closed or synced from another device, including whether the palette can list and reopen them. [Chrome tab groups API](https://developer.chrome.com/docs/extensions/reference/api/tabGroups#method-query) · [Chrome group assignment](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-group)
 
 ### Move the active tab across virtual desktops
 
@@ -237,6 +239,8 @@ Chrome tab capture suppresses the tab's normal local playback, so rerouting and 
 Sources: [toMono workflow](https://github.com/mihaimpop/toMono), [tab capture and audio playback](https://developer.chrome.com/docs/extensions/reference/api/tabCapture).
 
 ### IDN awareness, selection highlighting and refresh
+
+Selection highlighting and scheduled refresh shipped in 0.9.0. The [feature decision](decisions/2026-12-01-roadmap-browsing-workflows.md) records their matching, site access, and session behavior.
 
 Domain warnings operate on normalized hostname labels, including TLDs/subdomains, not text search over the whole URL. Use a maintained standards-based decoder for display; preserve ASCII/Punycode alongside Unicode. IDN is not itself evidence of phishing. Match allowlists exactly with explicit subdomain semantics. If the selected behavior requires a warning before the destination loads, prototype declarative main-frame interception and its permission/redirect rules. A notification after navigation must not be described as preventing page execution. No remote reputation calls or per-page DOM scan is needed for hostname detection.
 

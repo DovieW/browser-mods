@@ -1,5 +1,5 @@
 import { sourcePattern, type LinkRuleDraft } from "../domain/rules";
-import { grantsKey, readRouting, rulesKey } from "./storage";
+import { backgroundKey, grantsKey, readRouting, rulesKey } from "./storage";
 
 async function change(message: Record<string, unknown>) {
   const result: unknown = await chrome.runtime.sendMessage(message);
@@ -27,7 +27,12 @@ export const linkRulesOptions = {
       changes: Record<string, chrome.storage.StorageChange>,
       area: string,
     ) => {
-      if (area === "local" && (rulesKey in changes || grantsKey in changes))
+      if (
+        area === "local" &&
+        (rulesKey in changes ||
+          grantsKey in changes ||
+          backgroundKey in changes)
+      )
         update();
     };
     chrome.storage.onChanged.addListener(listener);
@@ -40,4 +45,9 @@ export const linkRulesOptions = {
   save: (id: string | null, draft: LinkRuleDraft) =>
     change({ type: "mods.linkRules.save", id, draft }),
   remove: (id: string) => change({ type: "mods.linkRules.remove", id }),
+  requestBackgroundAccess: (origin: string) =>
+    chrome.permissions.request({ origins: [origin] }),
+  saveBackground: (
+    update: { enabled: boolean } | { host: string; mode: boolean | null },
+  ) => change({ type: "mods.linkRules.background", change: update }),
 };

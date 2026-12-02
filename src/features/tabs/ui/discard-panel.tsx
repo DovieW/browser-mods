@@ -12,6 +12,11 @@ import { Checkbox } from "../../../ui/checkbox";
 import { Input } from "../../../ui/input";
 import { Select } from "../../../ui/select";
 import {
+  maxActionBatch,
+  type TabBatchAction,
+  type TabBatchResult,
+} from "../../../contracts/tab-actions";
+import {
   maxDiscardBatch,
   type DiscardOptions,
   type DiscardSummary,
@@ -26,10 +31,18 @@ import {
   discardProtection,
   matchesDiscardHostname,
 } from "../domain/discard";
+import {
+  duplicateCloseProtection,
+  duplicatesByAddress,
+} from "../domain/tab-actions";
+import { tabActionsOptions } from "../adapters/actions-options";
+import { RefreshSchedules } from "./refresh-schedules";
 
 type DiscardRow = {
   tab: Awaited<ReturnType<typeof loadDiscardTabs>>["tabs"][number];
-  reason: ReturnType<typeof discardProtection>;
+  reason:
+    | ReturnType<typeof discardProtection>
+    | ReturnType<typeof duplicateCloseProtection>;
 };
 const columns: ColumnDef<DiscardRow>[] = [
   { id: "title", accessorFn: ({ tab }) => tab.title || tab.url },
@@ -61,8 +74,10 @@ const protectionLabels = {
 
 export function TabDiscardPanel({
   sourceId,
+  initialMode = "discard",
 }: {
   sourceId: number | undefined;
+  initialMode?: "discard" | "reload" | "duplicates";
 }) {
   const [snapshot, setSnapshot] =
     useState<Awaited<ReturnType<typeof loadDiscardTabs>>>();
@@ -79,6 +94,18 @@ export function TabDiscardPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<DiscardSummary>();
+  const [mode, setMode] = useState(initialMode);
+  const [batchResult, setBatchResult] = useState<{
+    action: TabBatchAction;
+    result: TabBatchResult;
+  }>();
+  const [confirmClose, setConfirmClose] = useState(false);
+  const limit = mode === "discard" ? maxDiscardBatch : maxActionBatch;
+  useEffect(() => {
+    setMode(initialMode);
+    setChecked({});
+    setConfirmClose(false);
+  }, [initialMode]);
   useEffect(() => {
     let mounted = true;
     void loadDiscardTabs(sourceId)
@@ -91,7 +118,7 @@ export function TabDiscardPanel({
     return () => {
       mounted = false;
     };
-  }, [sourceId]);
+  }, [sourceId, mode]);
   const scope = useMemo(
     () => ({
       ...options,
@@ -108,8 +135,13 @@ export function TabDiscardPanel({
       .replace(/^\.+|\.+$/g, "");
     const url = filters.url.trim();
     const title = filters.title.trim().toLowerCase();
+    const duplicates =
+      mode === "duplicates"
+        ? duplicatesByAddress(snapshot?.tabs ?? [])
+        : undefined;
     return (snapshot?.tabs ?? []).flatMap<DiscardRow>((tab) => {
       if (
+        (duplicates && !duplicates.has(tab.url)) ||
         (filters.window === "current" && tab.windowId !== snapshot?.windowId) ||
         (!["all", "current"].includes(filters.window) &&
           String(tab.windowId) !== filters.window) ||
@@ -137,9 +169,15 @@ export function TabDiscardPanel({
             : tab.url.toLowerCase().includes(url.toLowerCase()))
       )
         return [];
-      return [{ tab, reason: discardProtection(tab, scope) }];
+      const reason =
+        mode === "duplicates"
+          ? duplicateCloseProtection(tab)
+          : mode === "discard"
+            ? discardProtection(tab, scope)
+            : "";
+      return [{ tab, reason }];
     });
-  }, [snapshot, filters, scope]);
+  }, [snapshot, filters, scope, mode]);
 
   const table = useReactTable<DiscardRow>({
     data: rows,
@@ -190,12 +228,15 @@ export function TabDiscardPanel({
   ) {
     setFilters((previous) => ({ ...previous, [key]: value }));
     setChecked({});
+    setConfirmClose(false);
     virtualizer.scrollToOffset(0);
   }
   async function refresh(discard = false) {
     if (busy) return;
     setBusy(true);
     setResult(undefined);
+    setBatchResult(undefined);
+    setConfirmClose(false);
     setError("");
     try {
       if (discard)
@@ -214,6 +255,29 @@ export function TabDiscardPanel({
       virtualizer.scrollToOffset(0);
     } catch (value) {
       failure(value);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function applyBatch(action: TabBatchAction) {
+    if (busy || !selected.length) return;
+    setBusy(true);
+    setResult(undefined);
+    setBatchResult(undefined);
+    setConfirmClose(false);
+    setError("");
+    try {
+      const tabs = selected
+        .filter(({ tab }) => action === "close-duplicates" || !tab.discarded)
+        .map(({ tab: { id, windowId, url } }) => ({ id, windowId, url }));
+      setBatchResult({
+        action,
+        result: await tabActionsOptions.batch(action, tabs),
+      });
+      setSnapshot(await loadDiscardTabs(sourceId));
+      setChecked({});
+    } catch (reason) {
+      failure(reason);
     } finally {
       setBusy(false);
     }
@@ -254,10 +318,61 @@ export function TabDiscardPanel({
   );
   return (
     <section aria-label="Tab Discarder">
-      <p className="muted">
-        Unload web pages from memory while keeping their tabs open. Unsaved work
-        can be lost when a discarded tab reloads.
-      </p>
+      <label
+        className="field"
+        id={
+          mode === "reload"
+            ? "tab-reload-actions"
+            : mode === "duplicates"
+              ? "duplicate-tabs"
+              : "tab-actions-mode"
+        }
+        tabIndex={-1}
+      >
+        Tab action
+        <Select
+          aria-label="Tab action"
+          value={mode}
+          disabled={busy}
+          options={[
+            ["discard", "Discard"],
+            ["reload", "Reload or activate"],
+            ["duplicates", "Review duplicates"],
+          ]}
+          onValueChange={(value) => {
+            if (
+              value !== "discard" &&
+              value !== "reload" &&
+              value !== "duplicates"
+            )
+              return;
+            setMode(value);
+            setChecked({});
+            setConfirmClose(false);
+            setResult(undefined);
+            setBatchResult(undefined);
+            virtualizer.scrollToOffset(0);
+          }}
+        />
+      </label>
+      {mode === "discard" && (
+        <p className="muted">
+          Unload web pages from memory while keeping their tabs open. Unsaved
+          work can be lost when a discarded tab reloads.
+        </p>
+      )}
+      {mode === "reload" && (
+        <p className="muted">
+          Reload selected loaded tabs in place. Activate a discarded tab to wake
+          it. Save unsaved changes before reloading.
+        </p>
+      )}
+      {mode === "duplicates" && (
+        <p className="muted">
+          Review tabs with identical addresses. Browser Mods keeps at least one
+          copy of each address and protects active, pinned and busy tabs.
+        </p>
+      )}
       <fieldset className="discard-filters" disabled={busy}>
         <legend>Filter tabs</legend>
         {select("Window", "window", [
@@ -306,31 +421,33 @@ export function TabDiscardPanel({
           ])}
         </div>
       </fieldset>
-      <fieldset className="discard-protections" disabled={busy}>
-        <legend>Allow discarding</legend>
-        {Object.entries(protectionLabels).map(([key, label]) => (
-          <label className="check" key={key}>
-            <Checkbox
-              checked={options[key as keyof typeof protectionLabels]}
-              disabled={busy}
-              onCheckedChange={(checked) => {
-                setOptions((previous) => ({
-                  ...previous,
-                  [key]: checked === true,
-                }));
-                setChecked({});
-              }}
-            />
-            {label}
-          </label>
-        ))}
-        {options.includeActive && (
-          <p className="muted">
-            Chrome keeps one active tab per window. If needed, Browser Mods
-            switches to another loaded tab or opens a blank tab.
-          </p>
-        )}
-      </fieldset>
+      {mode === "discard" && (
+        <fieldset className="discard-protections" disabled={busy}>
+          <legend>Allow discarding</legend>
+          {Object.entries(protectionLabels).map(([key, label]) => (
+            <label className="check" key={key}>
+              <Checkbox
+                checked={options[key as keyof typeof protectionLabels]}
+                disabled={busy}
+                onCheckedChange={(checked) => {
+                  setOptions((previous) => ({
+                    ...previous,
+                    [key]: checked === true,
+                  }));
+                  setChecked({});
+                }}
+              />
+              {label}
+            </label>
+          ))}
+          {options.includeActive && (
+            <p className="muted">
+              Chrome keeps one active tab per window. If needed, Browser Mods
+              switches to another loaded tab or opens a blank tab.
+            </p>
+          )}
+        </fieldset>
+      )}
       <label className="field discard-sort">
         Sort by
         <Select
@@ -354,7 +471,7 @@ export function TabDiscardPanel({
           onClick={() => {
             setChecked(
               Object.fromEntries(
-                eligible.slice(0, maxDiscardBatch).map(({ id }) => [id, true]),
+                eligible.slice(0, limit).map(({ id }) => [id, true]),
               ),
             );
           }}
@@ -365,26 +482,105 @@ export function TabDiscardPanel({
           disabled={busy || !selected.length}
           onClick={() => {
             setChecked({});
+            setConfirmClose(false);
           }}
         >
           Clear selection
         </button>
-        <button
-          disabled={busy || !selected.length}
-          onClick={() => void refresh(true)}
-        >
-          {busy ? "Working…" : `Discard selected (${selected.length})`}
-        </button>
+        {mode === "discard" && (
+          <button
+            disabled={busy || !selected.length}
+            onClick={() => void refresh(true)}
+          >
+            {busy ? "Working…" : `Discard selected (${selected.length})`}
+          </button>
+        )}
+        {mode === "reload" && (
+          <>
+            <button
+              disabled={busy || !selected.some(({ tab }) => !tab.discarded)}
+              onClick={() => void applyBatch("reload")}
+            >
+              Reload selected
+            </button>
+            <button
+              disabled={busy || selected.length !== 1}
+              onClick={() => {
+                const row = selected[0];
+                if (row) void showDiscardTab(row.tab).catch(failure);
+              }}
+            >
+              Activate selected
+            </button>
+          </>
+        )}
+        {mode === "duplicates" && (
+          <button
+            disabled={busy || !selected.length || confirmClose}
+            onClick={() => {
+              setConfirmClose(true);
+            }}
+          >
+            Close selected duplicates…
+          </button>
+        )}
         <button disabled={busy} onClick={() => void refresh()}>
           Refresh tab list
         </button>
       </div>
+      {confirmClose && (
+        <fieldset>
+          <legend>Close selected duplicate tabs?</legend>
+          <p>
+            This closes up to {selected.length} tabs and keeps one copy of each
+            address.
+          </p>
+          <div className="settings-actions">
+            <button
+              type="button"
+              onClick={() => void applyBatch("close-duplicates")}
+            >
+              Confirm closing tabs
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmClose(false);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </fieldset>
+      )}
       <p role="status">
         {rows.length} matching · {rows.length - discarded} loaded · {discarded}{" "}
         discarded · {eligible.length} eligible
       </p>
-      {eligible.length > maxDiscardBatch && (
-        <p className="muted">Select up to {maxDiscardBatch} tabs per batch.</p>
+      {eligible.length > limit && (
+        <p className="muted">Select up to {limit} tabs per batch.</p>
+      )}
+      {batchResult && (
+        <div role="status">
+          <p>
+            {batchResult.result.changed}{" "}
+            {batchResult.action === "close-duplicates"
+              ? "closed"
+              : "queued for reload"}
+            .
+          </p>
+          {Object.keys(batchResult.result.skipped).length > 0 && (
+            <ul>
+              {Object.entries(batchResult.result.skipped).map(
+                ([reason, count]) => (
+                  <li key={reason}>
+                    {reason} ({count})
+                  </li>
+                ),
+              )}
+            </ul>
+          )}
+        </div>
       )}
       {result && (
         <div role="status">
@@ -435,10 +631,11 @@ export function TabDiscardPanel({
                   disabled={
                     busy ||
                     !!reason ||
-                    (!row.getIsSelected() && selected.length >= maxDiscardBatch)
+                    (!row.getIsSelected() && selected.length >= limit)
                   }
                   onCheckedChange={(value) => {
                     row.toggleSelected(value === true);
+                    setConfirmClose(false);
                   }}
                 />
                 <button
@@ -457,13 +654,27 @@ export function TabDiscardPanel({
                       ? "This window"
                       : snapshot?.windows.get(tab.windowId)?.split(" — ")[0]}
                   {" · "}
-                  {reason || (tab.active ? "Active" : "Loaded")}
+                  {reason ||
+                    (tab.active
+                      ? "Active"
+                      : tab.discarded
+                        ? "Discarded"
+                        : "Loaded")}
                 </small>
               </li>
             );
           })}
         </ul>
       </div>
+      {mode === "reload" && !snapshot?.privateMode && (
+        <RefreshSchedules
+          tab={
+            selected.length === 1 && !selected[0]?.tab.discarded
+              ? selected[0]?.tab
+              : undefined
+          }
+        />
+      )}
     </section>
   );
 }

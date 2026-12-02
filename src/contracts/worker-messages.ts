@@ -8,6 +8,13 @@ type WorkerMessage =
   | { target: "background"; type: "run-command"; command: string }
   | {
       target: "background";
+      type: "tab-group-action";
+      groupId: number;
+      windowId: number;
+      action: "jump" | "new-tab";
+    }
+  | {
+      target: "background";
       type: "focus-tab" | "mute-tab" | "pause-tab";
       tabId: number;
     };
@@ -15,6 +22,13 @@ const runCommandMessage = z.object({
   target: z.literal("background"),
   type: z.literal("run-command"),
   command: z.string().check(z.maxLength(100)),
+});
+const groupMessage = z.object({
+  target: z.literal("background"),
+  type: z.literal("tab-group-action"),
+  groupId: z.int().check(z.minimum(0)),
+  windowId: z.int().check(z.minimum(0)),
+  action: z.literal(["jump", "new-tab"]),
 });
 
 export function parseWorkerMessage(value: unknown): WorkerMessage | null {
@@ -36,6 +50,10 @@ export function parseWorkerMessage(value: unknown): WorkerMessage | null {
   }
   if (value.type === "run-command") {
     const parsed = runCommandMessage.safeParse(value);
+    return parsed.success ? parsed.data : null;
+  }
+  if (value.type === "tab-group-action") {
+    const parsed = groupMessage.safeParse(value);
     return parsed.success ? parsed.data : null;
   }
   if (

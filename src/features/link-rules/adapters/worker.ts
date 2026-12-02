@@ -9,7 +9,19 @@ import {
   webUrl,
   type LinkRule,
 } from "../domain/rules";
-import { grantsKey, readRouting, resolveGrants, rulesKey } from "./storage";
+import {
+  backgroundGrant,
+  backgroundHost,
+  backgroundSitePattern,
+  readBackground,
+} from "../domain/background";
+import {
+  backgroundKey,
+  grantsKey,
+  readRouting,
+  resolveGrants,
+  rulesKey,
+} from "./storage";
 
 const scriptId = "browser-mods-link-opening-rules";
 const file = "link-rules.js";
@@ -71,9 +83,9 @@ export function registerLinkRules() {
     return result;
   }
 
-  async function reconcile(reinject = false) {
-    const { rules, grants: previous } = await readRouting();
-    const grants = await resolveGrants(rules);
+  async function reconcile(reinject = false, restoredSites: string[] = []) {
+    const { rules, grants: previous, background } = await readRouting();
+    const grants = await resolveGrants(rules, background);
     const matches = grants.includes(allWebsites) ? [allWebsites] : grants;
 
     const [registered] = await chrome.scripting.getRegisteredContentScripts({
@@ -107,8 +119,14 @@ export function registerLinkRules() {
           (pattern) =>
             !before.includes(allWebsites) && !before.includes(pattern),
         );
-    if (!newlyCovered.length) return;
-    const open = await chrome.tabs.query({ url: newlyCovered });
+    const targetsToRestore = restoredSites
+      .map(backgroundSitePattern)
+      .filter(
+        (pattern) => matches.includes(allWebsites) || matches.includes(pattern),
+      );
+    const covered = [...new Set([...newlyCovered, ...targetsToRestore])];
+    if (!covered.length) return;
+    const open = await chrome.tabs.query({ url: covered });
     const targets = open.flatMap(({ id, discarded, frozen }) =>
       id === undefined || discarded || frozen ? [] : [id],
     );
@@ -126,8 +144,8 @@ export function registerLinkRules() {
     }
   }
 
-  const schedule = (reinject = false) =>
-    void enqueue(() => reconcile(reinject)).catch(() => {
+  const schedule = (reinject = false, restoredSites: string[] = []) =>
+    void enqueue(() => reconcile(reinject, restoredSites)).catch(() => {
       console.error("Browser Mods: Could not apply link opening rules.");
     });
 
@@ -167,10 +185,44 @@ export function registerLinkRules() {
     return { ok: true };
   }
 
+  async function saveBackground(change: unknown) {
+    const { background } = await readRouting();
+    if (
+      change &&
+      typeof change === "object" &&
+      "enabled" in change &&
+      typeof change.enabled === "boolean"
+    ) {
+      background.enabled = change.enabled;
+    } else if (
+      change &&
+      typeof change === "object" &&
+      "host" in change &&
+      typeof change.host === "string" &&
+      "mode" in change
+    ) {
+      const host = backgroundHost(change.host);
+      if (
+        !host ||
+        (change.mode !== true && change.mode !== false && change.mode !== null)
+      )
+        return { error: "Enter a valid website hostname." };
+      background.sites = background.sites.filter((site) => site.host !== host);
+      if (change.mode !== null) {
+        if (background.sites.length === 100)
+          return { error: "You can save up to 100 site overrides." };
+        background.sites.push({ host, background: change.mode });
+      }
+    } else return { error: "Invalid background tab setting." };
+    await chrome.storage.local.set({ [backgroundKey]: background });
+    return { ok: true };
+  }
+
   async function route(
     sender: chrome.runtime.MessageSender,
     clickedFrom: string,
     rawUrl: string,
+    backgroundOnly: boolean,
   ) {
     const sourceTab = sender.tab;
     if (
@@ -191,7 +243,7 @@ export function registerLinkRules() {
     )
       return false;
 
-    const [{ rules, grants }, live] = await Promise.all([
+    const [{ rules, grants, background }, live] = await Promise.all([
       readRouting(),
       chrome.tabs.get(sourceTab.id),
     ]);
@@ -201,7 +253,6 @@ export function registerLinkRules() {
       gmailProtectedDestination(source, target) ?? target,
     );
     if (
-      !selected ||
       !live.active ||
       live.url !== source.href ||
       live.pendingUrl ||
@@ -209,14 +260,24 @@ export function registerLinkRules() {
       live.windowId !== sourceTab.windowId
     )
       return false;
+    const pattern = selected
+      ? sourcePattern(selected)
+      : backgroundOnly
+        ? backgroundGrant(background, grants, source)
+        : undefined;
     if (
-      !(await chrome.permissions.contains({
-        origins: [sourcePattern(selected)],
-      }))
+      !pattern ||
+      !(await chrome.permissions.contains({ origins: [pattern] }))
     )
       return false;
 
-    if (selected.mode === "current") {
+    if (!selected) {
+      await chrome.tabs.create({
+        windowId: live.windowId,
+        url: target.href,
+        active: false,
+      });
+    } else if (selected.mode === "current") {
       await chrome.tabs.update(sourceTab.id, { url: target.href });
     } else {
       await openRuleTab(live, target.href, selected);
@@ -237,7 +298,24 @@ export function registerLinkRules() {
     if (origins?.length) schedule();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && rulesKey in changes) schedule();
+    if (area !== "local") return;
+    const update = changes[backgroundKey];
+    if (update) {
+      const before = readBackground(update.oldValue);
+      const after = readBackground(update.newValue);
+      schedule(
+        false,
+        before.sites
+          .filter(
+            (site) =>
+              !site.background &&
+              !after.sites.some(
+                (next) => next.host === site.host && !next.background,
+              ),
+          )
+          .map(({ host }) => host),
+      );
+    } else if (rulesKey in changes) schedule();
   });
   chrome.runtime.onMessage.addListener((raw: unknown, sender, send) => {
     if (
@@ -254,7 +332,12 @@ export function registerLinkRules() {
       "url" in raw &&
       typeof raw.url === "string"
     ) {
-      void route(sender, raw.source, raw.url).then(send, () => {
+      void route(
+        sender,
+        raw.source,
+        raw.url,
+        "backgroundOnly" in raw && raw.backgroundOnly === true,
+      ).then(send, () => {
         send(false);
       });
       return true;
@@ -269,6 +352,11 @@ export function registerLinkRules() {
     const failure = () => {
       send({ error: "Could not update link opening rules." });
     };
+    if (raw.type === "mods.linkRules.background" && "change" in raw) {
+      const { change } = raw;
+      void enqueue(() => saveBackground(change)).then(send, failure);
+      return true;
+    }
     if (
       raw.type === "mods.linkRules.save" &&
       "id" in raw &&

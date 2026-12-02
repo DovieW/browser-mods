@@ -5,6 +5,8 @@ const COMMAND_ERROR_MESSAGES = {
     "The active tab changed. Reopen Quick Bookmark and try again.",
   bookmark_unavailable:
     "This bookmark or folder is unavailable, managed by Chrome, or uses an unsupported address.",
+  instant_bookmark_folder:
+    "Choose a folder for Instant Bookmark in Quick Bookmark settings.",
   performance_private:
     "Open Browser Mods Performance in a regular Chrome window.",
   profile_busy:

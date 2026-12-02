@@ -1,8 +1,62 @@
 import type { BookmarkRequest } from "../../../contracts/quick-bookmark";
+import type { CommandHandler, Tab } from "../../../contracts/browser";
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import { commandError } from "../../../core/actions/errors";
 import { permission, recordFolder } from "./library";
 import { openableBookmark } from "../domain/search";
+import { readInstantFolder } from "./instant-folder";
+
+async function saveInFolder(
+  api: BrowserPort,
+  folder: chrome.bookmarks.BookmarkTreeNode | undefined,
+  url: string,
+  source: () => Promise<Tab>,
+) {
+  if (
+    !folder ||
+    folder.url ||
+    folder.unmodifiable ||
+    folder.parentId === undefined
+  )
+    throw commandError("bookmark_unavailable");
+  if (!openableBookmark(url)) throw commandError("no_web_url");
+  const existing = await api.bookmarks.getChildren(folder.id);
+  const tab = await source();
+  if (existing.some((child) => child.url === url)) return;
+  await api.bookmarks.create({
+    parentId: folder.id,
+    title: tab.title || url,
+    url,
+  });
+  await recordFolder(folder.id).catch(() => {});
+}
+
+export function createInstantBookmark(api: BrowserPort): CommandHandler {
+  return async ({ active }, _granted, invokedTab) => {
+    if (!active || active.incognito) throw commandError("no_web_url");
+    const target = invokedTab ?? active;
+    const source = async () => {
+      const live = await api.tabs.get(active.id);
+      if (
+        target.id !== live.id ||
+        target.url !== live.url ||
+        target.windowId !== live.windowId ||
+        !live.active ||
+        live.incognito ||
+        live.pendingUrl
+      )
+        throw commandError("bookmark_source_changed");
+      return live;
+    };
+    if (!(await api.permissions.contains(permission)))
+      throw commandError("bookmark_permission");
+    const folderId = await readInstantFolder();
+    if (!folderId) throw commandError("instant_bookmark_folder");
+    const [folder] = await api.bookmarks.get(folderId).catch(() => []);
+    if (!folder) throw commandError("instant_bookmark_folder");
+    await saveInFolder(api, folder, active.url, source);
+  };
+}
 
 export async function performBookmark(
   chrome: BrowserPort,
@@ -28,23 +82,9 @@ export async function performBookmark(
   const [node] = await chrome.bookmarks.get(request.bookmarkId).catch(() => []);
   if (!node) throw commandError("bookmark_unavailable");
   if (request.placement === "save") {
-    if (
-      node.url ||
-      node.unmodifiable ||
-      node.parentId === undefined ||
-      !openableBookmark(request.source.url)
-    )
+    if (!openableBookmark(request.source.url))
       throw commandError("bookmark_unavailable");
-    const existing = await chrome.bookmarks.getChildren(node.id);
-    if (!existing.some((child) => child.url === request.source.url)) {
-      const tab = await source();
-      await chrome.bookmarks.create({
-        parentId: node.id,
-        title: tab.title || tab.url,
-        url: tab.url,
-      });
-      await recordFolder(node.id).catch(() => {});
-    }
+    await saveInFolder(chrome, node, request.source.url, source);
     return;
   }
   if (!node.url || !openableBookmark(node.url))

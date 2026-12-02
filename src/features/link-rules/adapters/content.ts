@@ -4,7 +4,8 @@ import {
   selectRule,
   webUrl,
 } from "../domain/rules";
-import { grantsKey, readRouting, rulesKey } from "./storage";
+import { backgroundGrant } from "../domain/background";
+import { backgroundKey, grantsKey, readRouting, rulesKey } from "./storage";
 
 const installed = Symbol.for("dovies-browser-mods.link-rules");
 type PageContext = typeof globalThis & {
@@ -19,10 +20,12 @@ export function startLinkRules() {
   context[installed]?.();
   let revision = 0;
   let choices: ReturnType<typeof rulesForPage> = [];
+  let background = false;
 
   function dispose() {
     revision++;
     choices = [];
+    background = false;
     window.removeEventListener("click", routeNewTab, true);
     window.removeEventListener("click", route);
     chrome.storage.onChanged.removeListener(changes);
@@ -41,10 +44,11 @@ export function startLinkRules() {
 
   async function refresh() {
     const requested = ++revision;
-    const { rules, grants } = await readRouting();
+    const { rules, grants, background: settings } = await readRouting();
     if (requested !== revision) return;
     choices = rulesForPage(rules, grants, page);
-    if (!choices.length) {
+    background = !!backgroundGrant(settings, grants, page);
+    if (!choices.length && !background) {
       dispose();
       return;
     }
@@ -56,7 +60,10 @@ export function startLinkRules() {
     changed: Record<string, chrome.storage.StorageChange>,
     area: string,
   ) {
-    if (area === "local" && (rulesKey in changed || grantsKey in changed))
+    if (
+      area === "local" &&
+      (rulesKey in changed || grantsKey in changed || backgroundKey in changed)
+    )
       void refresh().catch(dispose);
   }
 
@@ -120,9 +127,15 @@ export function startLinkRules() {
     )
       return;
     const choice = selectRule(choices, source, target);
-    if (!choice) return;
+    const backgroundOnly =
+      !choice &&
+      !capture &&
+      background &&
+      declaresNewTab &&
+      !anchor.relList.contains("opener");
+    if (!choice && !backgroundOnly) return;
     if (
-      choice.mode === "current" &&
+      choice?.mode === "current" &&
       /^(?:_self|_parent|_top)?$/i.test(originalTarget)
     )
       return;
@@ -130,12 +143,13 @@ export function startLinkRules() {
     let request: Promise<unknown>;
     try {
       request = chrome.runtime.sendMessage<
-        { type: string; source: string; url: string },
+        { type: string; source: string; url: string; backgroundOnly: boolean },
         unknown
       >({
         type: "mods.linkRules.route",
         source: source.href,
         url: navigation.href,
+        backgroundOnly,
       });
     } catch {
       return;

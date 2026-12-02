@@ -17,6 +17,10 @@ export const commands = {
     shortcutGroup: "BOOKMARKS",
     description: "Save the current page in a bookmark folder",
   },
+  "instant-bookmark": {
+    shortcutGroup: "BOOKMARKS",
+    description: "Instant Bookmark · save to your chosen folder",
+  },
   "open-bookmark": {
     shortcutGroup: "BOOKMARKS",
     description: "Find and open a bookmark",

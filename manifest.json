@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "version": "0.8.28",
+  "version": "0.9.0",
   "name": "Dovie's Browser Mods",
   "description": "Simple Chrome extension that adds useful shortcuts.",
   "icons": {
@@ -16,6 +16,7 @@
     "offscreen",
     "debugger",
     "alarms",
+    "declarativeNetRequestWithHostAccess",
     "clipboardWrite",
     "activeTab"
   ],

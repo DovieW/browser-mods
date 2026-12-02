@@ -35,6 +35,9 @@ export const optionsSections = {
     ...Object.values(featureRoutes).map(([, page]) => page),
     "Tab Discarder",
     "Link opening rules",
+    "URL rules",
+    "Selection highlighting",
+    "ChatGPT tabs",
     "Middle-click search",
     "Unicode domain warning",
   ],
@@ -79,9 +82,29 @@ export const settings = [
     control: "quick-bookmark-settings",
   },
   {
+    label: "Instant Bookmark folder",
+    page: "Quick Bookmark",
+    control: "instant-bookmark-settings",
+  },
+  {
     label: "Tab Discarder",
     page: "Tab Discarder",
     control: "tab-discarder-settings",
+  },
+  {
+    label: "Reload or activate tabs",
+    page: "Tab Discarder",
+    control: "tab-reload-actions",
+  },
+  {
+    label: "Scheduled tab refresh",
+    page: "Tab Discarder",
+    control: "tab-refresh-schedules",
+  },
+  {
+    label: "Review duplicate tabs",
+    page: "Tab Discarder",
+    control: "duplicate-tabs",
   },
   {
     label: "Middle-click search and search engines",
@@ -171,6 +194,26 @@ export const settings = [
     label: "Choose where links open by domain and source page",
     page: "Link opening rules",
     control: "link-opening-rules",
+  },
+  {
+    label: "Open new tabs in the background",
+    page: "Link opening rules",
+    control: "background-opening-settings",
+  },
+  {
+    label: "Automatic URL redirects and query stripping",
+    page: "URL rules",
+    control: "url-rules",
+  },
+  {
+    label: "Highlight selected text on websites",
+    page: "Selection highlighting",
+    control: "selection-highlight-settings",
+  },
+  {
+    label: "ChatGPT responding indicator",
+    page: "ChatGPT tabs",
+    control: "chatgpt-activity-settings",
   },
   {
     label: "Desktop helper and RDP settings",

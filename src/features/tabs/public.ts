@@ -1,2 +1,4 @@
 export { createTabs } from "./adapters/runtime";
+export { registerTabActions } from "./adapters/actions-worker";
+export { actOnGroup } from "./adapters/groups";
 export { matchesPopupDiscardScope } from "./domain/discard";

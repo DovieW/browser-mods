@@ -28,6 +28,7 @@ export async function loadDiscardTabs(sourceId?: number) {
   const groupIds = new Set(tabs.map((tab) => tab.groupId));
   return {
     windowId: self.windowId,
+    privateMode: self.incognito,
     sourceTabId: tabs.find(
       (tab) => tab.id === sourceId && tab.windowId === self.windowId,
     )?.id,

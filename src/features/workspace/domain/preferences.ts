@@ -136,7 +136,12 @@ export function parsePreferences(value: unknown): Preferences {
 export function actionSection(id: string): Section {
   if (id === "open-performance" || id === "profile-current-tab")
     return "Performance";
-  if (id === "save-bookmark" || id === "open-bookmark") return "Bookmarks";
+  if (
+    id === "save-bookmark" ||
+    id === "open-bookmark" ||
+    id === "instant-bookmark"
+  )
+    return "Bookmarks";
   return id.startsWith("copy-")
     ? "Clipboard"
     : id === "pause-all-tabs" || id === "mute-all-tabs"

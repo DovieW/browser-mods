@@ -1,1 +1,1 @@
-export { performBookmark } from "./adapters/worker";
+export { createInstantBookmark, performBookmark } from "./adapters/worker";

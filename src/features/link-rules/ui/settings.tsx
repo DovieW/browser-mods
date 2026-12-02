@@ -5,6 +5,7 @@ import { Checkbox } from "../../../ui/checkbox";
 import { Input } from "../../../ui/input";
 import { Select } from "../../../ui/select";
 import { linkRulesOptions as port } from "../adapters/options";
+import { BackgroundOpeningSettings } from "./background-settings";
 import {
   defaultTabPlacement,
   groupModes,
@@ -142,6 +143,12 @@ export function LinkRulesSettings({
       tabIndex={-1}
       aria-label="Manage link opening rules"
     >
+      {state && (
+        <BackgroundOpeningSettings
+          settings={state.background}
+          grants={state.grants}
+        />
+      )}
       <p className="muted">
         Rules apply to ordinary link clicks. Ctrl-click and middle-click keep
         their usual behavior.

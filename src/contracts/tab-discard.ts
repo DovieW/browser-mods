@@ -34,6 +34,20 @@ function validId(id: unknown): id is number {
   return typeof id === "number" && Number.isSafeInteger(id) && id >= 0;
 }
 
+export function parseTabTarget(value: unknown): DiscardTarget | undefined {
+  if (!value || typeof value !== "object") return;
+  const { id, windowId, url } = value as Partial<
+    Record<keyof DiscardTarget, unknown>
+  >;
+  if (
+    validId(id) &&
+    validId(windowId) &&
+    typeof url === "string" &&
+    url.length <= maxDiscardUrlLength
+  )
+    return { id, windowId, url };
+}
+
 export function parseDiscardPlan(value: unknown): DiscardPlan | undefined {
   if (!value || typeof value !== "object") return;
   const plan = value as Partial<Record<keyof DiscardPlan, unknown>>;
@@ -65,18 +79,9 @@ export function parseDiscardPlan(value: unknown): DiscardPlan | undefined {
   }
   const tabs = new Map<number, DiscardTarget>();
   for (const raw of plan.tabs as unknown[]) {
-    if (!raw || typeof raw !== "object") return;
-    const target = raw as Partial<Record<keyof DiscardTarget, unknown>>;
-    const { id, windowId, url } = target;
-    if (
-      !validId(id) ||
-      !validId(windowId) ||
-      typeof url !== "string" ||
-      url.length > maxDiscardUrlLength ||
-      tabs.has(id)
-    )
-      return;
-    tabs.set(id, { id, windowId, url });
+    const target = parseTabTarget(raw);
+    if (!target || tabs.has(target.id)) return;
+    tabs.set(target.id, target);
   }
   return {
     includeActive: plan.includeActive,

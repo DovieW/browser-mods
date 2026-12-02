@@ -39,16 +39,19 @@ export async function savePopupLayout(
     [prefix + "popupModes"]: next.popupModes,
   });
 }
-export function watchPreferences(callback: () => void) {
+export function watchPreferences(
+  callback: () => void,
+  field?: keyof Preferences,
+) {
   const listener = (
     changes: Record<string, chrome.storage.StorageChange>,
     area: string,
   ) => {
-    if (
-      area === "sync" &&
-      Object.keys(changes).some((k) => k.startsWith(prefix))
-    )
-      callback();
+    if (area !== "sync") return;
+    const changed = field
+      ? prefix + field in changes
+      : Object.keys(changes).some((key) => key.startsWith(prefix));
+    if (changed) callback();
   };
   chrome.storage.onChanged.addListener(listener);
   return () => {

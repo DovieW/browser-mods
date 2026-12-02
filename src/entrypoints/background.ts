@@ -6,6 +6,14 @@ import { registerShortcutHistory } from "../composition/shortcuts";
 import { registerLinkRules } from "../features/link-rules/public";
 import { registerMiddleClickSearch } from "../features/middle-click-search/public";
 import { registerDomainWarning } from "../features/domain-warning/public";
+import { registerTabActions } from "../features/tabs/public";
+import {
+  readPreferences,
+  watchPreferences,
+} from "../features/workspace/public";
+import { registerUrlRules } from "../features/url-rules/public";
+import { registerSelectionHighlight } from "../features/selection-highlight/public";
+import { registerChatgptActivity } from "../features/chatgpt-activity/public";
 export default defineBackground(() => {
   const customNewTab =
     chrome.runtime.getManifest().chrome_url_overrides?.newtab === "newtab.html";
@@ -15,4 +23,11 @@ export default defineBackground(() => {
   registerLinkRules();
   registerMiddleClickSearch();
   registerDomainWarning();
+  registerUrlRules();
+  registerSelectionHighlight();
+  registerChatgptActivity();
+  registerTabActions(
+    async () => !(await readPreferences()).disabled.includes("Tabs"),
+    (changed) => watchPreferences(changed, "disabled"),
+  );
 });

@@ -105,6 +105,12 @@ export default defineConfig({
         absoluteSrc: resolve("src/ui/form-controls.css"),
         relativeDest: "form-controls.css",
       });
+      files.push({
+        absoluteSrc: resolve(
+          "src/features/selection-highlight/ui/highlight.css",
+        ),
+        relativeDest: "selection-highlight.css",
+      });
       const theme = resolve("node_modules/@doview/mods-shared/design/styles");
       for (const entry of readdirSync(theme, { withFileTypes: true })) {
         if (entry.isFile() && entry.name.endsWith(".css"))

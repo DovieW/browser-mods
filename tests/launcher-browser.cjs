@@ -72,7 +72,11 @@ const assert = require("node:assert/strict");
     assert.ok(frame, "centered iframe attached");
     await frame.locator("#search").waitFor();
     await frame.locator("#search").fill("duplicate");
-    assert.equal(await frame.locator(".result").count(), 1);
+    await frame.getByRole("option", { name: /^Duplicate tab/ }).waitFor();
+    await frame
+      .getByRole("option", { name: /^Review duplicate tabs/ })
+      .waitFor();
+    assert.equal(await frame.getByRole("option").count(), 2);
     if (process.env.MODS_UI_ARTIFACTS)
       await page.screenshot({
         path: path.join(process.env.MODS_UI_ARTIFACTS, "palette.png"),
