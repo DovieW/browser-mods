@@ -84,12 +84,12 @@ const path = require("node:path");
       });
     };
     const target = base + "/results?q=tea%20%26%20toast";
-    const click = async (text, modifiers = []) => {
+    const click = async (text, modifiers = [], expected = target) => {
       await select(text);
       const opened = context.waitForEvent("page");
       await text.click({ button: "middle", modifiers });
       const tab = await opened;
-      await tab.waitForURL(target);
+      await tab.waitForURL(expected);
       return tab;
     };
     const selected = source.getByText("tea & toast", { exact: true });
@@ -138,6 +138,69 @@ const path = require("node:path");
     );
 
     await options.bringToFront();
+    const add = options.getByRole("button", { name: "Add site rule" });
+    const choose = async (field, label) => {
+      await options.getByRole("combobox", { name: field, exact: true }).click();
+      await options.getByRole("option", { name: label, exact: true }).click();
+    };
+    await add.click();
+    await options
+      .getByLabel("Matching domain", { exact: true })
+      .fill("127.0.0.1");
+    await choose("Middle-click behavior", "Keep the current tab active");
+    await choose("Site search engine", "Custom search URL");
+    await options
+      .getByLabel("Site search URL", { exact: true })
+      .fill(base + "/results?site=%s");
+    await options.getByRole("button", { name: "Save site rule" }).click();
+    await add.waitFor();
+    await source.bringToFront();
+    const override = await click(
+      selected,
+      [],
+      base + "/results?site=tea%20%26%20toast",
+    );
+    assert.equal(
+      await worker.evaluate(
+        async () =>
+          (
+            await chrome.tabs.query({ active: true, lastFocusedWindow: true })
+          )[0].url,
+      ),
+      base + "/",
+    );
+    await override.close();
+
+    await options.bringToFront();
+    await add.click();
+    await choose("Middle-click rule match type", "Exact URL");
+    await options.getByLabel("Page URL", { exact: true }).fill(base + "/");
+    await choose(
+      "Middle-click behavior",
+      "Use the site's middle-click behavior",
+    );
+    await options.getByRole("button", { name: "Save site rule" }).click();
+    await add.waitFor();
+    await source.bringToFront();
+    await select(selected);
+    await source.evaluate(() => {
+      window.addEventListener(
+        "mousedown",
+        (event) => {
+          document.body.dataset.siteRulePrevents = String(
+            event.defaultPrevented,
+          );
+        },
+        { once: true },
+      );
+    });
+    await selected.click({ button: "middle" });
+    assert.equal(
+      await source.locator("body").getAttribute("data-site-rule-prevents"),
+      "false",
+    );
+
+    await options.bringToFront();
     await toggle.uncheck();
     await active(false);
     assert.equal((await registration()).length, 0);
@@ -164,7 +227,7 @@ const path = require("node:path");
       false,
     );
     console.log(
-      "PASS middle-click search, matching frames, focus reversal, native links, passwords, and teardown",
+      "PASS middle-click search, matching frames, focus reversal, native links, passwords, site-rule precedence and teardown",
     );
   } finally {
     await context?.close();

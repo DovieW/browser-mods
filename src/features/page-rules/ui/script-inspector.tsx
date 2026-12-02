@@ -1,0 +1,200 @@
+import { useEffect, useRef, useState } from "react";
+import { matchesScope } from "../../../core/rules/scope";
+import { Input } from "../../../ui/input";
+import {
+  inspectScripts,
+  reloadScriptPage,
+  type ScriptPage,
+} from "../adapters/inspect";
+import { pageRulesOptions } from "../adapters/options";
+import type { PageRule } from "../domain/rules";
+
+type Inspection =
+  | { state: "access-needed" }
+  | { state: "ready"; urls: string[] }
+  | { state: "failed"; message: string };
+
+async function readScripts(
+  source: ScriptPage,
+  grant = false,
+): Promise<Inspection> {
+  try {
+    const urls = await inspectScripts(source, grant);
+    return urls ? { state: "ready", urls } : { state: "access-needed" };
+  } catch (error) {
+    return {
+      state: "failed",
+      message:
+        error instanceof Error ? error.message : "Could not scan the tab.",
+    };
+  }
+}
+
+export function ScriptInspector({
+  source,
+  activeRules,
+}: {
+  source: ScriptPage;
+  activeRules: PageRule[] | undefined;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [inspection, setInspection] = useState<Inspection>();
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const page = new URL(source.url);
+  const blocked = new Set(
+    activeRules
+      ?.filter(
+        (rule) => rule.action === "block-script" && matchesScope(rule, page),
+      )
+      .map((rule) => rule.detail),
+  );
+  const filter = query.trim().toLowerCase();
+  const scripts = inspection?.state === "ready" ? inspection.urls : [];
+  const results = scripts.filter((url) => url.toLowerCase().includes(filter));
+  const needsAccess = inspection?.state === "access-needed";
+  let summary = "";
+  if (!inspection) summary = "Scanning the original tab…";
+  else if (needsAccess) summary = "Allow site access to scan the original tab.";
+  else if (inspection.state === "ready") {
+    if (!scripts.length)
+      summary =
+        "No external scripts found. Scan again if the page is still loading.";
+    else if (filter)
+      summary = `${results.length} of ${scripts.length} scripts match`;
+    else
+      summary = `${scripts.length} ${scripts.length === 1 ? "script" : "scripts"} found`;
+  }
+
+  useEffect(() => {
+    let live = true;
+    heading.current?.focus();
+    void readScripts(source).then((result) => {
+      if (live) setInspection(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [source]);
+
+  async function act(task: () => Promise<void>) {
+    if (busy) return;
+    setError("");
+    setNotice("");
+    setBusy(true);
+    try {
+      await task();
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Could not complete this action.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="script-inspector" aria-labelledby="page-scripts">
+      <h2 id="page-scripts" ref={heading} tabIndex={-1}>
+        Page scripts
+      </h2>
+      <p className="muted">
+        Block an exact script URL on <strong>{page.hostname}</strong> and its
+        subdomains.
+      </p>
+      {inspection && (
+        <div className="settings-actions">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void act(async () => {
+                setInspection(await readScripts(source, needsAccess));
+              })
+            }
+          >
+            {needsAccess ? "Allow access and scan" : "Scan again"}
+          </button>
+          {inspection.state === "ready" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void act(async () => {
+                  await reloadScriptPage(source);
+                  setNotice("Reload requested in the original tab.");
+                })
+              }
+            >
+              Reload tab
+            </button>
+          )}
+        </div>
+      )}
+      {scripts.length > 0 && (
+        <search>
+          <label className="field">
+            Filter scripts
+            <Input
+              type="search"
+              value={query}
+              placeholder="Filter by name or URL"
+              onChange={(event) => {
+                setQuery(event.currentTarget.value);
+              }}
+            />
+          </label>
+        </search>
+      )}
+      <p className="muted" role="status">
+        {summary}
+      </p>
+      <div role="status">{notice}</div>
+      {(error || inspection?.state === "failed") && (
+        <p className="error" role="alert">
+          {error || (inspection?.state === "failed" ? inspection.message : "")}
+        </p>
+      )}
+      {results.length > 0 && (
+        <ul
+          className="custom-list script-results"
+          aria-label="External scripts"
+        >
+          {results.map((url) => {
+            const name =
+              new URL(url).pathname.split("/").filter(Boolean).at(-1) ??
+              "External script";
+            const isBlocked = blocked.has(url);
+            const unavailable = busy || !activeRules || isBlocked;
+            return (
+              <li className="custom-row" key={url}>
+                <div>
+                  <strong>{name}</strong>
+                  <small>{url}</small>
+                </div>
+                <button
+                  type="button"
+                  aria-label={`${isBlocked ? "Blocked" : "Block"} ${url}`}
+                  aria-disabled={unavailable}
+                  onClick={() => {
+                    if (unavailable) return;
+                    void act(async () => {
+                      await pageRulesOptions.blockScript(source, url, name);
+                      setNotice(`Blocked ${name}. Reload the tab to apply.`);
+                    });
+                  }}
+                >
+                  {isBlocked ? "Blocked" : "Block"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

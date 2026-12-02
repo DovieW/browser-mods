@@ -5,12 +5,28 @@ export const engines = {
   Bing: "https://www.bing.com/search?q=%s",
   Brave: "https://search.brave.com/search?q=%s",
 } as const;
+const siteRule = z.object({
+  ...scopeFields,
+  id: z.uuid(),
+  mode: z.literal(["inherit", "foreground", "background", "native"]),
+  template: z.string().check(z.maxLength(1000)),
+});
+export type SearchSiteRule = z.infer<typeof siteRule>;
+export const maxSearchSiteRules = 48;
+export const searchSiteModes = [
+  ["inherit", "Use my default tab behavior"],
+  ["foreground", "Switch to the result"],
+  ["background", "Keep the current tab active"],
+  ["native", "Use the site's middle-click behavior"],
+] as const;
+
 export const defaults = {
   enabled: false,
   template: engines.Google as string,
   foreground: true,
   alwaysSearch: false,
   clearSelection: true,
+  rules: [] as SearchSiteRule[],
 };
 
 export function webUrl(value: string) {
@@ -34,6 +50,24 @@ export function validTemplate(template: string) {
   );
 }
 
+export function normalizeSearchSiteRule(value: unknown) {
+  const parsed = siteRule.safeParse(value);
+  if (!parsed.success || parsed.data.scope === "any") return;
+  const rule = normalizeScope(parsed.data);
+  if (rule && (!rule.template || validTemplate(rule.template))) return rule;
+}
+
+function readSiteRules(value: unknown) {
+  const rules = new Map<string, SearchSiteRule>();
+  if (Array.isArray(value)) {
+    for (const item of value.slice(0, maxSearchSiteRules) as unknown[]) {
+      const rule = normalizeSearchSiteRule(item);
+      if (rule) rules.set(rule.id, rule);
+    }
+  }
+  return [...rules.values()];
+}
+
 export function preferences(value: unknown): typeof defaults {
   if (!value || typeof value !== "object") return { ...defaults };
   const input = value as Partial<Record<keyof typeof defaults, unknown>>;
@@ -46,6 +80,29 @@ export function preferences(value: unknown): typeof defaults {
     foreground: input.foreground !== false,
     alwaysSearch: input.alwaysSearch === true,
     clearSelection: input.clearSelection !== false,
+    rules: readSiteRules(input.rules),
+  };
+}
+
+export function settingsForPage(settings: typeof defaults, page: URL) {
+  let match: SearchSiteRule | undefined;
+  let rank = -1;
+  for (const rule of settings.rules) {
+    const specificity = scopeSpecificity(rule);
+    if (specificity > rank && matchesScope(rule, page)) {
+      rank = specificity;
+      match = rule;
+    }
+  }
+  if (!settings.enabled || !match) return settings;
+  return {
+    ...settings,
+    enabled: match.mode !== "native",
+    template: match.template || settings.template,
+    foreground:
+      match.mode === "inherit"
+        ? settings.foreground
+        : match.mode === "foreground",
   };
 }
 
@@ -73,3 +130,10 @@ export function searchUrl(selection: string, settings: typeof defaults) {
     ),
   )?.href;
 }
+import * as z from "zod/mini";
+import {
+  matchesScope,
+  normalizeScope,
+  scopeFields,
+  scopeSpecificity,
+} from "../../../core/rules/scope";

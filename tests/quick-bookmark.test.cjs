@@ -8,7 +8,7 @@ vm.runInContext(
   moduleCode("src/features/quick-bookmark/domain/search.ts"),
   policy,
 );
-const { rankBookmarks, openableBookmark } = policy;
+const { collectBookmarks, rankBookmarks, openableBookmark } = policy;
 const items = [
   { id: "1", title: "Travel", path: "Projects" },
   { id: "2", title: "Travel", path: "Archive" },
@@ -37,6 +37,54 @@ test("folder ranking combines parent paths, exact titles, usage and recency", ()
     ["2", "1"],
   );
   assert.deepEqual(ids(items, "folders", "trave", false, {}), ["1", "2"]);
+});
+
+test("empty bookmark pickers use the ten most recent distinct save destinations", () => {
+  const folders = Array.from({ length: 12 }, (_, index) => ({
+    id: `folder-${index}`,
+    parentId: "root",
+    title: `Folder ${index}`,
+    children: [
+      {
+        id: `bookmark-${index}`,
+        parentId: `folder-${index}`,
+        title: `Bookmark ${index}`,
+        url: `https://example.test/${index}`,
+        dateAdded: 10,
+      },
+    ],
+  }));
+  folders[11].children.push({
+    id: "newest",
+    parentId: "folder-11",
+    title: "Newest bookmark",
+    url: "https://example.test/newest",
+    dateAdded: 20,
+  });
+  const library = collectBookmarks([
+    { id: "root", title: "", children: folders },
+  ]);
+  const usage = Object.fromEntries(
+    folders.map(({ id }, index) => [id, { count: 100 - index, recent: index }]),
+  );
+  usage.deleted = { count: 5, recent: 1000 };
+  const recent = Array.from({ length: 10 }, (_, index) => 11 - index);
+  assert.deepEqual(
+    ids(library, "folders", "", false, usage),
+    recent.map((index) => `folder-${index}`),
+  );
+  assert.deepEqual(ids(library, "bookmarks", "  ", false, usage), [
+    "newest",
+    ...recent.map((index) => `bookmark-${index}`),
+  ]);
+  assert.equal(
+    ids(library, "bookmarks", "bookmark 0", false, usage)[0],
+    "bookmark-0",
+  );
+  assert.deepEqual(
+    ids(items, "bookmarks", "", false, { 1: { count: 1, recent: 50 } }),
+    ["4", "3"],
+  );
 });
 
 test("bookmark URL search is opt-in and bookmarklets are excluded from navigation", () => {

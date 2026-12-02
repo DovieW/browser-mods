@@ -290,7 +290,7 @@ kbd {
 .settings-layout {
   grid-template-columns: 222px minmax(0, 1fr);
 }
-.settings-layout nav {
+.settings-layout > .navigation {
   position: sticky;
   top: var(--settings-header-height);
   align-self: start;
@@ -376,6 +376,24 @@ kbd {
   margin: 8px 0;
   padding: 0;
 }
+.rule-test {
+  max-width: 50rem;
+}
+.rule-test-result,
+.site-access-row strong {
+  overflow-wrap: anywhere;
+}
+.rule-test-result ol > li + li,
+.rule-test-result .custom-list > li + li {
+  margin-block-start: 0.75rem;
+}
+.site-access-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.site-access-row p {
+  margin: 0.25rem 0 0;
+}
 .url-rule-preview {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -386,6 +404,7 @@ kbd {
   overflow-wrap: anywhere;
 }
 .url-rule-row small,
+.custom-row .rule-meta,
 .tab-refresh-schedules .custom-row small {
   display: block;
   margin-top: 3px;
@@ -421,10 +440,10 @@ kbd {
     justify-self: start;
     margin-top: 12px;
   }
-  .settings-layout nav[data-compact-open="false"] {
+  .settings-layout > .navigation[data-compact-open="false"] {
     display: none;
   }
-  .settings-layout nav {
+  .settings-layout > .navigation {
     position: static;
     max-height: min(55dvh, 25rem);
     border-right: 0;
@@ -1168,6 +1187,45 @@ button.workspace-icon-button {
 
 .workflow-settings .custom-row .settings-actions {
   justify-content: flex-end;
+}
+
+.script-inspector {
+  padding: 14px;
+  margin-block-end: 16px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 10px;
+}
+
+.script-inspector h2 {
+  margin-block-start: 0;
+}
+
+.script-inspector h2:focus-visible {
+  outline: none;
+}
+
+.script-inspector .field {
+  max-inline-size: 30rem;
+}
+
+.script-results {
+  max-block-size: min(45vh, 26rem);
+  overflow: auto;
+  padding: 3px 5px;
+}
+
+.workflow-settings .script-results .custom-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.script-results small {
+  display: block;
+  margin-block-start: 2px;
+}
+
+.script-results button[aria-disabled="true"] {
+  color: var(--workspace-muted);
+  cursor: default;
 }
 
 @container (width < 540px) {

@@ -1,3 +1,5 @@
+import { registerOptionalPageLifecycle } from "../../../platform/chrome/optional-page-lifecycle";
+import { isOptionsSender } from "../../../platform/chrome/options-sender";
 import {
   activityKey,
   activeKey,
@@ -8,24 +10,48 @@ import {
 const id = "browser-mods-chatgpt-activity";
 const file = "chatgpt-activity.js";
 
-async function synchronize(enabled: boolean, injectExisting: boolean) {
-  const active = enabled && (await chrome.permissions.contains(siteAccess));
-  const [script] = await chrome.scripting.getRegisteredContentScripts({
-    ids: [id],
-  });
-  if (active && !script)
-    await chrome.scripting.registerContentScripts([
-      { id, matches: siteAccess.origins, js: [file], runAt: "document_idle" },
-    ]);
-  if (!active && script)
+async function synchronize(
+  previous: Awaited<ReturnType<typeof activityOptions.read>>,
+  enabled: boolean,
+  injectExisting: boolean,
+) {
+  const [active, [script]] = await Promise.all([
+    enabled && chrome.permissions.contains(siteAccess),
+    chrome.scripting.getRegisteredContentScripts({ ids: [id] }),
+  ]);
+  const desired = {
+    id,
+    matches: siteAccess.origins,
+    js: [file],
+    css: [],
+    excludeMatches: [],
+    allFrames: false,
+    persistAcrossSessions: true,
+    world: "ISOLATED" as const,
+    runAt: "document_idle" as const,
+  };
+  const changed =
+    !script ||
+    JSON.stringify(script.matches?.toSorted()) !==
+      JSON.stringify(desired.matches) ||
+    JSON.stringify(script.js) !== JSON.stringify(desired.js) ||
+    !!script.excludeMatches?.length ||
+    !!script.css?.length ||
+    !!script.allFrames ||
+    script.persistAcrossSessions === false ||
+    (script.world ?? "ISOLATED") !== "ISOLATED" ||
+    script.runAt !== desired.runAt;
+  if (active && changed) {
+    if (script) await chrome.scripting.updateContentScripts([desired]);
+    else await chrome.scripting.registerContentScripts([desired]);
+  } else if (!active && script)
     await chrome.scripting.unregisterContentScripts({ ids: [id] });
-  const previous = await activityOptions.read();
   if (previous.enabled !== enabled || previous.active !== active)
     await chrome.storage.local.set({
       [activityKey]: enabled,
       [activeKey]: active,
     });
-  if (!active || (!injectExisting && script)) return;
+  if (!active || (!injectExisting && !changed && previous.active)) return;
   const candidate = (
     await chrome.tabs.query({ url: siteAccess.origins })
   ).flatMap(({ id, discarded, frozen }) =>
@@ -43,40 +69,21 @@ async function synchronize(enabled: boolean, injectExisting: boolean) {
 }
 
 export function registerChatgptActivity() {
-  let pending = Promise.resolve<unknown>(undefined);
-  function queue<T>(task: () => Promise<T>) {
-    const work = pending.then(task);
-    pending = work.catch(() => undefined);
-    return work;
-  }
-  function reconcile(injectExisting = false) {
-    void queue(async () =>
-      synchronize((await activityOptions.read()).enabled, injectExisting),
-    ).catch(() => {
+  const queue = registerOptionalPageLifecycle({
+    origins: siteAccess.origins,
+    async reconcile(change) {
+      const previous = await activityOptions.read();
+      await synchronize(previous, previous.enabled, change.kind === "update");
+    },
+    onError() {
       console.error(
         "Browser Mods: Could not update the ChatGPT activity indicator.",
       );
-    });
-  }
-  chrome.runtime.onInstalled.addListener(({ reason }) => {
-    if (reason !== "install") reconcile(true);
+    },
   });
-  chrome.runtime.onStartup.addListener(() => {
-    reconcile();
-  });
-  for (const event of [
-    chrome.permissions.onAdded,
-    chrome.permissions.onRemoved,
-  ])
-    event.addListener(({ origins }) => {
-      if (origins?.length) reconcile();
-    });
   chrome.runtime.onMessage.addListener((raw: unknown, sender, send) => {
     if (
-      sender.id !== chrome.runtime.id ||
-      sender.frameId !== 0 ||
-      sender.url?.split(/[?#]/, 1)[0] !==
-        chrome.runtime.getURL("options.html") ||
+      !isOptionsSender(sender) ||
       !raw ||
       typeof raw !== "object" ||
       !("type" in raw) ||
@@ -86,7 +93,9 @@ export function registerChatgptActivity() {
     )
       return false;
     const { enabled } = raw;
-    void queue(() => synchronize(enabled, enabled)).then(
+    void queue(async () =>
+      synchronize(await activityOptions.read(), enabled, enabled),
+    ).then(
       () => {
         send({ ok: true });
       },

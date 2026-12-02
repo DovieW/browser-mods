@@ -15,6 +15,12 @@ import { registerUrlRules } from "../features/url-rules/public";
 import { registerSelectionHighlight } from "../features/selection-highlight/public";
 import { registerChatgptActivity } from "../features/chatgpt-activity/public";
 import { registerPageRules } from "../features/page-rules/public";
+import { registerBhSearch } from "../features/bh-search/public";
+import { registerTabLoads } from "../features/tab-load/public";
+import { registerDarkReader } from "../features/dark-reader/public";
+import { registerVideoSave } from "../features/video-save/public";
+import { registerNativeDark } from "../features/native-dark/public";
+import { registerMeeting } from "../features/meeting/public";
 
 import { registerYouTubeAutoplay } from "../features/youtube-autoplay/public";
 import { pagePerformance } from "../features/performance/public";
@@ -23,14 +29,22 @@ import { webmcp, registerWebmcpPanel } from "../features/webmcp/public";
 export default defineBackground(() => {
   const customNewTab =
     chrome.runtime.getManifest().chrome_url_overrides?.newtab === "newtab.html";
-  createWorker(createBrowserPort(chrome), customNewTab).register();
+  const browser = createBrowserPort(chrome);
+  const loads = registerTabLoads(browser);
+  const worker = createWorker(browser, customNewTab);
+  worker.register();
+  registerMeeting(browser, worker.offscreen);
   registerShortcutHistory();
   registerRdpHelper();
-  registerLinkRules();
-  registerMiddleClickSearch();
+  registerLinkRules(loads);
+  registerMiddleClickSearch(loads);
   registerDomainWarning();
   registerUrlRules();
   registerPageRules();
+  registerBhSearch();
+  registerDarkReader(worker.reportError);
+  registerNativeDark(worker.reportError);
+  registerVideoSave();
   registerYouTubeAutoplay();
   pagePerformance.register();
   webmcp.register();
@@ -40,5 +54,6 @@ export default defineBackground(() => {
   registerTabActions(
     async () => !(await readPreferences()).disabled.includes("Tabs"),
     (changed) => watchPreferences(changed, "disabled"),
+    loads,
   );
 });

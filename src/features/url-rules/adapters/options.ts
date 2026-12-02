@@ -1,4 +1,10 @@
-import { originPattern, type NavigationRuleDraft } from "../domain/rules";
+import {
+  maxPreviewHops,
+  nextNavigationStep,
+  orderedRules,
+  originPattern,
+  type NavigationRuleDraft,
+} from "../domain/rules";
 import { allowedPatterns, loadUrlRules } from "./storage";
 
 async function send(
@@ -30,3 +36,29 @@ export const urlRulesOptions = {
     send("mods.urlRules.save", id, value),
   remove: (id: string) => send("mods.urlRules.remove", id),
 };
+
+export async function readUrlRulePreview() {
+  const { rules, grants } = await urlRulesOptions.read();
+  const ordered = orderedRules(rules);
+  const active = ordered.filter((rule) => grants.has(originPattern(rule)));
+  const missing = ordered.filter((rule) => !grants.has(originPattern(rule)));
+  return {
+    maxHops: maxPreviewHops,
+    next(url: URL) {
+      const step = nextNavigationStep(active, url);
+      const ungranted = nextNavigationStep(missing, url);
+      return {
+        step: step && {
+          label:
+            step.rule.kind === "redirect"
+              ? "Redirect"
+              : "Remove query parameters",
+          href: step.href,
+        },
+        missing: ungranted
+          ? ungranted.rule.source || "All websites"
+          : undefined,
+      };
+    },
+  };
+}

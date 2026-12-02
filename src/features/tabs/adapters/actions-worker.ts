@@ -1,4 +1,5 @@
 import { parseTabActionsRequest } from "../../../contracts/tab-actions";
+import type { TabLoads } from "../../../contracts/tab-load";
 import { createBrowserPort } from "../../../platform/chrome/browser";
 import { createRefreshSchedules } from "./refresh-schedules";
 import { executeTabBatch } from "./tab-batch";
@@ -6,8 +7,9 @@ import { executeTabBatch } from "./tab-batch";
 export function registerTabActions(
   tabsEnabled: () => Promise<boolean>,
   watchPreference: (change: () => void) => () => void,
+  loads: TabLoads,
 ) {
-  const schedules = createRefreshSchedules(createBrowserPort(chrome));
+  const schedules = createRefreshSchedules(createBrowserPort(chrome), loads);
   let pending = Promise.resolve<unknown>(undefined);
   function queue<T>(operation: () => Promise<T>) {
     const result = pending.then(operation);
@@ -82,7 +84,7 @@ export function registerTabActions(
         else await schedules.stop(request.tab.id, request.tab);
         return schedules.list();
       }
-      return executeTabBatch(request.action, request.tabs, privateMode);
+      return executeTabBatch(request.action, request.tabs, privateMode, loads);
     }).then(
       (result) => {
         send({ ok: true, result });

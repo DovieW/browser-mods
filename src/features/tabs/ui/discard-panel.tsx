@@ -574,6 +574,9 @@ export function TabDiscardPanel({
               : "queued for reload"}
             .
           </p>
+          {batchResult.result.queued > 0 && (
+            <p>{batchResult.result.queued} waiting to reload.</p>
+          )}
           {Object.keys(batchResult.result.skipped).length > 0 && (
             <ul>
               {Object.entries(batchResult.result.skipped).map(

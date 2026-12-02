@@ -1,9 +1,18 @@
 import * as z from "zod/mini";
 import { parseBookmarkRequest, type BookmarkRequest } from "./quick-bookmark";
 import { parseDiscardPlan, type DiscardPlan } from "./tab-discard";
+import {
+  youtubeBookmarkRequest,
+  type YouTubeBookmarkRequest,
+} from "./youtube-bookmark";
 
 type WorkerMessage =
   | { target: "background"; type: "bookmark"; request: BookmarkRequest }
+  | {
+      target: "background";
+      type: "youtube-bookmark";
+      request: YouTubeBookmarkRequest;
+    }
   | { target: "background"; type: "discard-tabs"; plan: DiscardPlan }
   | { target: "background"; type: "run-command"; command: string }
   | {
@@ -43,6 +52,12 @@ export function parseWorkerMessage(value: unknown): WorkerMessage | null {
   if (value.type === "bookmark" && "request" in value) {
     const request = parseBookmarkRequest(value.request);
     return request ? { target: "background", type: "bookmark", request } : null;
+  }
+  if (value.type === "youtube-bookmark" && "request" in value) {
+    const parsed = youtubeBookmarkRequest.safeParse(value.request);
+    return parsed.success
+      ? { target: "background", type: "youtube-bookmark", request: parsed.data }
+      : null;
   }
   if (value.type === "discard-tabs" && "plan" in value) {
     const plan = parseDiscardPlan(value.plan);

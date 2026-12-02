@@ -3,11 +3,388 @@ const test = require("node:test");
 const vm = require("node:vm");
 const { moduleCode } = require("./module-harness.cjs");
 
-function load(module) {
-  const policy = vm.createContext({ URL, URLSearchParams });
+function load(module, globals = {}) {
+  const policy = vm.createContext({ URL, URLSearchParams, ...globals });
   vm.runInContext(moduleCode(module), policy);
   return policy;
 }
+
+test("host permission scopes distinguish schemes, subdomains and combined grants", () => {
+  const { hostPermissionCovered, hostPermissionsOverlap } = load(
+    "src/core/rules/host-permissions.ts",
+  );
+  assert(
+    hostPermissionsOverlap("https://*.example.test/*", "*://example.test/*"),
+  );
+  assert(
+    !hostPermissionsOverlap(
+      "https://*.example.test/*",
+      "https://badexample.test/*",
+    ),
+  );
+  assert(!hostPermissionsOverlap("https://*/*", "http://*.example.test/*"));
+  assert(
+    hostPermissionCovered(
+      ["http://example.test/*", "https://*.example.test/*"],
+      "*://example.test/*",
+    ),
+  );
+  assert(
+    !hostPermissionCovered(["*://example.test/*"], "https://*.example.test/*"),
+  );
+  assert(!hostPermissionCovered(["https://*/*"], "*://example.test/*"));
+});
+
+test("optional page lifecycle filters static origins and keeps saves ordered after failures", async () => {
+  const listeners = new Map();
+  const event = (name) => ({
+    addListener: (listener) => listeners.set(name, listener),
+  });
+  const { registerOptionalPageLifecycle } = load(
+    "src/platform/chrome/optional-page-lifecycle.ts",
+    {
+      chrome: {
+        runtime: { onStartup: event("startup"), onInstalled: event("install") },
+        permissions: { onAdded: event("add"), onRemoved: event("remove") },
+      },
+    },
+  );
+  const seen = [];
+  const queue = registerOptionalPageLifecycle({
+    origins: ["https://example.test/*"],
+    async reconcile(change) {
+      seen.push(change.kind);
+    },
+    onError() {
+      assert.fail("Lifecycle reconciliation unexpectedly failed");
+    },
+  });
+  const start = Promise.withResolvers();
+  const first = queue(async () => {
+    seen.push("first save");
+    await start.promise;
+    throw Error("Chrome rejected registration");
+  });
+  listeners.get("install")({ reason: "install" });
+  listeners.get("add")({ origins: ["https://another.test/*"] });
+  listeners.get("remove")({ origins: ["http://*/*"] });
+  listeners.get("remove")({ origins: ["https://*.example.test/*"] });
+  const second = queue(async () => seen.push("second save"));
+  start.resolve();
+  await assert.rejects(first, /rejected registration/);
+  await second;
+  listeners.get("add")({ origins: ["<all_urls>"] });
+  listeners.get("startup")();
+  await queue(async () => {});
+  assert.deepEqual(seen, [
+    "first save",
+    "permission",
+    "second save",
+    "permission",
+    "startup",
+  ]);
+});
+
+test("selection highlighting restores saved behavior when Chrome rejects registration", async () => {
+  const storage = {};
+  const listeners = new Map();
+  const event = (name) => ({
+    addListener: (listener) => listeners.set(name, listener),
+  });
+  const settings = {
+    enabled: true,
+    allSites: false,
+    caseSensitive: false,
+    wholeWord: false,
+    hosts: ["example.test"],
+    excluded: [],
+  };
+  const key = "mods.selectionHighlight.v1";
+  const grantKey = "mods.selectionHighlight.grants.v1";
+  let fail = true;
+  let script;
+  const { registerSelectionHighlight } = load(
+    "src/features/selection-highlight/adapters/worker.ts",
+    {
+      console,
+      chrome: {
+        runtime: {
+          id: "fixture",
+          getURL: (page) => "chrome-extension://fixture/" + page,
+          onStartup: event("startup"),
+          onInstalled: event("install"),
+          onMessage: event("message"),
+        },
+        permissions: {
+          onAdded: event("add"),
+          onRemoved: event("remove"),
+          contains: async () => true,
+        },
+        storage: {
+          local: {
+            get: async () => ({ ...storage }),
+            set: async (next) => Object.assign(storage, next),
+          },
+        },
+        scripting: {
+          getRegisteredContentScripts: async () => (script ? [script] : []),
+          registerContentScripts: async ([next]) => {
+            if (fail) throw Error("Chrome rejected the registration");
+            script = next;
+          },
+          unregisterContentScripts: async () => {
+            script = undefined;
+          },
+          updateContentScripts: async () => {
+            assert.fail("No-op saves should not update the registration");
+          },
+        },
+      },
+    },
+  );
+  registerSelectionHighlight();
+  const save = () =>
+    new Promise((resolve) => {
+      const handler = listeners.get("message");
+      const message = { type: "mods.selectionHighlight.save", settings };
+      const sender = {
+        id: "fixture",
+        frameId: 0,
+        url: "chrome-extension://fixture/options.html",
+      };
+      assert.equal(
+        handler(message, { ...sender, frameId: 2 }, () =>
+          assert.fail("Unauthorized response"),
+        ),
+        false,
+      );
+      assert.equal(handler(message, sender, resolve), true);
+    });
+  assert.equal(
+    (await save()).error,
+    "Chrome could not apply selection highlighting.",
+  );
+  assert.equal(storage[key].enabled, false);
+  assert.equal(script, undefined);
+  fail = false;
+  assert.equal((await save()).ok, true);
+  assert.equal((await save()).ok, true);
+  assert.equal(storage[key].enabled, true);
+  assert.equal(storage[grantKey][0], "*://example.test/*");
+  assert.equal(script.allFrames, true);
+});
+
+test("editing a redirect preserves the winning position in the preview", () => {
+  const { putNavigationRule, previewNavigation } = load(
+    "src/features/url-rules/domain/rules.ts",
+  );
+  const source = "https://example.test/start";
+  const first = {
+    id: "first",
+    kind: "redirect",
+    scope: "exact",
+    source,
+    enabled: true,
+    subdomains: false,
+    exceptions: [],
+    destination: "https://example.test/a",
+  };
+  const second = {
+    ...first,
+    id: "second",
+    destination: "https://example.test/b",
+  };
+  const rules = [first, second];
+  const edited = { ...first, destination: "https://example.test/c" };
+  assert.equal(
+    previewNavigation(putNavigationRule(rules, edited, first.id), source).href,
+    edited.destination,
+  );
+  assert.equal(previewNavigation(rules, source).href, first.destination);
+});
+
+test("the link preview preserves Chrome's behavior for same-document anchors", async () => {
+  const { previewLinkRules } = load(
+    "src/features/link-rules/adapters/options.ts",
+  );
+  const source = new URL("https://example.test/guide");
+  const anchor = new URL("#index", source);
+  assert.equal(
+    (await previewLinkRules(source, anchor, "link")).sameDocument,
+    true,
+  );
+  const newTab = await previewLinkRules(source, anchor, "new-tab");
+  assert.equal(
+    newTab.behavior,
+    "Open a new tab using Chrome’s normal behavior",
+  );
+  assert.equal(newTab.sameDocument, undefined);
+});
+
+test("Page scripts verifies the original page across the Options handoff", async () => {
+  const original = {
+    id: 7,
+    windowId: 1,
+    incognito: false,
+    url: "https://example.test/start",
+  };
+  let source = original;
+  let opened;
+  const session = {};
+  const { workspaceBrowser } = load(
+    "src/features/workspace/adapters/browser.ts",
+    {
+      crypto: require("node:crypto").webcrypto,
+      chrome: {
+        runtime: { getURL: (page) => `chrome-extension://fixture/${page}` },
+        tabs: {
+          query: async () => [source],
+          get: async () => source,
+          getCurrent: async () => ({ windowId: 1, incognito: false }),
+          create: async (options) => {
+            opened = new URL(options.url);
+          },
+        },
+        storage: {
+          session: {
+            get: async () => session,
+            set: async (record) => Object.assign(session, record),
+          },
+        },
+      },
+    },
+  );
+  const port = workspaceBrowser();
+  await port.openOptions("Page rules|page-scripts", undefined, true);
+  const token = opened.searchParams.get("pageSource");
+  assert(token);
+  assert(!opened.href.includes("example.test"));
+  source = { ...original, url: "https://example.test/later" };
+  assert.equal(await port.sourceTab(source.id, token), undefined);
+  source = { ...original, windowId: 2 };
+  assert.equal(await port.sourceTab(source.id, token), undefined);
+  source = { ...original, pendingUrl: "https://example.test/loading" };
+  assert.equal(await port.sourceTab(source.id, token), undefined);
+  assert.equal((await port.sourceTab(source.id)).url, original.url);
+  source = original;
+  assert.equal((await port.sourceTab(source.id, token)).url, original.url);
+  source = undefined;
+  assert.equal(await port.sourceTab(original.id, token), undefined);
+});
+
+test("interrupted Page rules changes recover from saved rules on worker wake", async () => {
+  const own = 32001;
+  const foreign = { id: 31001 };
+  const values = {};
+  const pending = "mods.pageRules.pending.v1";
+  let network = [foreign];
+  let handler;
+  let interrupt;
+  let recovered;
+  const ignoredEvent = { addListener() {} };
+  function startWorker() {
+    const { registerPageRules } = load(
+      "src/features/page-rules/adapters/worker.ts",
+      {
+        console,
+        crypto: require("node:crypto").webcrypto,
+        chrome: {
+          runtime: {
+            id: "fixture",
+            getURL: (page) => `chrome-extension://fixture/${page}`,
+            onStartup: ignoredEvent,
+            onInstalled: ignoredEvent,
+            onMessage: {
+              addListener(listener) {
+                handler = listener;
+              },
+            },
+          },
+          permissions: {
+            contains: async () => true,
+            onAdded: ignoredEvent,
+            onRemoved: ignoredEvent,
+          },
+          scripting: { getRegisteredContentScripts: async () => [] },
+          declarativeNetRequest: {
+            getDynamicRules: async () => network,
+            updateDynamicRules: async ({ removeRuleIds, addRules }) => {
+              network = [
+                ...network.filter(({ id }) => !removeRuleIds.includes(id)),
+                ...addRules,
+              ];
+            },
+          },
+          storage: {
+            local: {
+              get: async () => values,
+              set: async (changes) => {
+                if (changes[pending] === false && interrupt) {
+                  interrupt.resolve();
+                  return new Promise(() => {});
+                }
+                Object.assign(values, changes);
+                if (changes[pending] === false) recovered?.resolve();
+              },
+            },
+          },
+        },
+      },
+    );
+    registerPageRules();
+  }
+  const sender = {
+    id: "fixture",
+    frameId: 0,
+    url: "chrome-extension://fixture/options.html",
+  };
+  const save = {
+    operation: "save",
+    id: null,
+    rule: {
+      name: "Block fixture",
+      action: "block-site",
+      enabled: true,
+      scope: "domain",
+      source: "example.test",
+      subdomains: false,
+      exceptions: [],
+      detail: "",
+    },
+  };
+  const change = (message) =>
+    new Promise((resolve) => {
+      assert.equal(
+        handler({ type: "mods.pageRules.change", ...message }, sender, resolve),
+        true,
+      );
+    });
+  async function restart() {
+    interrupt = undefined;
+    recovered = Promise.withResolvers();
+    startWorker();
+    await recovered.promise;
+    assert.equal(values[pending], false);
+  }
+  startWorker();
+  interrupt = Promise.withResolvers();
+  void change(save);
+  await interrupt.promise;
+  assert(network.some(({ id }) => id === own));
+  assert.equal(values[pending], true);
+  await restart();
+  assert.deepEqual(network, [foreign]);
+  assert.equal(values["mods.pageRules.v1"].length, 0);
+  assert.equal((await change(save)).ok, true);
+  const [rule] = values["mods.pageRules.v1"];
+  interrupt = Promise.withResolvers();
+  void change({ operation: "remove", id: rule.id });
+  await interrupt.promise;
+  assert.deepEqual(network, [foreign]);
+  await restart();
+  assert.equal(values["mods.pageRules.v1"][0].id, rule.id);
+  assert(network.some(({ id }) => id === own));
+});
 
 test("shared rule matching preserves legacy URL prefixes and distinguishes path segments", () => {
   const { matchesScope, scopeRegex, normalizeScope } = load(

@@ -1,3 +1,6 @@
+import { hostPermissionsOverlap } from "../../../core/rules/host-permissions";
+import { registerOptionalPageLifecycle } from "../../../platform/chrome/optional-page-lifecycle";
+import { isOptionsSender } from "../../../platform/chrome/options-sender";
 import {
   highlightPatterns,
   hostPattern,
@@ -24,15 +27,24 @@ async function apply(settings: HighlightSettings, previous: string[]) {
       matches,
       excludeMatches,
       allFrames: true,
+      persistAcrossSessions: true,
+      world: "ISOLATED" as const,
       runAt: "document_idle" as const,
       js: ["selection-highlight.js"],
       css: ["selection-highlight.css"],
     };
     if (!installed) await chrome.scripting.registerContentScripts([value]);
     else if (
-      JSON.stringify(installed.matches) !== JSON.stringify(matches) ||
-      JSON.stringify(installed.excludeMatches ?? []) !==
-        JSON.stringify(excludeMatches)
+      JSON.stringify(installed.matches?.toSorted()) !==
+        JSON.stringify(matches) ||
+      JSON.stringify((installed.excludeMatches ?? []).toSorted()) !==
+        JSON.stringify(excludeMatches) ||
+      installed.allFrames !== true ||
+      installed.persistAcrossSessions === false ||
+      installed.runAt !== value.runAt ||
+      (installed.world ?? "ISOLATED") !== "ISOLATED" ||
+      JSON.stringify(installed.js) !== JSON.stringify(value.js) ||
+      JSON.stringify(installed.css) !== JSON.stringify(value.css)
     )
       await chrome.scripting.updateContentScripts([value]);
   } else if (installed)
@@ -42,38 +54,25 @@ async function apply(settings: HighlightSettings, previous: string[]) {
 }
 
 export function registerSelectionHighlight() {
-  let pending = Promise.resolve<unknown>(undefined);
-  function queue<T>(task: () => Promise<T>) {
-    const work = pending.then(task);
-    pending = work.catch(() => undefined);
-    return work;
-  }
-  function reconcile() {
-    void queue(async () => {
+  const queue = registerOptionalPageLifecycle({
+    async reconcile(change) {
       const { settings, grants } = await loadHighlight();
+      if (change.kind === "permission") {
+        const watched = [...highlightPatterns(settings), ...grants];
+        const relevant = change.origins.some((origin) =>
+          watched.some((scope) => hostPermissionsOverlap(origin, scope)),
+        );
+        if (!relevant) return;
+      }
       await apply(settings, grants);
-    }).catch(() => {
+    },
+    onError() {
       console.error("Browser Mods: Could not update selection highlighting.");
-    });
-  }
-
-  chrome.runtime.onInstalled.addListener(({ reason }) => {
-    if (reason !== "install") reconcile();
+    },
   });
-  chrome.runtime.onStartup.addListener(reconcile);
-  for (const event of [
-    chrome.permissions.onAdded,
-    chrome.permissions.onRemoved,
-  ])
-    event.addListener(({ origins }) => {
-      if (origins?.length) reconcile();
-    });
   chrome.runtime.onMessage.addListener((raw: unknown, sender, send) => {
     if (
-      sender.id !== chrome.runtime.id ||
-      sender.frameId !== 0 ||
-      sender.url?.split(/[?#]/, 1)[0] !==
-        chrome.runtime.getURL("options.html") ||
+      !isOptionsSender(sender) ||
       !raw ||
       typeof raw !== "object" ||
       !("type" in raw) ||

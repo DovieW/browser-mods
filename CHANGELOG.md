@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-02
+
+- Queue background opens and reloads handled by Browser Mods when Chrome reaches the configured loading limit. The default is five simultaneous loads and a ten-second pause.
+- Find and remember a website’s built-in dark theme. Optional AI-assisted discovery and the Dark Reader right-click action use desktop helper 0.5.0.
+- Record meeting audio from a Chrome tab or Kubuntu desktop output. Transcribe and generate notes in the sidebar or dedicated page with desktop helper 0.5.0 and an OpenAI key.
+- Save a direct video or a finished, unencrypted HLS stream that carries both audio and video.
+- Choose per-site search engines and tab-opening behavior for middle-click search, or search B&H from the selection menu.
+- Put recently used folders first in Quick Bookmark. Builds with a YouTube OAuth client can save to a confirmed playlist and check for duplicates.
+- List external scripts on the current page and block a chosen script. Improve site-access settings and shared rule previews.
+
 ## 0.8.28 — 2026-12-01
 
 - Bundle Dovie’s Theme 1.0.34 with “Accelerate.” in the vertical tab sidebar.

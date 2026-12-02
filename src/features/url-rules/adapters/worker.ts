@@ -5,6 +5,7 @@ import {
   normaliseRule,
   orderedRules,
   originPattern,
+  putNavigationRule,
   type NavigationRule,
 } from "../domain/rules";
 import {
@@ -64,9 +65,7 @@ export function registerUrlRules() {
       throw Error(
         "This exact address has none of the query parameters the rule removes.",
       );
-    const next = id
-      ? before.map((record) => (record.id === id ? { ...rule, id } : record))
-      : [...before, { ...rule, id: crypto.randomUUID() }];
+    const next = putNavigationRule(before, rule, id ?? crypto.randomUUID());
     if (cyclicRules(next))
       throw Error(
         "These redirects could loop. Choose a destination outside the matching rules.",

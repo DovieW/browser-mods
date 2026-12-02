@@ -8,6 +8,7 @@ import {
   saveSettings,
 } from "../adapters/options";
 import { defaults, engines, validTemplate } from "../domain/search";
+import { MiddleClickSiteRules } from "./site-rules";
 
 export function MiddleClickSearchSettings() {
   const [settings, setSettings] = useState<typeof defaults>();
@@ -47,10 +48,12 @@ export function MiddleClickSearchSettings() {
       }
       await saveSettings(next);
       setSettings(next);
+      return true;
     } catch (failure) {
       setError(
         failure instanceof Error ? failure.message : "Could not save settings.",
       );
+      return false;
     } finally {
       setBusy(false);
     }
@@ -156,6 +159,11 @@ export function MiddleClickSearchSettings() {
             />
             Keep text highlighted after searching
           </label>
+          <MiddleClickSiteRules
+            rules={settings.rules}
+            disabled={busy}
+            save={(rules) => update({ ...settings, rules })}
+          />
         </>
       )}
       {error && <p role="alert">{error}</p>}

@@ -1,9 +1,24 @@
 import { httpUrl } from "../../../core/rules/scope";
+import type { OptionsSourceTab } from "../../../contracts/options-source";
 
-function externalUrls() {
+export type ScriptPage = OptionsSourceTab;
+
+function externalUrls(expectedUrl: string) {
+  if (location.href !== expectedUrl) return null;
   const urls = new Set<string>();
+  function add(value: string) {
+    if (!/^https?:\/\//i.test(value)) return;
+    try {
+      const url = new URL(value);
+      url.hash = "";
+      if (!url.username && !url.password && url.href.length <= 1024)
+        urls.add(url.href);
+    } catch {
+      // A script element can contain an invalid URL.
+    }
+  }
   for (const script of document.scripts) {
-    if (script.src) urls.add(script.src);
+    add(script.src);
     if (urls.size >= 64) break;
   }
   for (const resource of performance.getEntriesByType("resource")) {
@@ -12,49 +27,55 @@ function externalUrls() {
       resource instanceof PerformanceResourceTiming &&
       resource.initiatorType === "script"
     )
-      urls.add(resource.name);
+      add(resource.name);
   }
   return [...urls];
 }
 
-export async function inspectScripts(source: { id: number; url: string }) {
-  const parsed = httpUrl(source.url);
-  if (!parsed) throw Error("Select an HTTP or HTTPS page.");
-  const access = { origins: [`${parsed.protocol}//${parsed.hostname}/*`] };
-  if (
-    !(await chrome.permissions.contains(access)) &&
-    !(await chrome.permissions.request(access))
-  )
-    throw Error("Allow access to inspect the selected page.");
+export async function verifyScriptPage(source: ScriptPage) {
   const [tab, options] = await Promise.all([
-    chrome.tabs.get(source.id),
+    chrome.tabs.get(source.id).catch(() => undefined),
     chrome.tabs.getCurrent(),
   ]);
   if (
     !options ||
-    tab.url !== source.url ||
+    tab?.url !== source.url ||
     tab.pendingUrl ||
-    tab.windowId !== options.windowId ||
-    tab.incognito !== options.incognito
+    tab.windowId !== source.windowId ||
+    tab.incognito !== source.incognito ||
+    options.windowId !== source.windowId ||
+    options.incognito !== source.incognito
   )
     throw Error(
-      "The selected page changed. Reopen Page rules from its toolbar.",
+      "The original tab changed or closed. Open Page scripts again from that tab.",
     );
-  const [result] = await chrome.scripting.executeScript({
-    target: { tabId: source.id },
-    func: externalUrls,
-  });
-  const current = await chrome.tabs.get(source.id);
-  if (
-    current.url !== source.url ||
-    current.pendingUrl ||
-    current.windowId !== options.windowId
-  )
-    throw Error("The page changed while inspecting its scripts.");
-  return (result?.result ?? []).flatMap((value) => {
-    const url = httpUrl(value);
-    if (!url || url.href.length > 1024) return [];
-    url.hash = "";
-    return [url.href];
-  });
+}
+
+export async function inspectScripts(
+  source: ScriptPage,
+  requestAccess = false,
+) {
+  const parsed = httpUrl(source.url);
+  if (!parsed) throw Error("Select an HTTP or HTTPS page.");
+  await verifyScriptPage(source);
+  const access = { origins: [`${parsed.protocol}//${parsed.hostname}/*`] };
+  if (requestAccess && !(await chrome.permissions.request(access))) return;
+  const result = await chrome.scripting
+    .executeScript({
+      target: { tabId: source.id },
+      func: externalUrls,
+      args: [source.url],
+    })
+    .catch(() => undefined);
+  await verifyScriptPage(source);
+  if (result?.[0]?.result) return result[0].result;
+  if (!requestAccess && !(await chrome.permissions.contains(access))) return;
+  throw Error(
+    "Chrome could not scan this page. Try again after it finishes loading.",
+  );
+}
+
+export async function reloadScriptPage(source: ScriptPage) {
+  await verifyScriptPage(source);
+  await chrome.tabs.reload(source.id);
 }

@@ -73,6 +73,10 @@ Before implementing runtime validation, overlays, large lists or a UI redesign, 
 
 All adopted code ships locally in the extension. Keep dependencies out of unrelated contexts, pin the resolved version in the lockfile, and review transitive dependencies, maintenance, licenses and actual bundled cost. A small library that removes substantial risk can be preferable to a larger body of custom code.
 
+## OpenAI requests in the desktop helper
+
+The helper uses pinned ureq 3.5.2 and Base64 0.23.1 for bounded HTTPS requests and PCM transport. Linux uses Rustls and Windows uses the system TLS backend. These dependencies are linked in the helper and leave the Chrome package's network stack unchanged. Requests run only during an explicit meeting or appearance lookup. The helper uses PulseAudio-compatible command-line utilities for Kubuntu desktop output capture. [ureq](https://docs.rs/ureq/3.5.2/ureq/)
+
 ## Extension archives and root domains
 
 - **fflate 0.8.3** reads local ZIP and CRX payloads and writes normalized ZIPs.

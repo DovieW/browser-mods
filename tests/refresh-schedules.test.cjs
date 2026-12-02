@@ -39,9 +39,6 @@ function fixture() {
     windows: { get: async () => ({ type: "normal", incognito: false }) },
     tabs: {
       get: async () => ({ ...tab }),
-      reload: async () => {
-        reloads++;
-      },
     },
     alarms: {
       get: async () =>
@@ -54,8 +51,14 @@ function fixture() {
       },
     },
   };
+  const loads = {
+    reload: async () => {
+      reloads++;
+    },
+    cancelScheduled: async () => {},
+  };
   return {
-    start: () => program.createRefreshSchedules(api),
+    start: () => program.createRefreshSchedules(api, loads),
     tab,
     later: (ms) => {
       now += ms;

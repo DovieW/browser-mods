@@ -131,3 +131,7 @@ fn paste(seconds: u64, expires: u64, expected: Option<u64>) -> Result<(), &'stat
 
 #[cfg(target_os = "linux")]
 pub(crate) use plasma::chrome_desktop_snapshot;
+#[cfg(target_os = "linux")]
+pub(crate) fn chrome_dark_reader_shortcut(expires: u64) -> Result<(), &'static str> {
+    plasma::dark_reader_shortcut(expires)
+}

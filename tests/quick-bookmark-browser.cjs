@@ -141,8 +141,54 @@ Object.defineProperty(chrome, "bookmarks", {
     await page.locator("#browser-mods-launcher").waitFor({ state: "detached" });
     assert.equal((await readChildren()).length, 1);
 
-    frame = await launch("open-bookmark");
+    const later = await context.newPage();
+    await later.goto(base + "/later");
+    frame = await launch("save-bookmark", later);
+    await frame
+      .getByRole("combobox", { name: "Search folders" })
+      .fill("archive travel");
+    await frame.getByRole("option", { name: /Travel.*Archive/ }).click();
+    await later
+      .locator("#browser-mods-launcher")
+      .waitFor({ state: "detached" });
+    await later.close();
+
+    frame = await launch("save-bookmark");
+    const recentFolders = frame.getByRole("option");
+    await recentFolders.first().waitFor();
+    assert.equal(await recentFolders.count(), 2);
+    assert.match(
+      await recentFolders.first().innerText(),
+      /Travel[\s\S]*Archive$/,
+    );
+    assert.match(
+      await recentFolders.nth(1).innerText(),
+      /Travel[\s\S]*Projects$/,
+    );
+    const screenshots = process.env.MODS_BOOKMARK_SCREENSHOTS;
+    if (screenshots) {
+      await fs.mkdir(screenshots, { recursive: true });
+      await page.screenshot({ path: path.join(screenshots, "quick-add.png") });
+    }
+    await frame.getByRole("button", { name: "Open", exact: true }).click();
     input = frame.getByRole("combobox", { name: "Search bookmarks" });
+    await input.waitFor();
+    const recentBookmarks = frame.getByRole("option");
+    await recentBookmarks.first().waitFor();
+    assert.equal(await recentBookmarks.count(), 2);
+    assert.match(
+      await recentBookmarks.first().innerText(),
+      /Fixture \/later[\s\S]*Archive \/ Travel$/,
+    );
+    assert.match(
+      await recentBookmarks.nth(1).innerText(),
+      /Fixture \/source[\s\S]*Projects \/ Travel$/,
+    );
+    if (screenshots) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.screenshot({ path: path.join(screenshots, "quick-open.png") });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
     await input.fill("migration tern");
     await frame.getByText("No matches.", { exact: true }).waitFor();
     await worker.evaluate(() =>

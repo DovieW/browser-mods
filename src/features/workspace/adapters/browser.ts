@@ -1,5 +1,9 @@
 import { allowTabMono } from "../../media/public-ui";
 import type { BookmarkRequest } from "../../../contracts/quick-bookmark";
+import {
+  pageScriptsHandoffKey,
+  type OptionsSourceTab,
+} from "../../../contracts/options-source";
 import { SPLIT_SCREENSHOT_ORIGINS } from "../../../contracts/clipboard";
 import { succeeded } from "../../../contracts/action-messages";
 import {
@@ -21,7 +25,7 @@ const lastOptionsPageKey = "mods.ui.lastOptionsPage";
 
 export function workspaceBrowser() {
   async function openNearSource(
-    getUrl: (sourceId: number | undefined) => string,
+    getUrl: (source: chrome.tabs.Tab | undefined) => string | Promise<string>,
     sourceTabId?: number,
   ) {
     const requested =
@@ -32,7 +36,7 @@ export function workspaceBrowser() {
       requested ??
       (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
     await chrome.tabs.create({
-      url: getUrl(source?.id),
+      url: await getUrl(source),
       windowId: source?.windowId,
       index: source ? source.index + 1 : undefined,
     });
@@ -136,9 +140,17 @@ export function workspaceBrowser() {
       return {
         id: t?.id,
         url: t?.url ?? "",
+        incognito: t?.incognito === true,
       };
     },
-    async sourceTab(id: number) {
+    async sourceTab(
+      id: number,
+      token?: string,
+    ): Promise<OptionsSourceTab | undefined> {
+      const handoffKey = pageScriptsHandoffKey(id);
+      const handoff = token
+        ? await chrome.storage.session.get(handoffKey)
+        : undefined;
       const [source, own] = await Promise.all([
         chrome.tabs.get(id).catch(() => undefined),
         chrome.tabs.getCurrent(),
@@ -150,7 +162,31 @@ export function workspaceBrowser() {
         source.incognito !== own.incognito
       )
         return undefined;
-      return { id, url: source.url };
+      const tab = {
+        id,
+        url: source.url,
+        windowId: source.windowId,
+        incognito: source.incognito,
+      };
+      if (token) {
+        const saved: unknown = handoff?.[handoffKey];
+        if (!saved || typeof saved !== "object") return;
+        const { nonce, url, windowId, incognito, expiresAt } = saved as Record<
+          string,
+          unknown
+        >;
+        if (
+          source.pendingUrl ||
+          nonce !== token ||
+          url !== tab.url ||
+          windowId !== tab.windowId ||
+          incognito !== tab.incognito ||
+          typeof expiresAt !== "number" ||
+          !(expiresAt > Date.now())
+        )
+          return;
+      }
+      return tab;
     },
     async tabs() {
       return (await chrome.tabs.query({ currentWindow: true })).map((t) => ({
@@ -195,11 +231,31 @@ export function workspaceBrowser() {
     requestBookmarks: () =>
       chrome.permissions.request({ permissions: ["bookmarks"] }),
     open: (url: string) => chrome.tabs.create({ url }),
-    openOptions(hash: string, sourceTabId?: number) {
-      return openNearSource((sourceId) => {
+    openOptions(hash: string, sourceTabId?: number, websiteOnly = false) {
+      return openNearSource(async (source) => {
         const url = new URL(chrome.runtime.getURL("options.html"));
-        if (sourceId !== undefined)
-          url.searchParams.set("sourceTab", String(sourceId));
+        if (source?.id !== undefined)
+          url.searchParams.set("sourceTab", String(source.id));
+        if (websiteOnly) {
+          if (
+            source?.id === undefined ||
+            !source.url ||
+            !/^https?:\/\//.test(source.url) ||
+            source.pendingUrl
+          )
+            throw Error("Open Page scripts from a loaded website tab.");
+          const nonce = crypto.randomUUID();
+          await chrome.storage.session.set({
+            [pageScriptsHandoffKey(source.id)]: {
+              nonce,
+              url: source.url,
+              windowId: source.windowId,
+              incognito: source.incognito,
+              expiresAt: Date.now() + 120_000,
+            },
+          });
+          url.searchParams.set("pageSource", nonce);
+        }
         url.hash = hash;
         return url.href;
       }, sourceTabId);
@@ -219,8 +275,6 @@ export function workspaceBrowser() {
       chrome.permissions.contains({ origins: SPLIT_SCREENSHOT_ORIGINS }),
     allowSplitScreenshots: () =>
       chrome.permissions.request({ origins: SPLIT_SCREENSHOT_ORIGINS }),
-    permissions: () => chrome.permissions.getAll(),
-    revoke: (origins: string[]) => chrome.permissions.remove({ origins }),
   };
 }
 export type WorkspacePort = ReturnType<typeof workspaceBrowser>;

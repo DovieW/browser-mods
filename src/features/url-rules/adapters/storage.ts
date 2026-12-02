@@ -15,6 +15,12 @@ export async function loadUrlRules() {
   return readNavigationRules(stored[urlRulesKey]);
 }
 
+export async function urlRuleSiteRequirements() {
+  return (await loadUrlRules())
+    .filter(({ enabled }) => enabled)
+    .map((rule) => [originPattern(rule)]);
+}
+
 export async function allowedPatterns(rules: NavigationRuleDraft[]) {
   const patterns = [
     ...new Set(rules.filter(({ enabled }) => enabled).map(originPattern)),

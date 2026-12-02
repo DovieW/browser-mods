@@ -1,4 +1,4 @@
-import { preferences } from "../domain/search";
+import { preferences, settingsForPage, webUrl } from "../domain/search";
 import { scopeKey, settingsKey } from "./storage";
 
 const installed = Symbol.for("dovies-browser-mods.middle-click-search");
@@ -28,6 +28,8 @@ export function startMiddleClickSearch() {
         )
     )
       return;
+    const page = webUrl(location.href) ?? webUrl(location.origin);
+    if (page && !settingsForPage(settings, page).enabled) return;
     const field = document.activeElement;
     if (
       field instanceof HTMLInputElement ||

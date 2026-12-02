@@ -4,6 +4,7 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { chromium } = require("playwright");
+const { actionPopup } = require("./action-popup.cjs");
 
 async function select(page, name, value) {
   await page.getByRole("combobox", { name }).click();
@@ -30,15 +31,32 @@ async function select(page, name, value) {
       response.setHeader("Content-Type", "text/javascript");
       return response.end('document.body.dataset.external = "loaded"');
     }
+    if (request.url === "/keep.js" || request.url === "/optional.js?build=5") {
+      response.setHeader("Content-Type", "text/javascript");
+      return response.end(
+        request.url === "/keep.js"
+          ? 'document.body.dataset.keep = "loaded"'
+          : 'document.body.dataset.optional = "loaded"',
+      );
+    }
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     response.setHeader("Content-Security-Policy", "object-src 'none'");
     const key = encodeURIComponent(request.url);
+    const picker = request.url.startsWith("/script-picker")
+      ? `<script src="${origin}/keep.js"></script>
+        <script>
+          const script = document.createElement("script");
+          script.src = "${origin}/optional.js?build=5#release";
+          script.onload = () => script.remove();
+          document.body.append(script);
+        </script>`
+      : "";
     response.end(`<title>Rule fixture</title>
       <a href="/closed">Blocked navigation</a>
       <div class="ad">Sponsored</div>
       <img id="image" src="${origin}/pic-inline?${key}">
       <div style="width:16px;height:16px;background-image:url('${origin}/pic-bg?${key}')"></div>
-      <script src="${origin}/script.js"></script>`);
+      <script src="${origin}/script.js"></script>${picker}`);
   });
   let context;
   try {
@@ -202,8 +220,100 @@ async function select(page, name, value) {
       await allowed.locator("#image").evaluate((image) => image.naturalWidth),
       12,
     );
+    const source = await context.newPage();
+    await source.goto(base + "/script-picker");
+    await source.locator('body[data-optional="loaded"]').waitFor();
+    assert.equal(await source.locator('script[src*="optional.js"]').count(), 0);
+
+    const clickPopup = await actionPopup(source, worker);
+    await source.bringToFront();
+    const [inspector] = await Promise.all([
+      context.waitForEvent("page"),
+      clickPopup("Page scripts"),
+    ]);
+    const scripts = inspector.getByRole("region", { name: "Page scripts" });
+    const origin = `http://localhost:${server.address().port}`;
+    const optionalUrl = origin + "/optional.js?build=5";
+    await scripts
+      .getByRole("button", { name: `Blocked ${origin}/script.js` })
+      .waitFor();
+    const filter = scripts.getByRole("searchbox", { name: "Filter scripts" });
+    if (folder)
+      await inspector.screenshot({
+        path: path.join(folder, "page-scripts.png"),
+      });
+    await inspector.setViewportSize({ width: 390, height: 844 });
+    await filter.fill("optional.js?build=5");
+    const rows = scripts.getByRole("list", { name: "External scripts" });
+    assert.equal(await rows.getByRole("listitem").count(), 1);
+    const block = scripts.getByRole("button", {
+      name: `Block ${optionalUrl}`,
+      exact: true,
+    });
+    await filter.press("Tab");
+    assert(await block.evaluate((button) => button === document.activeElement));
+    await block.press("Enter");
+    await scripts
+      .getByText("Blocked optional.js. Reload the tab to apply.")
+      .waitFor();
+    assert(
+      await scripts
+        .getByRole("button", { name: `Blocked ${optionalUrl}` })
+        .isDisabled(),
+    );
+    assert.equal(
+      await source.locator("body").getAttribute("data-optional"),
+      "loaded",
+    );
+    assert(await rows.evaluate((list) => list.scrollWidth <= list.clientWidth));
+    if (folder)
+      await inspector.screenshot({
+        path: path.join(folder, "page-scripts-narrow.png"),
+      });
+
+    const beforeReload = hits.filter(
+      (url) => url === "/optional.js?build=5",
+    ).length;
+    const reloaded = source.waitForEvent("load");
+    await scripts.getByRole("button", { name: "Reload tab" }).click();
+    await reloaded;
+    assert.equal(
+      hits.filter((url) => url === "/optional.js?build=5").length,
+      beforeReload,
+    );
+    assert.equal(
+      await source.locator("body").getAttribute("data-optional"),
+      null,
+    );
+    assert.equal(
+      await source.locator("body").getAttribute("data-keep"),
+      "loaded",
+    );
+    await allowed.goto(origin + "/script-picker");
+    await allowed.locator('body[data-optional="loaded"]').waitFor();
+
+    const rule = inspector
+      .locator(".custom-row")
+      .filter({ hasText: "Block an external script · 127.0.0.1" })
+      .filter({ hasText: "optional.js" });
+    await rule.getByRole("button", { name: "Turn off" }).click();
+    await inspector.getByText("Rule turned off.").waitFor();
+    await block.click();
+    await scripts
+      .getByText("Blocked optional.js. Reload the tab to apply.")
+      .waitFor();
+    assert.equal(await rule.count(), 1);
+    await rule.getByRole("button", { name: "Turn off" }).click();
+    await source.goto(base + "/script-picker?changed");
+    await source.locator('body[data-optional="loaded"]').waitFor();
+    await block.click();
+    await scripts
+      .getByRole("alert")
+      .filter({ hasText: "The original tab changed or closed" })
+      .waitFor();
+    await rule.getByRole("button", { name: "Turn on" }).waitFor();
     console.log(
-      "Page rules preserve same-site exceptions, existing CSP, and cross-origin image coverage.",
+      "Page rules preserve exceptions and existing CSP. The toolbar lists external scripts and blocks one exact URL on the selected site after reload.",
     );
   } finally {
     await context?.close();

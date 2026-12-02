@@ -1,5 +1,29 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+
+test("popup and launcher may use settings metadata but cannot bundle Options views", async () => {
+  const { checkBundles } = await import("../scripts/checks/bundles.mjs");
+  const shared = "dist/settings.js";
+  const options = "dist/options.js";
+  const outputs = {
+    [shared]: { inputs: { "src/features/workspace/ui/model.ts": {} } },
+    [options]: {
+      inputs: { "src/features/workspace/ui/settings-panels.tsx": {} },
+    },
+    "dist/popup.js": { inputs: {}, imports: [shared] },
+    "dist/launcher.js": { inputs: {}, imports: [shared] },
+  };
+  assert.deepEqual(checkBundles({ outputs }, {}), []);
+  for (const name of ["dist/popup.js", "dist/launcher.js"]) {
+    outputs[name].imports.push(options);
+    assert(
+      checkBundles({ outputs }, {}).includes(
+        name + ": Options views were bundled",
+      ),
+    );
+    outputs[name].imports.pop();
+  }
+});
 test("bundle checks reject worker/UI mixing and test bridges", async () => {
   const { checkBundles } = await import("../scripts/checks/bundles.mjs");
   const bad = {

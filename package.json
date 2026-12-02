@@ -1,11 +1,11 @@
 {
   "name": "browser-mods",
   "private": true,
-  "version": "0.9.2",
+  "version": "0.10.0",
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "check": "npm run typecheck && npm run lint && npm run architecture",
-    "test:browser": "node tests/browser.cjs && node tests/media-browser.cjs && node tests/clipboard-browser.cjs && node tests/options-browser.cjs && node tests/workspace-browser.cjs && node tests/launcher-browser.cjs && node tests/playlist-browser.cjs && node tests/rdp-browser.cjs && node tests/reload-browser.cjs && node tests/link-rules-browser.cjs && node tests/middle-click-search-browser.cjs && node tests/tab-discarder-browser.cjs && node tests/quick-bookmark-browser.cjs && node tests/domain-warning-browser.cjs && node tests/performance-browser.cjs && node tests/popup-mini-views-browser.cjs && node tests/chatgpt-screenshot-browser.cjs && node tests/full-page-screenshot-browser.cjs && node tests/roadmap-browser.cjs && node tests/page-rules-browser.cjs && node tests/extension-tools-browser.cjs && node tests/page-observers-browser.cjs && node tests/mono-root-browser.cjs",
+    "test:browser": "node tests/browser.cjs && node tests/media-browser.cjs && node tests/clipboard-browser.cjs && node tests/options-browser.cjs && node tests/workspace-browser.cjs && node tests/launcher-browser.cjs && node tests/playlist-browser.cjs && node tests/rdp-browser.cjs && node tests/reload-browser.cjs && node tests/link-rules-browser.cjs && node tests/middle-click-search-browser.cjs && node tests/tab-discarder-browser.cjs && node tests/quick-bookmark-browser.cjs && node tests/domain-warning-browser.cjs && node tests/performance-browser.cjs && node tests/popup-mini-views-browser.cjs && node tests/chatgpt-screenshot-browser.cjs && node tests/full-page-screenshot-browser.cjs && node tests/roadmap-browser.cjs && node tests/page-rules-browser.cjs && node tests/extension-tools-browser.cjs && node tests/page-observers-browser.cjs && node tests/mono-root-browser.cjs && node tests/mixed-workflows-browser.cjs && node tests/feature-batch-browser.cjs",
     "icons": "node scripts/render-icons.cjs",
     "package": "npm run build && node scripts/package-release.cjs",
     "build": "node scripts/build.mjs",

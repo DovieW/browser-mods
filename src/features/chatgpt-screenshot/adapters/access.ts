@@ -7,11 +7,15 @@ export const activityKey = "mods.chatgptScreenshot.activity";
 export const desktopKey = "mods.chatgptScreenshot.desktop";
 const chatgptAccess = { origins: CHATGPT_ORIGINS };
 
+export async function chatgptAttachmentEnabled() {
+  return (await chrome.storage.local.get(enabledKey))[enabledKey] === true;
+}
+
 export async function canAttach() {
-  const stored: unknown = (await chrome.storage.local.get(enabledKey))[
-    enabledKey
-  ];
-  return stored === true && (await chrome.permissions.contains(chatgptAccess));
+  return (
+    (await chatgptAttachmentEnabled()) &&
+    (await chrome.permissions.contains(chatgptAccess))
+  );
 }
 
 export async function setChatgptAccess(enabled: boolean) {

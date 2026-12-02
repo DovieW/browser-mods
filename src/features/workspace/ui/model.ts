@@ -30,32 +30,300 @@ export const featureRoutes = {
   Performance: ["Performance", "Performance"],
 } as const;
 
-export const optionsSections = {
-  Features: [
-    ...Object.values(featureRoutes).map(([, page]) => page),
-    "Tab Discarder",
-    "Link opening rules",
-    "URL rules",
-    "Page rules",
-    "Copy root domain",
-    "WebMCP inspector",
-    "Virtual desktops",
-    "Selection highlighting",
-    "ChatGPT tabs",
-    "Middle-click search",
-    "Unicode domain warning",
-  ],
-  Shortcuts: ["Keyboard shortcuts", "Assignment history"],
-  "Appearance & controls": ["Toolbar popup", "Command palette", "Chrome theme"],
-  Maintenance: [
-    "Extension manager",
-    "Extension ZIP export",
-    "Backups",
-    "Site access",
-    "Logs",
-  ],
-} as const;
-export const defaultOptionsPage = featureRoutes.Tabs[1];
+const sections = [
+  "Features",
+  "Shortcuts",
+  "Appearance & controls",
+  "Maintenance",
+] as const;
+type SettingsSection = (typeof sections)[number];
+
+type SettingsPageDetails = {
+  section: SettingsSection;
+  feature?: keyof typeof featureRoutes;
+  heading?: string;
+  source?: true | string;
+  search: readonly (readonly [control: string, label: string])[];
+};
+
+// These keys are the stable names used by saved routes and existing links.
+const settingsCatalog = {
+  "Tab switching": {
+    section: "Features",
+    feature: "Tabs",
+    heading: "mod-settings",
+    search: [
+      ["tab-switching", "Tab-switching behavior"],
+      ["mod-settings", "Enable or disable features"],
+    ],
+  },
+  Screenshots: {
+    section: "Features",
+    feature: "Clipboard",
+    search: [
+      ["full-page-capture-method", "Full-page capture shortcut"],
+      ["screenshotLabelCorner", "Screenshot URL label"],
+      ["screenshotLabelTextColor", "Screenshot URL text color"],
+      ["screenshotLabelBackgroundColor", "Screenshot URL background color"],
+      ["screenshotLabelFontSize", "Screenshot URL font size"],
+      ["screenshotLabelPadding", "Screenshot URL padding"],
+      ["screenshotLabelMaxLength", "Screenshot maximum URL length"],
+      ["split-screenshots", "Allow split screenshots"],
+      [
+        "chatgpt-screenshot",
+        "ChatGPT screenshot attachment, clipboard and activity window",
+      ],
+    ],
+  },
+  "Quick Bookmark": {
+    section: "Features",
+    feature: "Bookmarks",
+    heading: "quick-bookmark-settings",
+    search: [
+      ["quick-bookmark-settings", "Quick Bookmark search settings"],
+      ["instant-bookmark-settings", "Instant Bookmark folder"],
+    ],
+  },
+  "Media controls": {
+    section: "Features",
+    feature: "Media",
+    search: [
+      ["youtube-background-autoplay", "YouTube background autoplay"],
+      ["mute-all-tabs", "Mute all tabs"],
+    ],
+  },
+  "Video saving": {
+    section: "Features",
+    search: [["video-saving", "Save direct videos and HLS streams"]],
+  },
+  "Meeting notes": {
+    section: "Features",
+    heading: "meeting-notes-settings",
+    search: [
+      [
+        "meeting-tab-capture",
+        "Meeting transcription, summary and action items",
+      ],
+    ],
+  },
+  "RDP download helper": {
+    section: "Features",
+    feature: "RDP",
+    source: true,
+    search: [["rdp-settings", "Desktop helper and RDP settings"]],
+  },
+  Performance: {
+    section: "Features",
+    feature: "Performance",
+    search: [
+      ["tab-load-protection", "Tab-load protection and loading limits"],
+      [
+        "page-performance-alerts",
+        "In-page alerts for long tasks and slow tabs",
+      ],
+      [
+        "performance-dashboard",
+        "Performance dashboard, desktop alerts and tab profiler",
+      ],
+    ],
+  },
+  "Tab Discarder": {
+    section: "Features",
+    heading: "tab-discarder-settings",
+    search: [
+      ["tab-discarder-settings", "Tab Discarder"],
+      ["tab-reload-actions", "Reload or activate tabs"],
+      ["tab-refresh-schedules", "Scheduled tab refresh"],
+      ["duplicate-tabs", "Review duplicate tabs"],
+    ],
+  },
+  Rules: {
+    section: "Features",
+    search: [["test-url", "Test a URL across link, navigation and page rules"]],
+  },
+  "Link opening rules": {
+    section: "Features",
+    source: "new-link-rule",
+    search: [
+      [
+        "link-opening-rules",
+        "Choose where links open by domain and source page",
+      ],
+      ["background-opening-settings", "Open new tabs in the background"],
+    ],
+  },
+  "URL rules": {
+    section: "Features",
+    search: [["url-rules", "Automatic URL redirects and query stripping"]],
+  },
+  "Page rules": {
+    section: "Features",
+    source: true,
+    search: [
+      [
+        "page-rules",
+        "Site blocker, block images, external scripts and element rules",
+      ],
+    ],
+  },
+  "Copy root domain": {
+    section: "Features",
+    search: [
+      ["copy-root-domain", "Copy Root Domain from the link context menu"],
+    ],
+  },
+  "Dark mode": {
+    section: "Features",
+    search: [
+      ["native-dark-mode", "Native site dark themes"],
+      ["native-dark-assistance", "AI dark-mode discovery"],
+      ["dark-reader-menu", "Dark Reader and bright pages"],
+    ],
+  },
+  "B&H search": {
+    section: "Features",
+    search: [
+      [
+        "bh-search",
+        "Right-click product names and model numbers to search B&H",
+      ],
+    ],
+  },
+  "WebMCP inspector": {
+    section: "Features",
+    search: [
+      ["webmcp-settings", "WebMCP tool notices, descriptions and inputs"],
+    ],
+  },
+  "Virtual desktops": {
+    section: "Features",
+    search: [
+      [
+        "virtual-desktop-moves",
+        "Move tabs to the left or right virtual desktop",
+      ],
+    ],
+  },
+  "Selection highlighting": {
+    section: "Features",
+    search: [
+      ["selection-highlight-settings", "Highlight selected text on websites"],
+    ],
+  },
+  "ChatGPT tabs": {
+    section: "Features",
+    search: [["chatgpt-activity-settings", "ChatGPT responding indicator"]],
+  },
+  "Middle-click search": {
+    section: "Features",
+    heading: "middle-click-search",
+    search: [
+      ["middle-click-search", "Middle-click search and search engines"],
+      ["middle-click-site-rules", "Middle-click search site rules"],
+    ],
+  },
+  "Unicode domain warning": {
+    section: "Features",
+    heading: "domain-warning-settings",
+    search: [
+      [
+        "domain-warning-settings",
+        "Unicode domain warning, allowed hostnames, and ignored characters",
+      ],
+    ],
+  },
+  "Keyboard shortcuts": {
+    section: "Shortcuts",
+    heading: "shortcut-settings",
+    search: [["shortcut-settings", "Keyboard shortcuts"]],
+  },
+  "Assignment history": {
+    section: "Shortcuts",
+    heading: "shortcut-history",
+    search: [["shortcut-history", "Shortcut assignment history and recovery"]],
+  },
+  "Toolbar popup": {
+    section: "Appearance & controls",
+    search: [["popup-items", "Choose and reorder toolbar popup items"]],
+  },
+  "Command palette": {
+    section: "Appearance & controls",
+    search: [
+      ["launch-palette", "Open command palette"],
+      ["placement", "Command palette location"],
+      ["searchMode", "Palette search mode"],
+      ["includeDisabled", "Show disabled features in search"],
+      ["action-order", "Command palette action visibility and ordering"],
+    ],
+  },
+  "Chrome theme": {
+    section: "Appearance & controls",
+    heading: "chrome-theme",
+    search: [
+      ["chrome-theme", "Dovie’s Theme — GitHub Dark Default Chrome theme"],
+    ],
+  },
+  "Extension manager": {
+    section: "Maintenance",
+    search: [
+      ["extension-manager", "Search extensions, profiles, always-on and undo"],
+    ],
+  },
+  "Extension ZIP export": {
+    section: "Maintenance",
+    search: [
+      [
+        "extension-archive",
+        "Export a versioned archive, CRX or Web Store listing",
+      ],
+    ],
+  },
+  Backups: {
+    section: "Maintenance",
+    search: [
+      ["backup-settings", "Sync, import and export"],
+      ["shortcut-backup", "Shortcut backup and recovery"],
+    ],
+  },
+  "Site access": {
+    section: "Maintenance",
+    heading: "site-settings",
+    search: [["site-settings", "Site permissions and access"]],
+  },
+  Logs: {
+    section: "Maintenance",
+    heading: "action-logs",
+    search: [["action-logs", "Logs and errors"]],
+  },
+} as const satisfies Record<string, SettingsPageDetails>;
+
+export type SettingsPage = keyof typeof settingsCatalog;
+const pages = Object.keys(settingsCatalog) as SettingsPage[];
+export const defaultOptionsPage = "Tab switching";
+
+function isSettingsPage(page: string): page is SettingsPage {
+  return Object.hasOwn(settingsCatalog, page);
+}
+
+export function settingsPage(page: SettingsPage): SettingsPageDetails {
+  return settingsCatalog[page];
+}
+
+export const optionsSections = sections.map(
+  (section) =>
+    [
+      section,
+      pages.filter((page) => settingsPage(page).section === section),
+    ] as const,
+);
+
+export const settings = pages.flatMap((page) =>
+  settingsPage(page).search.map(([control, label]) => ({
+    page,
+    control,
+    label,
+  })),
+);
 
 export function optionsHash(page: string, control = "") {
   return "#" + encodeURIComponent(page + (control ? "|" + control : ""));
@@ -70,234 +338,10 @@ export function workflow(action: Result) {
   return action.group;
 }
 
-export const settings = [
-  {
-    label: "Move tabs to the left or right virtual desktop",
-    page: "Virtual desktops",
-    control: "virtual-desktop-moves",
-  },
-  {
-    label: "YouTube background autoplay",
-    page: "Media controls",
-    control: "youtube-background-autoplay",
-  },
-  {
-    label: "In-page alerts for long tasks and slow tabs",
-    page: "Performance",
-    control: "page-performance-alerts",
-  },
-  {
-    label: "WebMCP tool notices, descriptions and inputs",
-    page: "WebMCP inspector",
-    control: "webmcp-settings",
-  },
-  {
-    label: "Copy Root Domain from the link context menu",
-    page: "Copy root domain",
-    control: "copy-root-domain",
-  },
-  {
-    label: "Search extensions, profiles, always-on and undo",
-    page: "Extension manager",
-    control: "extension-manager",
-  },
-  {
-    label: "Export a versioned archive, CRX or Web Store listing",
-    page: "Extension ZIP export",
-    control: "extension-archive",
-  },
-  {
-    label: "Site blocker, block images, external scripts and element rules",
-    page: "Page rules",
-    control: "page-rules",
-  },
-  {
-    label: "Mute all tabs",
-    page: "Media controls",
-    control: "mute-all-tabs",
-  },
-  {
-    label: "Performance dashboard, desktop alerts and tab profiler",
-    page: "Performance",
-    control: "performance-dashboard",
-  },
-  {
-    label: "Unicode domain warning, allowed hostnames, and ignored characters",
-    page: "Unicode domain warning",
-    control: "domain-warning-settings",
-  },
-  {
-    label: "Quick Bookmark search settings",
-    page: "Quick Bookmark",
-    control: "quick-bookmark-settings",
-  },
-  {
-    label: "Instant Bookmark folder",
-    page: "Quick Bookmark",
-    control: "instant-bookmark-settings",
-  },
-  {
-    label: "Tab Discarder",
-    page: "Tab Discarder",
-    control: "tab-discarder-settings",
-  },
-  {
-    label: "Reload or activate tabs",
-    page: "Tab Discarder",
-    control: "tab-reload-actions",
-  },
-  {
-    label: "Scheduled tab refresh",
-    page: "Tab Discarder",
-    control: "tab-refresh-schedules",
-  },
-  {
-    label: "Review duplicate tabs",
-    page: "Tab Discarder",
-    control: "duplicate-tabs",
-  },
-  {
-    label: "Middle-click search and search engines",
-    page: "Middle-click search",
-    control: "middle-click-search",
-  },
-  {
-    label: "Open command palette",
-    page: "Command palette",
-    control: "launch-palette",
-  },
-  {
-    label: "Command palette location",
-    page: "Command palette",
-    control: "placement",
-  },
-  {
-    label: "Palette search mode",
-    page: "Command palette",
-    control: "searchMode",
-  },
-  {
-    label: "Show disabled features in search",
-    page: "Command palette",
-    control: "includeDisabled",
-  },
-  {
-    label: "Command palette action visibility and ordering",
-    page: "Command palette",
-    control: "action-order",
-  },
-  {
-    label: "Choose and reorder toolbar popup items",
-    page: "Toolbar popup",
-    control: "popup-items",
-  },
-  {
-    label: "Dovie’s Theme — GitHub Dark Default Chrome theme",
-    page: "Chrome theme",
-    control: "chrome-theme",
-  },
-  {
-    label: "Keyboard shortcuts",
-    page: "Keyboard shortcuts",
-    control: "shortcut-settings",
-  },
-  {
-    label: "Shortcut assignment history and recovery",
-    page: "Assignment history",
-    control: "shortcut-history",
-  },
-  {
-    label: "Full-page capture shortcut",
-    page: "Screenshots",
-    control: "full-page-capture-method",
-  },
-  {
-    label: "Screenshot URL label",
-    page: "Screenshots",
-    control: "screenshotLabelCorner",
-  },
-  ...(
-    [
-      ["screenshotLabelTextColor", "Screenshot URL text color"],
-      ["screenshotLabelBackgroundColor", "Screenshot URL background color"],
-      ["screenshotLabelFontSize", "Screenshot URL font size"],
-      ["screenshotLabelPadding", "Screenshot URL padding"],
-      ["screenshotLabelMaxLength", "Screenshot maximum URL length"],
-    ] as const
-  ).map(([control, label]) => ({ control, label, page: "Screenshots" })),
-  {
-    label: "Allow split screenshots",
-    page: "Screenshots",
-    control: "split-screenshots",
-  },
-  {
-    label: "ChatGPT screenshot attachment, clipboard and activity window",
-    page: "Screenshots",
-    control: "chatgpt-screenshot",
-  },
-  {
-    label: "Tab-switching behavior",
-    page: "Tab switching",
-    control: "tab-switching",
-  },
-  {
-    label: "Choose where links open by domain and source page",
-    page: "Link opening rules",
-    control: "link-opening-rules",
-  },
-  {
-    label: "Open new tabs in the background",
-    page: "Link opening rules",
-    control: "background-opening-settings",
-  },
-  {
-    label: "Automatic URL redirects and query stripping",
-    page: "URL rules",
-    control: "url-rules",
-  },
-  {
-    label: "Highlight selected text on websites",
-    page: "Selection highlighting",
-    control: "selection-highlight-settings",
-  },
-  {
-    label: "ChatGPT responding indicator",
-    page: "ChatGPT tabs",
-    control: "chatgpt-activity-settings",
-  },
-  {
-    label: "Desktop helper and RDP settings",
-    page: "RDP download helper",
-    control: "rdp-settings",
-  },
-  {
-    label: "Enable or disable features",
-    page: "Tab switching",
-    control: "mod-settings",
-  },
-  {
-    label: "Site permissions and access",
-    page: "Site access",
-    control: "site-settings",
-  },
-  {
-    label: "Logs and errors",
-    page: "Logs",
-    control: "action-logs",
-  },
-  {
-    label: "Sync, import and export",
-    page: "Backups",
-    control: "backup-settings",
-  },
-  {
-    label: "Shortcut backup and recovery",
-    page: "Backups",
-    control: "shortcut-backup",
-  },
-];
-
-export function optionsRoute(hash: string) {
+export function optionsRoute(hash: string): {
+  page: SettingsPage;
+  control: string;
+} {
   let target = "";
   let control = "";
   try {
@@ -326,11 +370,7 @@ export function optionsRoute(hash: string) {
     control ||= "backup-settings";
   }
   if (target === "Features") target = defaultOptionsPage;
-  const valid = Object.values(optionsSections).some((children) =>
-    children.some((page) => page === target),
-  );
-  return {
-    page: valid ? target : defaultOptionsPage,
-    control: valid ? control : "",
-  };
+  return isSettingsPage(target)
+    ? { page: target, control }
+    : { page: defaultOptionsPage, control: "" };
 }

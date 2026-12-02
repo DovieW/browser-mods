@@ -4,6 +4,7 @@ import type {
   TabBatchResult,
 } from "../../../contracts/tab-actions";
 import type { DiscardTarget } from "../../../contracts/tab-discard";
+import type { TabLoads } from "../../../contracts/tab-load";
 import {
   createBrowserPort,
   type BrowserPort,
@@ -43,6 +44,7 @@ export async function executeTabBatch(
   action: TabBatchAction,
   targets: DiscardTarget[],
   privateMode: boolean,
+  loads: TabLoads,
 ): Promise<TabBatchResult> {
   const api = createBrowserPort(chrome);
   const duplicates =
@@ -56,6 +58,7 @@ export async function executeTabBatch(
   const removed = new Set<number>();
   const skipped: Record<string, number> = {};
   let changed = 0;
+  let queued = 0;
   const skip = (reason: string) => {
     skipped[reason] = (skipped[reason] ?? 0) + 1;
   };
@@ -93,12 +96,20 @@ export async function executeTabBatch(
           skip("Discarded. Activate the tab to wake it");
           continue;
         }
-        await api.tabs.reload(tab.id);
+        const result = await loads.reload(tab);
+        if (result === "queued") {
+          queued++;
+          continue;
+        }
+        if (result === "skipped") {
+          skip("Tab changed or became busy");
+          continue;
+        }
       }
       changed++;
     } catch {
       skip("Chrome declined the action");
     }
   }
-  return { changed, skipped };
+  return { changed, queued, skipped };
 }

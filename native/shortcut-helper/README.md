@@ -2,6 +2,19 @@
 
 The helper supports Google Chrome on **Kubuntu x64** and **Windows x64**. It checks for an existing Remote Desktop session and sends **Alt+B** to Bitwarden when enabled in Browser Mods. It runs on demand through Chrome Native Messaging and can also run an optional browser performance recorder independently of Chrome.
 
+Starting with helper 0.5.0, the Dark Reader context-menu action sends **Alt+Shift+E** to a focused Chrome window. Set Dark Reader's **Toggle current site** command to that shortcut in Chrome. The extension first checks the selected page's brightness.
+
+## OpenAI features
+
+Assisted site-theme discovery and Meeting notes require helper 0.5.0 or later. Place the key in the helper’s private configuration. Enter it directly into the local file and keep it out of browser settings, source control and chat.
+
+- **Kubuntu:** `~/.config/browser-mods/openai-api-key` with file mode `0600`. If Chrome inherits `XDG_CONFIG_HOME`, use the `browser-mods` directory there.
+- **Windows:** `%LOCALAPPDATA%\Browser Mods\Helper\openai-api-key` in the current user's private profile.
+
+A Chrome process launched with `OPENAI_API_KEY` in its environment can also pass that value to the helper. **Meeting notes → Check OpenAI setup** checks whether the helper can read a correctly formatted key. A transcription or theme decision verifies API access.
+
+Kubuntu desktop output capture uses `pactl` and `parec` to read from the default audio output's monitor. Chrome tab playback uses the browser's capture permission. The helper sends audio to OpenAI for transcription and sends the transcript when you generate notes. Both meeting views show the same browser session.
+
 ## Install a release
 
 Download the archive for your computer from the [Browser Mods releases](https://github.com/DovieW/browser-mods/releases) and extract it. Get the Browser Mods extension ID from `chrome://extensions` with Developer mode enabled.

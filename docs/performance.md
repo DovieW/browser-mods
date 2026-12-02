@@ -130,3 +130,95 @@ per run. Median first open was 128.9 → 125.2 ms and median warm p95 was
 109.5 → 108.4 ms. The popup opens one lifetime connection and sends a
 close notification. The worker uses one timeout for a pending error,
 restores it from session storage when needed, and does no idle polling.
+
+## Toolbar script inspection
+
+Page scripts adds a static toolbar button and scans on demand in the Page
+rules pane. Each scan checks one main frame and collects up to 64 distinct
+HTTP(S) script URLs. The pane holds those results in memory and filters them
+locally. Blocking a URL reuses the Page rules host grants, validation, and
+declarative network rules. The pane’s existing storage subscription ends
+when it closes.
+
+Three alternating runs compared the `46c7762` build with the script picker
+on the Kubuntu IdeaPad using Chromium 153.0.8010.12 and Node v26.14.0.
+Each run opened the shortcuts popup 15 times. Median first-open times were
+170.7 → 176.4 ms, warm p50 was 122.9 → 118.4 ms, and warm p95 was
+141.6 → 159.8 ms. The repeated medians stayed below the review threshold.
+
+## Mixed link, URL and page workload
+
+`npm run test:browser` runs the mixed fixture against the unmodified package.
+Its disposable Chromium profile starts with optional grants representing prior
+approval. The browser APIs report, revoke, and restore those grants. A local
+link opens a background tab, redirects, strips a query parameter, and lands on
+a page with selectable text, a cross-origin frame, and a script from the other
+origin. The fixture checks the Rules preview against the browser, shared-grant
+revocation, back/forward-cache restoration, and a link action after an
+observed service-worker stop.
+
+After a build, run the timing variant with the same fixture and grants.
+
+```sh
+MODS_MIXED_REPORT=/tmp/browser-mods-mixed.json node tests/mixed-workflows-browser.cjs
+```
+
+Set `MODS_MIXED_EXTENSION` to compare another unpacked build. The fixture
+alternates the rules and highlighting enabled, disabled, disabled, and enabled,
+six visits per phase. It measures click through destination load and the same
+two-animation-frame selection endpoint in each mode. It also counts worker
+starts in two 1.5-second idle windows per mode after confirmed worker stops.
+This samples short-session latency and unsolicited wakeups. Long-session
+memory and CPU require a separate workload.
+
+One paired run compared the pre-change 0.9.2 working build and the sweep on the
+Kubuntu IdeaPad with Chromium 153.0.8010.12. Times are in milliseconds.
+
+| Workload                               | Before p50 | After p50 | Before p95 | After p95 |
+| -------------------------------------- | ---------: | --------: | ---------: | --------: |
+| Click to load, enabled                 |      173.3 |     186.5 |      213.5 |     207.9 |
+| Click to load, disabled                |      160.6 |     168.6 |      182.0 |     211.1 |
+| Selection through two frames, enabled  |       18.3 |      16.2 |       65.1 |      29.3 |
+| Selection through two frames, disabled |       29.6 |      19.6 |       79.3 |      31.2 |
+
+Each mode had zero worker wakeups during the idle windows. The separate
+15-open popup benchmark recorded 148.8 → 173.7 ms on first open,
+116.9 → 111.6 ms at warm p50, and 151.2 → 125.4 ms at warm p95.
+The pair passed the repository's performance comparison. Small samples can
+move with browser scheduling, especially the p95 of 12 visits.
+
+## Tab loading, site themes, video and meeting workflows
+
+Three alternating pairs compared the pre-batch 0.9.2 build and the completed
+local build on the Kubuntu IdeaPad with Chromium 153.0.8010.12. Each disposable
+profile opened the popup 15 times. Across the three pairs, the median first
+open changed from 181.9 to 191.0 ms, warm p50 from 127.5 to 132.6 ms, and warm
+p95 from 163.0 to 160.9 ms. No median crossed the review thresholds. One
+candidate first open measured 258.5 ms. Its other two first opens were 186.1
+and 191.0 ms. Background JavaScript grew from 220.5 to 255.0 kB, or 67.4 to
+78.6 kB gzipped.
+
+Tab-load protection reads Chrome's loading state when admitting a background
+navigation or reload. Deferred work uses a finite timer for the hold and a
+one-shot recovery alarm. Idle and disabled operation use no polling, recurring
+alarms or tab-wide scans. Closing a waiting tab cancels its navigation. The
+fixture held a server response open, observed a queued placeholder, released
+the first response and verified the hold still elapsed before the next request.
+A second burst repeated the check after a forced worker stop and confirmed
+that the queued request ran once when Chrome resumed the worker.
+
+The optional menus and playlist destination do work when selected. Brightness
+checks sample nine viewport positions. Saved theme rules run once on granted
+origins. Video saves inspect the selected page on demand and stream one
+segment at a time into the selected output. The HLS fixture wrote playable
+H.264 and AAC in both MP4 and MPEG-TS and decoded from a seek point.
+
+Meeting capture starts with a user action. Tab audio is processed in six-second,
+192 kB PCM blocks, bounded to four blocks in the browser queue. The native
+desktop recorder uses a bounded channel and stops on request or disconnect.
+The Chrome session retains at most 180 kB of transcript. Native HTTP
+dependencies increased the optimized Linux helper from about 1.59 to 4.44 MB.
+Thirty alternating runs of the existing native status request measured
+2.35 to 2.54 ms median. The local key checks and isolated silent desktop
+capture used the actual compiled helper. Browser fixtures used synthetic audio
+and fixture responses for cloud requests.

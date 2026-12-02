@@ -55,6 +55,12 @@ pub fn paste() -> Result<(), &'static str> {
 }
 
 #[cfg(target_os = "linux")]
+pub(crate) fn dark_reader_keypress() -> Result<(), &'static str> {
+    // Left Alt, left Shift, E, then release in reverse order.
+    send_keys(&["56:1", "42:1", "18:1", "18:0", "42:0", "56:0"])
+}
+
+#[cfg(target_os = "linux")]
 fn send_keys(keys: &[&str]) -> Result<(), &'static str> {
     use std::{
         process::Stdio,
@@ -120,6 +126,30 @@ pub fn ready() -> bool {
 
 #[cfg(target_os = "windows")]
 pub fn send() -> Result<(), &'static str> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_B, VK_MENU};
+    send_keys(&[
+        (VK_MENU, false),
+        (VK_B, false),
+        (VK_B, true),
+        (VK_MENU, true),
+    ])
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn dark_reader_keypress() -> Result<(), &'static str> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_E, VK_MENU, VK_SHIFT};
+    send_keys(&[
+        (VK_MENU, false),
+        (VK_SHIFT, false),
+        (VK_E, false),
+        (VK_E, true),
+        (VK_SHIFT, true),
+        (VK_MENU, true),
+    ])
+}
+
+#[cfg(target_os = "windows")]
+fn send_keys(sequence: &[(u16, bool)]) -> Result<(), &'static str> {
     use std::{ffi::OsString, os::windows::ffi::OsStringExt, ptr};
     use windows_sys::Win32::{
         Foundation::CloseHandle,
@@ -128,8 +158,7 @@ pub fn send() -> Result<(), &'static str> {
         },
         UI::{
             Input::KeyboardAndMouse::{
-                SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_B,
-                VK_MENU,
+                SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
             },
             WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
         },
@@ -157,24 +186,21 @@ pub fn send() -> Result<(), &'static str> {
     {
         return Err("chrome_not_focused");
     }
-    let keys = [
-        (VK_MENU, false),
-        (VK_B, false),
-        (VK_B, true),
-        (VK_MENU, true),
-    ]
-    .map(|(key, released)| INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: key,
-                wScan: 0,
-                dwFlags: if released { KEYEVENTF_KEYUP } else { 0 },
-                time: 0,
-                dwExtraInfo: 0,
+    let keys: Vec<INPUT> = sequence
+        .iter()
+        .map(|&(key, released)| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: key,
+                    wScan: 0,
+                    dwFlags: if released { KEYEVENTF_KEYUP } else { 0 },
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
             },
-        },
-    });
+        })
+        .collect();
     if unsafe { GetForegroundWindow() } != foreground || foreground == ptr::null_mut() {
         return Err("chrome_not_focused");
     }

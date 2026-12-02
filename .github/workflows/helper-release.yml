@@ -56,6 +56,9 @@ jobs:
         working-directory: release
         run: |
           sha256sum browser-mods-* > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" browser-mods-* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --latest=false --title "Browser Mods desktop helper ${GITHUB_REF_NAME#helper-}" --notes "Virtual desktop tab moves, native performance recording, desktop alerts, Remote Desktop session checks, and Bitwarden autofill for Google Chrome on Kubuntu and Windows (x64). Extract your platform archive, then run the helper with install and your Browser Mods extension ID."
+          gh release create "$GITHUB_REF_NAME" browser-mods-* SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --latest=false \
+            --title "Browser Mods desktop helper ${GITHUB_REF_NAME#helper-}" \
+            --notes "Adds OpenAI-assisted site-theme discovery, meeting transcription and notes, and the Dark Reader shortcut. Meeting notes captures Chrome tab audio on Kubuntu and Windows, plus desktop output on Kubuntu. Extract your platform archive, then run the helper with install and your Browser Mods extension ID."
         env:
           GH_TOKEN: ${{ github.token }}

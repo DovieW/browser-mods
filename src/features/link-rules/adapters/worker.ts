@@ -1,3 +1,4 @@
+import type { TabLoads } from "../../../contracts/tab-load";
 import {
   allWebsites,
   gmailProtectedDestination,
@@ -30,6 +31,7 @@ async function openRuleTab(
   source: chrome.tabs.Tab,
   url: string,
   rule: LinkRule,
+  loads: TabLoads,
 ) {
   const pinned =
     rule.pin === "pinned" || (rule.pin === "source" && source.pinned);
@@ -58,14 +60,16 @@ async function openRuleTab(
     }
   }
 
-  const opened = await chrome.tabs.create({
-    windowId: source.windowId,
-    ...(index === undefined ? {} : { index }),
-    pinned,
-    url,
-    active: rule.mode === "foreground",
-  });
-  if (opened.id === undefined) return;
+  const opened = await loads.open(
+    {
+      windowId: source.windowId,
+      ...(index === undefined ? {} : { index }),
+      pinned,
+      url,
+      active: rule.mode === "foreground",
+    },
+    source.incognito,
+  );
   // The link is open even if Chrome changed the group during the operation.
   if (joinGroup && opened.groupId !== source.groupId)
     await chrome.tabs
@@ -75,7 +79,7 @@ async function openRuleTab(
     await chrome.tabs.ungroup([opened.id]).catch(() => {});
 }
 
-export function registerLinkRules() {
+export function registerLinkRules(loads: TabLoads) {
   let queue = Promise.resolve<unknown>(undefined);
   function enqueue<T>(task: () => Promise<T>) {
     const result = queue.then(task);
@@ -272,15 +276,18 @@ export function registerLinkRules() {
       return false;
 
     if (!selected) {
-      await chrome.tabs.create({
-        windowId: live.windowId,
-        url: target.href,
-        active: false,
-      });
+      await loads.open(
+        {
+          windowId: live.windowId,
+          url: target.href,
+          active: false,
+        },
+        live.incognito,
+      );
     } else if (selected.mode === "current") {
       await chrome.tabs.update(sourceTab.id, { url: target.href });
     } else {
-      await openRuleTab(live, target.href, selected);
+      await openRuleTab(live, target.href, selected, loads);
     }
     return true;
   }

@@ -10,6 +10,7 @@ mod backend;
 mod chatgpt;
 mod codex;
 mod desktops;
+mod openai;
 mod performance;
 mod rdp;
 
@@ -24,7 +25,7 @@ fn read_request(mut input: impl Read) -> io::Result<Value> {
     let mut size = [0; 4];
     input.read_exact(&mut size)?;
     let size = u32::from_ne_bytes(size) as usize;
-    if !(1..=1024).contains(&size) {
+    if !(1..=1_048_576).contains(&size) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "Invalid message size",
@@ -40,6 +41,24 @@ fn respond(mut output: impl Write, message: &Value) -> io::Result<()> {
     output.write_all(&(body.len() as u32).to_ne_bytes())?;
     output.write_all(&body)?;
     output.flush()
+}
+
+fn dark_reader_request(value: &Value) -> Result<(), &'static str> {
+    let expires = value["expires"].as_u64().ok_or("invalid_request")?;
+    if value.as_object().is_none_or(|fields| fields.len() != 2) {
+        return Err("invalid_request");
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| "expired")?
+        .as_millis() as u64;
+    if expires < now || expires - now > 1200 {
+        return Err("expired");
+    }
+    #[cfg(target_os = "linux")]
+    return chatgpt::chrome_dark_reader_shortcut(expires);
+    #[cfg(target_os = "windows")]
+    return backend::dark_reader_keypress();
 }
 
 fn handle(
@@ -59,7 +78,14 @@ fn handle(
             Ok(active) => json!({"ok":true,"active":active}),
             Err(_) => json!({"ok":false,"code":"rdp_status_unavailable"}),
         },
-        Ok(value) => codex::request(&value)
+        Ok(value) if value["action"] == "dark-reader-toggle-site" => {
+            match dark_reader_request(&value) {
+                Ok(()) => json!({"ok":true}),
+                Err(code) => json!({"ok":false,"code":code}),
+            }
+        }
+        Ok(value) => openai::request(&value)
+            .or_else(|| codex::request(&value))
             .or_else(|| chatgpt::web_request(&value))
             .or_else(|| desktops::request(&value))
             .unwrap_or_else(|| match chatgpt::request(&value) {
@@ -177,6 +203,17 @@ fn main() -> ExitCode {
             let request = read_request(&mut input);
             if request
                 .as_ref()
+                .is_ok_and(|value| *value == json!({"action":"meeting-desktop","protocol":1}))
+            {
+                drop(input);
+                return if openai::desktop_audio(io::stdout().lock()).is_ok() {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                };
+            }
+            if request
+                .as_ref()
                 .is_ok_and(|value| *value == json!({"action":"performance","protocol":1}))
             {
                 return match performance::serve(input) {
@@ -207,6 +244,17 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rejects_expired_or_extra_dark_reader_arguments() {
+        assert_eq!(
+            dark_reader_request(&json!({"action":"dark-reader-toggle-site","expires":0})),
+            Err("expired"),
+        );
+        assert_eq!(
+            dark_reader_request(&json!({"action":"dark-reader-toggle-site","expires":0,"key":"A"})),
+            Err("invalid_request"),
+        );
+    }
     #[test]
     fn validates_framing_and_only_accepts_the_fixed_shortcut() {
         fn sent() -> Result<(), &'static str> {

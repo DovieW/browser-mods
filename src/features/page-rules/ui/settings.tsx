@@ -4,7 +4,7 @@ import { Checkbox } from "../../../ui/checkbox";
 import { Input } from "../../../ui/input";
 import { RuleScopeFields } from "../../../ui/rule-scope-fields";
 import { Select } from "../../../ui/select";
-import { inspectScripts } from "../adapters/inspect";
+import type { ScriptPage } from "../adapters/inspect";
 import { pageRulesOptions as port } from "../adapters/options";
 import {
   matchingPageRules,
@@ -13,6 +13,7 @@ import {
   type PageDraft,
   type PageRule,
 } from "../domain/rules";
+import { ScriptInspector } from "./script-inspector";
 
 type Draft = Omit<PageDraft, "exceptions"> & { exceptions: string };
 const scopes = [
@@ -63,8 +64,12 @@ function normalize(draft: Draft) {
 
 export function PageRulesSettings({
   source,
+  inspecting,
+  openInspector,
 }: {
-  source?: { id: number; url: string } | undefined;
+  source: ScriptPage | undefined;
+  inspecting: boolean;
+  openInspector: () => void;
 }) {
   const [settings, setSettings] =
     useState<Awaited<ReturnType<typeof port.read>>>();
@@ -73,7 +78,6 @@ export function PageRulesSettings({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [sample, setSample] = useState("");
-  const [scripts, setScripts] = useState<string[]>();
   const [resource, setResource] = useState("");
   const [matches, setMatches] = useState<PageRule[]>();
   useEffect(() => {
@@ -174,6 +178,18 @@ export function PageRulesSettings({
       tabIndex={-1}
       aria-label="Manage page rules"
     >
+      {inspecting &&
+        (source && httpUrl(source.url) ? (
+          <ScriptInspector
+            key={`${source.id}:${source.url}`}
+            source={source}
+            activeRules={settings?.active}
+          />
+        ) : (
+          <p className="muted" id="page-scripts" tabIndex={-1}>
+            Open Page scripts from the Browser Mods toolbar on a website.
+          </p>
+        ))}
       <p>
         Control which sites open, which images load, and which scripts or
         elements appear.
@@ -188,16 +204,8 @@ export function PageRulesSettings({
         >
           Add rule
         </button>
-        {source && httpUrl(source.url) && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              void change(async () => {
-                setScripts(await inspectScripts(source));
-              }, "Script inspection finished.");
-            }}
-          >
+        {!inspecting && source && httpUrl(source.url) && (
+          <button type="button" onClick={openInspector}>
             Inspect page scripts
           </button>
         )}
@@ -215,48 +223,6 @@ export function PageRulesSettings({
           Mark links to blocked sites
         </label>
       </div>
-      {scripts && source && (
-        <fieldset>
-          <legend>External scripts on the selected page</legend>
-          {scripts.length ? (
-            scripts.map((url) => (
-              <div className="custom-row" key={url}>
-                <span>{url}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const hostname = new URL(source.url).hostname;
-                    const name =
-                      new URL(url).pathname.split("/").filter(Boolean).at(-1) ??
-                      "External script";
-                    edit(null, {
-                      ...initial,
-                      action: "block-script",
-                      scope: "domain",
-                      name: name.slice(0, 120),
-                      source: hostname,
-                      subdomains: true,
-                      detail: url,
-                    });
-                  }}
-                >
-                  Use resource URL
-                </button>
-              </div>
-            ))
-          ) : (
-            <p>No external script URLs were found.</p>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setScripts(undefined);
-            }}
-          >
-            Close inspection
-          </button>
-        </fieldset>
-      )}
       {editor && draft && (
         <form
           aria-label="Page rule"

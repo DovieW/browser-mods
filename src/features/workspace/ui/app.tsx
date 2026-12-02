@@ -5,9 +5,11 @@ import {
   type BookmarkScope,
 } from "../../../contracts/quick-bookmark";
 import {
+  loadYouTubePicker,
   rankBookmarks,
   readBookmarkLibrary,
   watchBookmarkLibrary,
+  youtubeVideoId,
 } from "../../quick-bookmark/public-ui";
 import { Input } from "../../../ui/input";
 import { shortCommandLabel } from "../../../ui/shortcut-labels";
@@ -23,7 +25,7 @@ import {
   type Result,
 } from "./model";
 import { createRoot } from "react-dom/client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { commands } from "../../../core/actions/catalog";
 import {
   actionSection,
@@ -32,6 +34,11 @@ import {
 } from "../domain/preferences";
 import { workspaceBrowser, type WorkspacePort } from "../adapters/browser";
 import { useGroupPicker } from "./group-picker";
+
+const YouTubePicker = lazy(async () => {
+  const { YouTubePicker } = await loadYouTubePicker();
+  return { default: YouTubePicker };
+});
 
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "Could not complete this action.";
@@ -63,6 +70,7 @@ function App({
   const [library, setLibrary] =
     useState<Awaited<ReturnType<typeof readBookmarkLibrary>>>();
   const [bookmarkLoading, setBookmarkLoading] = useState(false);
+  const [showPlaylists, setShowPlaylists] = useState(false);
   const [libraryRevision, setLibraryRevision] = useState(0);
   const bookmarkScope = isBookmarkScope(scope) ? scope : undefined;
   const bookmarksEnabled = !prefs.disabled.includes("Bookmarks");
@@ -78,7 +86,16 @@ function App({
   >({
     id: undefined,
     url: "",
+    incognito: false,
   });
+  const playlistSource =
+    bookmarkScope === "folders" &&
+    current.id !== undefined &&
+    !current.incognito &&
+    youtubeVideoId(current.url)
+      ? { id: current.id, url: current.url }
+      : undefined;
+  const playlistView = !!playlistSource && showPlaylists && bookmarksEnabled;
   useEffect(() => {
     if (mode !== "popup" && !(mode === "launcher" && bookmarkScope)) return;
     let active = true;
@@ -255,6 +272,7 @@ function App({
   );
 
   function switchBookmarkScope(next: BookmarkScope) {
+    setShowPlaylists(false);
     setScope(next);
     setQuery("");
     input.current?.focus();
@@ -450,7 +468,9 @@ function App({
     );
   }
   function goBack() {
-    if (backToToolbar && (!scope || scope === initialScope)) {
+    if (playlistView) {
+      switchBookmarkScope("folders");
+    } else if (backToToolbar && (!scope || scope === initialScope)) {
       backToToolbar();
     } else if (scope) {
       setScope("");
@@ -458,13 +478,15 @@ function App({
       input.current?.focus();
     } else close();
   }
-  const searchPlaceholder = scope
-    ? `Search ${scope}…`
-    : prefs.searchMode === "everything"
-      ? "Search actions, settings, tabs, and bookmarks…"
-      : prefs.searchMode === "commands"
-        ? "Search actions…"
-        : "Search actions and settings…";
+  const searchPlaceholder = playlistView
+    ? "Search YouTube playlists…"
+    : scope
+      ? `Search ${scope}…`
+      : prefs.searchMode === "everything"
+        ? "Search actions, settings, tabs, and bookmarks…"
+        : prefs.searchMode === "commands"
+          ? "Search actions…"
+          : "Search actions and settings…";
   useHotkeys(
     [
       {
@@ -530,12 +552,20 @@ function App({
               ref={input}
               id="search"
               type="search"
-              role="combobox"
-              aria-label={scope ? `Search ${scope}` : "Search Browser Mods"}
-              aria-expanded={results.length > 0}
-              aria-controls="results"
+              role={playlistView ? "searchbox" : "combobox"}
+              aria-label={
+                playlistView
+                  ? "Search YouTube playlists"
+                  : scope
+                    ? `Search ${scope}`
+                    : "Search Browser Mods"
+              }
+              aria-expanded={playlistView ? undefined : results.length > 0}
+              aria-controls={playlistView ? undefined : "results"}
               aria-activedescendant={
-                results[selected] ? `result-${selected}` : undefined
+                !playlistView && results[selected]
+                  ? `result-${selected}`
+                  : undefined
               }
               placeholder={searchPlaceholder}
               value={query}
@@ -543,7 +573,11 @@ function App({
                 setQuery(e.target.value);
               }}
               onKeyDown={(event) => {
-                if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                if (
+                  playlistView ||
+                  event.key !== "Enter" ||
+                  event.nativeEvent.isComposing
+                )
                   return;
                 const result = results[selected];
                 if (!result) return;
@@ -576,7 +610,7 @@ function App({
           {bookmarkScope && bookmarksEnabled && (
             <div className="bookmark-picker-controls">
               <button
-                aria-pressed={bookmarkScope === "folders"}
+                aria-pressed={bookmarkScope === "folders" && !playlistView}
                 onClick={() => {
                   switchBookmarkScope("folders");
                 }}
@@ -591,7 +625,19 @@ function App({
               >
                 Open
               </button>
-              {!library && !bookmarkLoading && (
+              {playlistSource && (
+                <button
+                  aria-pressed={playlistView}
+                  onClick={() => {
+                    setShowPlaylists(true);
+                    setQuery("");
+                    input.current?.focus();
+                  }}
+                >
+                  YouTube playlists
+                </button>
+              )}
+              {!playlistView && !library && !bookmarkLoading && (
                 <button onClick={() => void allowBookmarks().catch(fail)}>
                   Allow bookmarks access
                 </button>
@@ -599,61 +645,71 @@ function App({
             </div>
           )}
           <main className="palette-layout">
-            <div className="action-pane">
-              <div id="results" role="listbox" aria-label="Available actions">
-                {results.map((r, index) => (
-                  <button
-                    key={r.id}
-                    id={`result-${index}`}
-                    role="option"
-                    aria-selected={selected === index}
-                    disabled={busy}
-                    className={`shortcut-item result ${selected === index ? "selected" : ""}`}
-                    onClick={(event) => {
-                      void activate(
-                        r,
-                        event.ctrlKey || event.metaKey
-                          ? event.shiftKey
-                            ? "end"
-                            : "near"
-                          : "current",
-                      );
-                    }}
-                  >
-                    <span>
-                      {r.label}
-                      {r.detail && <small>{r.detail}</small>}
-                    </span>
-                    {r.key && <kbd>{r.key}</kbd>}
-                  </button>
-                ))}
+            {playlistView ? (
+              <Suspense fallback={<p role="status">Loading playlists…</p>}>
+                <YouTubePicker
+                  key={playlistSource.url}
+                  source={playlistSource}
+                  query={query}
+                />
+              </Suspense>
+            ) : (
+              <div className="action-pane">
+                <div id="results" role="listbox" aria-label="Available actions">
+                  {results.map((r, index) => (
+                    <button
+                      key={r.id}
+                      id={`result-${index}`}
+                      role="option"
+                      aria-selected={selected === index}
+                      disabled={busy}
+                      className={`shortcut-item result ${selected === index ? "selected" : ""}`}
+                      onClick={(event) => {
+                        void activate(
+                          r,
+                          event.ctrlKey || event.metaKey
+                            ? event.shiftKey
+                              ? "end"
+                              : "near"
+                            : "current",
+                        );
+                      }}
+                    >
+                      <span>
+                        {r.label}
+                        {r.detail && <small>{r.detail}</small>}
+                      </span>
+                      {r.key && <kbd>{r.key}</kbd>}
+                    </button>
+                  ))}
+                </div>
+                {!results.length && (
+                  <p className="muted" role="status">
+                    {scope === "groups"
+                      ? groupsEnabled
+                        ? groupPicker.empty
+                        : "Enable Tabs & windows to use tab groups."
+                      : bookmarkScope
+                        ? !bookmarksEnabled
+                          ? "Quick Bookmark is disabled."
+                          : bookmarkLoading
+                            ? "Loading bookmarks…"
+                            : library
+                              ? "No matches."
+                              : "Allow bookmarks access to use this picker."
+                        : scope === "tabs"
+                          ? "No matching tabs."
+                          : "No matches. Try a shorter search."}
+                  </p>
+                )}
+                {bookmarkScope === "bookmarks" && results.length > 0 && (
+                  <p className="muted bookmark-key-hint">
+                    Enter opens here · Ctrl/⌘+Enter opens nearby ·
+                    Ctrl/⌘+Shift+Enter opens at the end
+                  </p>
+                )}
               </div>
-              {!results.length && (
-                <p className="muted" role="status">
-                  {scope === "groups"
-                    ? groupsEnabled
-                      ? groupPicker.empty
-                      : "Enable Tabs & windows to use tab groups."
-                    : bookmarkScope
-                      ? !bookmarksEnabled
-                        ? "Quick Bookmark is disabled."
-                        : bookmarkLoading
-                          ? "Loading bookmarks…"
-                          : library
-                            ? "No matches."
-                            : "Allow bookmarks access to use this picker."
-                      : scope === "tabs"
-                        ? "No matching tabs."
-                        : "No matches. Try a shorter search."}
-                </p>
-              )}
-              {bookmarkScope === "bookmarks" && results.length > 0 && (
-                <p className="muted bookmark-key-hint">
-                  Enter opens here · Ctrl/⌘+Enter opens nearby ·
-                  Ctrl/⌘+Shift+Enter opens at the end
-                </p>
-              )}
-            </div>
+            )}
           </main>
         </>
       )}

@@ -14,6 +14,7 @@ import { Logs } from "./logs";
 import { PopupItems } from "./popup-items";
 import { WorkspaceBrand } from "./workspace-brand";
 import { PERFORMANCE_PAGE } from "../../../contracts/performance";
+import type { OptionsSourceTab } from "../../../contracts/options-source";
 import { Input } from "../../../ui/input";
 import { Checkbox } from "../../../ui/checkbox";
 import { Select } from "../../../ui/select";
@@ -35,7 +36,8 @@ export type OptionsProps = {
   setNotice: (s: string) => void;
   actions: Result[];
 };
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { SettingsPanel } from "./settings-panels";
 import { parsePreferences, type Preferences } from "../domain/preferences";
 import type { WorkspacePort } from "../adapters/browser";
 import {
@@ -45,6 +47,8 @@ import {
   optionsHash,
   optionsSections,
   settings,
+  settingsPage,
+  type SettingsPage,
   workflow,
   workflows,
   type Result,
@@ -55,72 +59,6 @@ const sectionIcons = {
   "Appearance & controls": SlidersHorizontal,
   Maintenance: Wrench,
 };
-
-const TabDiscardPanel = lazy(async () => {
-  const { TabDiscardPanel } = await import("../../tabs/public-options");
-  return { default: TabDiscardPanel };
-});
-const LinkRulesSettings = lazy(async () => {
-  const { LinkRulesSettings } = await import("../../link-rules/public-options");
-  return { default: LinkRulesSettings };
-});
-const InstantBookmarkSettings = lazy(async () => {
-  const { InstantBookmarkSettings } =
-    await import("../../quick-bookmark/public-options");
-  return { default: InstantBookmarkSettings };
-});
-const UrlRulesSettings = lazy(async () => {
-  const { UrlRulesSettings } = await import("../../url-rules/public-options");
-  return { default: UrlRulesSettings };
-});
-const ExtensionManagerSettings = lazy(async () => {
-  const { ExtensionManagerSettings } =
-    await import("../../extension-manager/public-options");
-  return { default: ExtensionManagerSettings };
-});
-const ExtensionArchiveSettings = lazy(async () => {
-  const { ExtensionArchiveSettings } =
-    await import("../../extension-archive/public-options");
-  return { default: ExtensionArchiveSettings };
-});
-const YoutubeAutoplaySettings = lazy(async () => {
-  const { YoutubeAutoplaySettings } =
-    await import("../../youtube-autoplay/public-options");
-  return { default: YoutubeAutoplaySettings };
-});
-const PageAlertSettings = lazy(async () => {
-  const { PageAlertSettings } =
-    await import("../../performance/public-options");
-  return { default: PageAlertSettings };
-});
-const WebmcpSettings = lazy(async () => {
-  const { WebmcpSettings } = await import("../../webmcp/public-options");
-  return { default: WebmcpSettings };
-});
-const DesktopMoveSettings = lazy(async () => {
-  const { DesktopMoveSettings } =
-    await import("../../virtual-desktop/public-options");
-  return { default: DesktopMoveSettings };
-});
-const RootDomainSettings = lazy(async () => {
-  const { RootDomainSettings } =
-    await import("../../domain-copy/public-options");
-  return { default: RootDomainSettings };
-});
-const PageRulesSettings = lazy(async () => {
-  const { PageRulesSettings } = await import("../../page-rules/public-options");
-  return { default: PageRulesSettings };
-});
-const SelectionHighlightSettings = lazy(async () => {
-  const { SelectionHighlightSettings } =
-    await import("../../selection-highlight/public-options");
-  return { default: SelectionHighlightSettings };
-});
-const ChatgptActivitySettings = lazy(async () => {
-  const { ChatgptActivitySettings } =
-    await import("../../chatgpt-activity/public-options");
-  return { default: ChatgptActivitySettings };
-});
 
 export function Options({
   port,
@@ -138,24 +76,18 @@ export function Options({
     ),
   );
   const { page, control } = route;
+  const details = settingsPage(page);
   const [shortcutQuery, setShortcutQuery] = useState("");
   const [compactNavigationOpen, setCompactNavigationOpen] = useState(false);
   const pageHeading = useRef<HTMLHeadingElement>(null);
+  const content = useRef<HTMLElement>(null);
   const [muting, setMuting] = useState(false);
-  const sectionFor = (target: string) =>
-    Object.entries(optionsSections).find(([, leaves]) =>
-      leaves.some((leaf) => leaf === target),
-    )?.[0];
-  const activeSection = sectionFor(page);
-  const [expanded, setExpanded] = useState<string[]>(() =>
-    activeSection ? [activeSection] : [],
-  );
-  const [sourceTab, setSourceTab] = useState<{ id: number; url: string }>();
+  const [expanded, setExpanded] = useState([details.section]);
+  const [sourceTab, setSourceTab] = useState<OptionsSourceTab>();
   const paletteShortcut = allActions.find(
     ({ id }) => id === "open-palette",
   )?.key;
   const [query, setQuery] = useState("");
-  const [origins, setOrigins] = useState<string[]>([]);
   const [splitAccess, setSplitAccess] = useState(false);
   const enabled = allActions.filter(
     (r) => r.id !== "open-palette" && !prefs.disabled.includes(r.group),
@@ -177,11 +109,10 @@ export function Options({
         history.replaceState(history.state, "", optionsHash(next.page));
       port.rememberOptionsPage(next.page);
       setRoute(next);
-      const group = sectionFor(next.page);
-      if (group)
-        setExpanded((previous) =>
-          previous.includes(group) ? previous : [...previous, group],
-        );
+      const section = settingsPage(next.page).section;
+      setExpanded((previous) =>
+        previous.includes(section) ? previous : [...previous, section],
+      );
       setQuery("");
       setNotice("");
     };
@@ -192,21 +123,62 @@ export function Options({
     };
   }, [port, setNotice]);
   useEffect(() => {
-    if (!control || query) return;
-    const element = document.getElementById(control);
-    element?.focus();
-    element?.scrollIntoView({ block: "nearest" });
+    const main = content.current;
+    if (!main || !control || query) return;
+    function focusControl() {
+      const target = document.getElementById(control);
+      if (
+        !target ||
+        !main?.contains(target) ||
+        target.matches(":disabled, [aria-disabled=true]")
+      )
+        return false;
+      target.focus({ preventScroll: true });
+      if (
+        document.activeElement !== target &&
+        !target.hasAttribute("tabindex")
+      ) {
+        target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+      }
+      target.scrollIntoView({ block: "nearest" });
+      return true;
+    }
+    if (focusControl()) return;
+    const stop = () => {
+      observer.disconnect();
+      clearTimeout(timeout);
+      interaction.abort();
+    };
+    const observer = new MutationObserver(() => {
+      if (focusControl()) stop();
+    });
+    const timeout = window.setTimeout(stop, 5000);
+    const interaction = new AbortController();
+    window.addEventListener("pointerdown", stop, {
+      signal: interaction.signal,
+    });
+    window.addEventListener("keydown", stop, { signal: interaction.signal });
+    observer.observe(main, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled", "aria-disabled"],
+    });
+    return stop;
   }, [page, control, query]);
+  const needsSource = details.source === true || details.source === control;
   useEffect(() => {
-    if (page !== featureRoutes.RDP[1] && control !== "new-link-rule") {
+    if (!needsSource) {
       setSourceTab(undefined);
       return;
     }
-    const id = Number(new URLSearchParams(location.search).get("sourceTab"));
+    const params = new URLSearchParams(location.search);
+    const id = Number(params.get("sourceTab"));
     if (!Number.isSafeInteger(id) || id <= 0) return;
     let active = true;
     void port
-      .sourceTab(id)
+      .sourceTab(id, params.get("pageSource") ?? undefined)
       .then((tab) => {
         if (active) setSourceTab(tab);
       })
@@ -214,20 +186,11 @@ export function Options({
     return () => {
       active = false;
     };
-  }, [page, control, port]);
-  function navigate(target: string, id = "") {
+  }, [needsSource, port]);
+  function navigate(target: SettingsPage, id = "") {
     setQuery("");
     location.hash = optionsHash(target, id);
   }
-  useEffect(() => {
-    if (page === "Site access")
-      void port
-        .permissions()
-        .then((p) => {
-          setOrigins(p.origins ?? []);
-        })
-        .catch(fail);
-  }, [page, port]);
   useEffect(() => {
     if (page !== "Screenshots") return;
     let active = true;
@@ -280,9 +243,7 @@ export function Options({
       />
     </label>
   );
-  const feature = Object.entries(featureRoutes).find(
-    ([, [, name]]) => name === page,
-  );
+  const feature = details.feature;
   const searchTerms = query
     .toLowerCase()
     .trim()
@@ -328,11 +289,10 @@ export function Options({
           className="navigation"
           data-compact-open={compactNavigationOpen}
         >
-          {Object.entries(optionsSections).map(([section, children], index) => {
+          {optionsSections.map(([section, children], index) => {
             const open = expanded.includes(section);
             const id = `settings-group-${index}`;
-            const SectionIcon =
-              sectionIcons[section as keyof typeof sectionIcons];
+            const SectionIcon = sectionIcons[section];
             const Chevron = open ? ChevronDown : ChevronRight;
             return (
               <div key={section} className="settings-nav-group">
@@ -381,7 +341,7 @@ export function Options({
             );
           })}
         </nav>
-        <main>
+        <main ref={content}>
           {query.trim() ? (
             <section aria-label="Settings results">
               {matchingSettings.map((entry) => (
@@ -404,24 +364,7 @@ export function Options({
             </section>
           ) : (
             <>
-              <h2
-                ref={pageHeading}
-                id={
-                  {
-                    "Keyboard shortcuts": "shortcut-settings",
-                    "Assignment history": "shortcut-history",
-                    "Tab switching": "mod-settings",
-                    "Quick Bookmark": "quick-bookmark-settings",
-                    "Tab Discarder": "tab-discarder-settings",
-                    "Chrome theme": "chrome-theme",
-                    "Site access": "site-settings",
-                    Logs: "action-logs",
-                    "Middle-click search": "middle-click-search",
-                    "Unicode domain warning": "domain-warning-settings",
-                  }[page]
-                }
-                tabIndex={-1}
-              >
+              <h2 ref={pageHeading} id={details.heading} tabIndex={-1}>
                 {page}
               </h2>
               {page === "Toolbar popup" && (
@@ -611,31 +554,29 @@ export function Options({
                   src="history.html?view=options"
                 />
               )}
-              {feature &&
-                feature[0] !== "RDP" &&
-                feature[0] !== "Performance" && (
-                  <label className="check">
-                    <Checkbox
-                      aria-describedby={
-                        page === "Media controls"
-                          ? "media-tools-help"
-                          : undefined
-                      }
-                      checked={!prefs.disabled.includes(feature[0])}
-                      onCheckedChange={(checked) => {
-                        const key = feature[0];
-                        void save(
-                          "disabled",
-                          checked === true
-                            ? prefs.disabled.filter((value) => value !== key)
-                            : [...prefs.disabled, key],
-                        );
-                      }}
-                    />
-                    Enable{" "}
-                    {feature[0] === "Media" ? "media tools" : feature[1][0]}
-                  </label>
-                )}
+              {feature && feature !== "RDP" && feature !== "Performance" && (
+                <label className="check">
+                  <Checkbox
+                    aria-describedby={
+                      page === "Media controls" ? "media-tools-help" : undefined
+                    }
+                    checked={!prefs.disabled.includes(feature)}
+                    onCheckedChange={(checked) => {
+                      const key = feature;
+                      void save(
+                        "disabled",
+                        checked === true
+                          ? prefs.disabled.filter((value) => value !== key)
+                          : [...prefs.disabled, key],
+                      );
+                    }}
+                  />
+                  Enable{" "}
+                  {feature === "Media"
+                    ? "media tools"
+                    : featureRoutes[feature][0]}
+                </label>
+              )}
               {page === "Media controls" && (
                 <>
                   <p className="muted" id="media-tools-help">
@@ -666,9 +607,6 @@ export function Options({
                     Open the toolbar’s media controls on a tab to play its audio
                     in mono.
                   </p>
-                  <Suspense fallback={null}>
-                    <YoutubeAutoplaySettings />
-                  </Suspense>
                 </>
               )}
               {page === "Quick Bookmark" && (
@@ -690,11 +628,6 @@ export function Options({
                     </a>
                     .
                   </p>
-                  <Suspense
-                    fallback={<p role="status">Loading Instant Bookmark…</p>}
-                  >
-                    <InstantBookmarkSettings />
-                  </Suspense>
                 </>
               )}
               {page === "Screenshots" && (
@@ -768,91 +701,22 @@ export function Options({
                   </a>
                 </>
               )}
-              {page === "Tab Discarder" &&
-                (prefs.disabled.includes("Tabs") ? (
-                  <p>
-                    Enable Tabs &amp; windows under{" "}
-                    <a href={optionsHash("Tab switching")}>Tab switching</a> to
-                    use Tab Discarder.
-                  </p>
-                ) : (
-                  <Suspense fallback={<p role="status">Loading tabs…</p>}>
-                    <TabDiscardPanel
-                      reviewSource={control === "slow-tab"}
-                      initialMode={
-                        control === "tab-refresh-schedules" ||
-                        control === "tab-reload-actions"
-                          ? "reload"
-                          : control === "duplicate-tabs"
-                            ? "duplicates"
-                            : "discard"
-                      }
-                      sourceId={
-                        Number(
-                          new URLSearchParams(location.search).get("sourceTab"),
-                        ) || undefined
-                      }
-                    />
-                  </Suspense>
-                ))}
-              {page === "Link opening rules" && (
-                <Suspense fallback={<p role="status">Loading rules…</p>}>
-                  <LinkRulesSettings
-                    newRuleUrl={
-                      control === "new-link-rule" ? sourceTab?.url : undefined
-                    }
-                  />
-                </Suspense>
-              )}
               {page === "Middle-click search" && <MiddleClickSearchSettings />}
-              {page === "URL rules" && (
-                <Suspense fallback={<p role="status">Loading URL rules…</p>}>
-                  <UrlRulesSettings />
-                </Suspense>
-              )}
-              {page === "Performance" && (
-                <Suspense fallback={null}>
-                  <PageAlertSettings />
-                </Suspense>
-              )}
-              {page === "WebMCP inspector" && (
-                <Suspense fallback={null}>
-                  <WebmcpSettings />
-                </Suspense>
-              )}
-              {page === "Virtual desktops" && (
-                <Suspense fallback={null}>
-                  <DesktopMoveSettings />
-                </Suspense>
-              )}
-              {page === "Copy root domain" && (
-                <Suspense
-                  fallback={<p role="status">Loading context menu settings…</p>}
-                >
-                  <RootDomainSettings />
-                </Suspense>
-              )}
-              {page === "Page rules" && (
-                <Suspense fallback={<p role="status">Loading page rules…</p>}>
-                  <PageRulesSettings source={sourceTab} />
-                </Suspense>
-              )}
-              {page === "Selection highlighting" && (
-                <Suspense
-                  fallback={
-                    <p role="status">Loading selection highlighting…</p>
-                  }
-                >
-                  <SelectionHighlightSettings />
-                </Suspense>
-              )}
-              {page === "ChatGPT tabs" && (
-                <Suspense
-                  fallback={<p role="status">Loading ChatGPT tab settings…</p>}
-                >
-                  <ChatgptActivitySettings />
-                </Suspense>
-              )}
+              <SettingsPanel
+                key={page}
+                page={page}
+                control={control}
+                source={sourceTab}
+                disabled={prefs.disabled}
+                sourceId={
+                  Number(
+                    new URLSearchParams(location.search).get("sourceTab"),
+                  ) || undefined
+                }
+                openInspector={() => {
+                  navigate("Page rules", "page-scripts");
+                }}
+              />
               {page === "Unicode domain warning" && <DomainWarningSettings />}
               {page === "RDP download helper" && (
                 <div id="rdp-settings" tabIndex={-1}>
@@ -862,51 +726,7 @@ export function Options({
                   />
                 </div>
               )}
-              {page === "Extension manager" && (
-                <Suspense
-                  fallback={<p role="status">Loading extension manager…</p>}
-                >
-                  <ExtensionManagerSettings />
-                </Suspense>
-              )}
-              {page === "Extension ZIP export" && (
-                <Suspense
-                  fallback={<p role="status">Loading extension ZIP export…</p>}
-                >
-                  <ExtensionArchiveSettings />
-                </Suspense>
-              )}
               {page === "Logs" && <Logs port={port} />}
-              {page === "Site access" && (
-                <>
-                  <p>
-                    Access is requested when a tool needs it. Removing access
-                    can prevent that tool from running.
-                  </p>
-                  {origins.length ? (
-                    origins.map((o) => (
-                      <div className="custom-row" key={o}>
-                        <span>{o}</span>
-                        <button
-                          onClick={() => {
-                            void port
-                              .revoke([o])
-                              .then(() => {
-                                setOrigins(origins.filter((x) => x !== o));
-                                setNotice(`Revoked site access for ${o}.`);
-                              })
-                              .catch(fail);
-                          }}
-                        >
-                          Revoke
-                        </button>
-                      </div>
-                    ))
-                  ) : (
-                    <p>No optional site access granted.</p>
-                  )}
-                </>
-              )}
               {page === "Backups" && (
                 <>
                   <h3 id="backup-settings" tabIndex={-1}>

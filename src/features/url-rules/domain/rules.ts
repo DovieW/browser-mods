@@ -41,6 +41,16 @@ const draftSchema = z.discriminatedUnion("kind", [
 export type NavigationRuleDraft = z.infer<typeof draftSchema>;
 export type NavigationRule = NavigationRuleDraft & { id: string };
 
+export function putNavigationRule(
+  rules: NavigationRule[],
+  rule: NavigationRuleDraft,
+  id: string,
+) {
+  const index = rules.findIndex((saved) => saved.id === id);
+  const entry = { ...rule, id };
+  return index >= 0 ? rules.with(index, entry) : [...rules, entry];
+}
+
 export function normaliseRule(value: unknown): NavigationRuleDraft | undefined {
   const parsed = draftSchema.safeParse(value);
   if (!parsed.success) return;
@@ -117,6 +127,20 @@ function clean(
   return next.href;
 }
 
+export function nextNavigationStep<T extends NavigationRuleDraft>(
+  ordered: readonly T[],
+  current: URL,
+) {
+  for (const rule of ordered) {
+    if (!matches(rule, current)) continue;
+    const href =
+      rule.kind === "redirect" ? rule.destination : clean(current, rule);
+    if (href !== current.href) return { href, rule };
+  }
+}
+
+export const maxPreviewHops = 16;
+
 export function previewNavigation(rules: NavigationRuleDraft[], raw: string) {
   const url = httpUrl(raw.trim());
   if (!url) return;
@@ -125,18 +149,12 @@ export function previewNavigation(rules: NavigationRuleDraft[], raw: string) {
   let href = url.href;
   // Chrome bounds redirect chains. Refuse rules whose combined effect needs
   // an excessive number of redirects, including loops through stripped URLs.
-  for (let hop = 0; hop < 16; hop++) {
+  for (let hop = 0; hop < maxPreviewHops; hop++) {
     if (seen.has(href)) return { href, loop: true };
     seen.add(href);
-    const current = new URL(href);
-    let next = href;
-    for (const rule of order) {
-      if (!matches(rule, current)) continue;
-      next = rule.kind === "redirect" ? rule.destination : clean(current, rule);
-      if (next !== href) break;
-    }
-    if (next === href) return { href, loop: false };
-    href = next;
+    const step = nextNavigationStep(order, new URL(href));
+    if (!step) return { href, loop: false };
+    href = step.href;
   }
   return { href, loop: true };
 }

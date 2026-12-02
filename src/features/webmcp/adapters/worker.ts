@@ -12,8 +12,16 @@ export function registerWebmcpPanel() {
       message.type !== "mods.webmcp.openPanel"
     )
       return false;
-    // Preserve the user gesture from the notice button across runtime messaging.
-    void chrome.sidePanel.open({ tabId: sender.tab.id }).then(
+    // Submit both calls in order while the notice click's gesture is active.
+    const tabId = sender.tab.id;
+    void Promise.all([
+      chrome.sidePanel.setOptions({
+        tabId,
+        path: "webmcp-panel.html",
+        enabled: true,
+      }),
+      chrome.sidePanel.open({ tabId }),
+    ]).then(
       () => {
         respond({ ok: true });
       },

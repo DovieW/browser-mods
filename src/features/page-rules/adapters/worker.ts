@@ -1,4 +1,5 @@
 import { originPattern } from "../../../core/rules/scope";
+import { isOptionsSender } from "../../../platform/chrome/options-sender";
 import {
   pageNetworkRules,
   firstPageNetworkId,
@@ -15,10 +16,25 @@ import {
   activePageRulesKey,
   markedLinksKey,
   pageRulesKey,
+  pendingPageRulesKey,
   readRuleSettings,
 } from "./storage";
 
 const contentId = "browser-mods-page-rules";
+
+function networkSnapshot(rules: chrome.declarativeNetRequest.Rule[]) {
+  return JSON.stringify(
+    rules.toSorted((left, right) => left.id - right.id),
+    (_key, value: unknown) => {
+      if (!value || typeof value !== "object" || Array.isArray(value))
+        return value;
+      const fields = Object.entries(value as Record<string, unknown>);
+      return Object.fromEntries(
+        fields.sort(([left], [right]) => left.localeCompare(right)),
+      );
+    },
+  );
+}
 
 export function registerPageRules() {
   let pending: Promise<unknown> = Promise.resolve();
@@ -28,7 +44,11 @@ export function registerPageRules() {
     return work;
   }
 
-  async function apply(rules: PageRule[], markLinks: boolean) {
+  async function apply(
+    rules: PageRule[],
+    markLinks: boolean,
+    previous: Awaited<ReturnType<typeof readRuleSettings>>,
+  ) {
     const [granted, installed, network, markAllowed] = await Promise.all([
       Promise.all(
         rules.map(
@@ -50,16 +70,25 @@ export function registerPageRules() {
       ({ id }) =>
         id >= firstPageNetworkId && id < firstPageNetworkId + 2 * maxPageRules,
     );
-    if (JSON.stringify(existing) !== JSON.stringify(wanted)) {
+    const matches = markAllowed
+      ? allWebOrigins
+      : [...new Set(active.filter(needsPageStyle).map(originPattern))].sort();
+    const networkChanged =
+      networkSnapshot(existing) !== networkSnapshot(wanted);
+    const scriptChanged =
+      JSON.stringify(installed[0]?.matches?.toSorted() ?? []) !==
+      JSON.stringify(matches);
+    const effectsChanged = networkChanged || scriptChanged;
+    // The saved rules remain authoritative until the new Chrome state is committed.
+    if (effectsChanged && !previous.pending)
+      await chrome.storage.local.set({ [pendingPageRulesKey]: true });
+    if (networkChanged) {
       await chrome.declarativeNetRequest.updateDynamicRules({
         removeRuleIds: existing.map(({ id }) => id),
         addRules: wanted,
       });
     }
-    const matches = markAllowed
-      ? allWebOrigins
-      : [...new Set(active.filter(needsPageStyle).map(originPattern))].sort();
-    if (matches.length) {
+    if (scriptChanged && matches.length) {
       const script: chrome.scripting.RegisteredContentScript = {
         id: contentId,
         matches,
@@ -68,14 +97,12 @@ export function registerPageRules() {
       };
       if (!installed.length)
         await chrome.scripting.registerContentScripts([script]);
-      else if (
-        JSON.stringify(installed[0]?.matches) !== JSON.stringify(matches)
-      )
-        await chrome.scripting.updateContentScripts([script]);
-    } else if (installed.length)
+      else await chrome.scripting.updateContentScripts([script]);
+    } else if (scriptChanged)
       await chrome.scripting.unregisterContentScripts({ ids: [contentId] });
-    const previous = await readRuleSettings();
     if (
+      effectsChanged ||
+      previous.pending ||
       JSON.stringify(active) !== JSON.stringify(previous.active) ||
       JSON.stringify(rules) !== JSON.stringify(previous.rules) ||
       markAllowed !== previous.markLinks
@@ -84,20 +111,42 @@ export function registerPageRules() {
         [activePageRulesKey]: active,
         [pageRulesKey]: rules,
         [markedLinksKey]: markAllowed,
+        [pendingPageRulesKey]: false,
       });
   }
 
-  function reconcile() {
+  function reconcile(knownInstalledState = false) {
     void queue(async () => {
-      const { rules, markLinks } = await readRuleSettings();
-      if (rules.length || markLinks) await apply(rules, markLinks);
+      const saved = await readRuleSettings();
+      if (
+        knownInstalledState ||
+        saved.pending ||
+        saved.rules.length ||
+        saved.markLinks
+      )
+        await apply(saved.rules, saved.markLinks, saved);
     }).catch(() => {
       console.error("Browser Mods: Could not reconcile page rules.");
     });
   }
-  chrome.runtime.onStartup.addListener(reconcile);
+  // A worker can restart between writes while the browser stays open.
+  void queue(async () => {
+    if (
+      (await chrome.storage.local.get(pendingPageRulesKey))[
+        pendingPageRulesKey
+      ] !== true
+    )
+      return;
+    const saved = await readRuleSettings();
+    await apply(saved.rules, saved.markLinks, saved);
+  }).catch(() => {
+    console.error("Browser Mods: Could not recover page rules.");
+  });
+  chrome.runtime.onStartup.addListener(() => {
+    reconcile(true);
+  });
   chrome.runtime.onInstalled.addListener(({ reason }) => {
-    if (reason !== "install") reconcile();
+    if (reason !== "install") reconcile(true);
   });
   for (const event of [
     chrome.permissions.onAdded,
@@ -109,10 +158,7 @@ export function registerPageRules() {
 
   chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
     if (
-      sender.id !== chrome.runtime.id ||
-      sender.frameId !== 0 ||
-      sender.url?.split(/[?#]/, 1)[0] !==
-        chrome.runtime.getURL("options.html") ||
+      !isOptionsSender(sender) ||
       !raw ||
       typeof raw !== "object" ||
       !("type" in raw) ||
@@ -131,9 +177,55 @@ export function registerPageRules() {
       )
         markLinks = request.enabled;
       else if (
-        "id" in request &&
-        (request.id === null || typeof request.id === "string")
+        (request.operation === "save" ||
+          request.operation === "block-script") &&
+        "rule" in request
       ) {
+        const rule = validatePageRule(request.rule);
+        if (!rule)
+          throw Error("Check the rule name, address and action fields.");
+        let id: string | null;
+        if (request.operation === "block-script") {
+          if (
+            rule.action !== "block-script" ||
+            !rule.enabled ||
+            rule.exceptions.length
+          )
+            throw Error("Check the selected script and site.");
+          if (
+            !(await chrome.permissions.contains({ origins: ruleOrigins(rule) }))
+          )
+            throw Error("Allow site access to block this script.");
+          id =
+            rules.find(
+              (saved) =>
+                saved.action === "block-script" &&
+                saved.source === rule.source &&
+                saved.detail === rule.detail &&
+                !saved.exceptions.length,
+            )?.id ?? null;
+        } else {
+          if (
+            !("id" in request) ||
+            (request.id !== null && typeof request.id !== "string")
+          )
+            throw Error("Unknown rule change.");
+          id = request.id;
+          if (id && !rules.some((saved) => saved.id === id))
+            throw Error("This rule was changed in another settings tab.");
+        }
+        if (!id && rules.length >= maxPageRules)
+          throw Error(`You can save up to ${maxPageRules} page rules.`);
+        rules = id
+          ? rules.map((saved) =>
+              saved.id !== id
+                ? saved
+                : request.operation === "block-script"
+                  ? { ...saved, enabled: true }
+                  : { ...rule, id },
+            )
+          : [...rules, { ...rule, id: crypto.randomUUID() }];
+      } else if ("id" in request && typeof request.id === "string") {
         const id = request.id;
         const index = rules.findIndex((rule) => rule.id === id);
         if (id && index < 0)
@@ -151,23 +243,14 @@ export function registerPageRules() {
           rules = [...rules];
           const [rule] = rules.splice(index, 1);
           if (rule) rules.splice(target, 0, rule);
-        } else if (request.operation === "save" && "rule" in request) {
-          const rule = validatePageRule(request.rule);
-          if (!rule)
-            throw Error("Check the rule name, address and action fields.");
-          if (!id && rules.length >= maxPageRules)
-            throw Error(`You can save up to ${maxPageRules} page rules.`);
-          rules = id
-            ? rules.map((previousRule) =>
-                previousRule.id === id ? { ...rule, id } : previousRule,
-              )
-            : [...rules, { ...rule, id: crypto.randomUUID() }];
         } else throw Error("Unknown rule change.");
       } else throw Error("Unknown rule change.");
       try {
-        await apply(rules, markLinks);
+        await apply(rules, markLinks, previous);
       } catch {
-        await apply(previous.rules, previous.markLinks).catch(() => {});
+        await readRuleSettings()
+          .then((saved) => apply(previous.rules, previous.markLinks, saved))
+          .catch(() => {});
         throw Error(
           "Chrome could not apply this change. Check the address length and permissions.",
         );

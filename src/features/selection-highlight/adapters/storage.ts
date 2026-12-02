@@ -1,4 +1,4 @@
-import { readHighlightSettings } from "../domain/settings";
+import { highlightPatterns, readHighlightSettings } from "../domain/settings";
 
 export const highlightKey = "mods.selectionHighlight.v1";
 export const highlightGrantsKey = "mods.selectionHighlight.grants.v1";
@@ -17,4 +17,10 @@ export async function loadHighlight() {
           .slice(0, 32)
       : [],
   };
+}
+
+export async function highlightSiteRequirements() {
+  return highlightPatterns((await loadHighlight()).settings).map((pattern) => [
+    pattern,
+  ]);
 }

@@ -8,6 +8,7 @@ import {
   normaliseRule,
   originPattern,
   previewNavigation,
+  putNavigationRule,
   scopes,
   type NavigationRule,
   type NavigationRuleDraft,
@@ -134,19 +135,22 @@ export function UrlRulesSettings() {
   function testExample() {
     setError("");
     setPreview(undefined);
-    const rules: NavigationRuleDraft[] = (state?.rules ?? []).filter(
-      (rule) =>
-        rule.id !== editor?.id && state?.grants.has(originPattern(rule)),
-    );
+    let rules = state?.rules ?? [];
+    const draftId = editor?.id ?? "preview";
     if (editor) {
       const rule = validate(editor.draft);
       if (!rule) {
         setError("Complete the draft before previewing it.");
         return;
       }
-      rules.push(rule);
+      rules = putNavigationRule(rules, rule, draftId);
     }
-    const result = previewNavigation(rules, sample);
+    const result = previewNavigation(
+      rules.filter(
+        (rule) => rule.id === draftId || state?.grants.has(originPattern(rule)),
+      ),
+      sample,
+    );
     if (!result || result.loop) {
       setError(
         result?.loop

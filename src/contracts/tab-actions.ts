@@ -17,6 +17,7 @@ export type RefreshJob = { tab: DiscardTarget; seconds: number; next: number };
 
 export type TabBatchResult = {
   changed: number;
+  queued: number;
   skipped: Record<string, number>;
 };
 

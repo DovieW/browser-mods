@@ -470,6 +470,15 @@ pub(super) fn chrome_focus() -> Result<String, &'static str> {
     active_chrome().map(|(window, _)| window)
 }
 
+pub(super) fn dark_reader_shortcut(expires: u64) -> Result<(), &'static str> {
+    let (_, at) = active_chrome()?;
+    let now = epoch()?.as_millis() as u64;
+    if now > expires || !now.checked_sub(at).is_some_and(|age| age <= 250) {
+        return Err("focus_unconfirmed");
+    }
+    backend::dark_reader_keypress()
+}
+
 pub(super) fn paste_in_chrome(window: &str, expires: u64) -> Result<(), &'static str> {
     if !window_id(window) {
         return Err("focus_unconfirmed");

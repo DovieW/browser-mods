@@ -33,3 +33,10 @@ Utility migrations, full desired-shortcut controls/import UX, module enablement 
 - Strict TSX coverage, negative API/import fixtures and bundle assertions passed. `npm run verify`: 114 tests plus type/lint/architecture/Knip/build. Browser suites cover prior tools and the new workspace; the launcher fixture grants localhost access only in its disposable manifest.
 - [Production startup measurements](performance/workspace-2026-11-17.md) did not show a repeated threshold-crossing regression. This does not establish arbitrary large-index or long-running-job performance.
 - Remaining roadmap features, generalized offscreen/job services and feature-specific lifecycle work remain tracked; this shell does not mark them implemented.
+
+## Rule and settings reliability
+
+- Page rules records a pending change before mutating Chrome registrations or network rules. The worker restores the last saved state on its next wake after an interruption. It reconciles only its own network rule IDs.
+- The Page scripts toolbar handoff binds the original address, window, and browsing mode in extension session storage. It checks that identity again before scanning or blocking a script. Reloading the same address remains supported.
+- Selection highlighting and ChatGPT Activity share serialized lifecycle wiring. Each feature retains its own grants, registration, and teardown behavior. Highlighting applies on new and reloaded pages. The ChatGPT indicator updates eligible open tabs and clears its owned title marker.
+- Options uses the existing Redact controls, with lazy feature panels and a bundle check that keeps them out of popup and launcher output. The Rules test uses the feature-owned matchers and performs local reads on submission. Site access reads grant usage only while the pane is open and uses the extension's existing optional host permissions.

@@ -1,6 +1,7 @@
 import {
   createInstantBookmark,
   performBookmark,
+  performYouTubeBookmark,
 } from "../features/quick-bookmark/public";
 import {
   authorizeLauncher,
@@ -12,6 +13,7 @@ import {
 import { actionRegistry } from "../core/actions/registry";
 import { listenerScope } from "../platform/chrome/listeners";
 import { MEDIA_ORIGINS } from "../contracts/media";
+import { pageScriptsHandoffKey } from "../contracts/options-source";
 import { parseWorkerMessage } from "../contracts/worker-messages";
 import type { BrowserPort } from "../platform/chrome/browser";
 import type { CommandHandler } from "../contracts/browser";
@@ -96,6 +98,7 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
   const mono = createTabMono(chrome, offscreen);
   const { muteAllTabs, pauseAllTabs, pauseTab } = createMedia(chrome);
   let commandQueue: Promise<unknown> = Promise.resolve();
+  let youtubeQueue: Promise<void> = Promise.resolve();
   function enqueueCommand<T>(task: () => Promise<T>): Promise<T> {
     const result = commandQueue.then(task);
     commandQueue = result.catch(() => undefined);
@@ -256,7 +259,9 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
   function register() {
     tabs.register();
     scope.listen(chrome.tabs.onRemoved, (id) => {
-      void chrome.storage.session.remove(`mods.launcher.${id}`).catch(() => {});
+      void chrome.storage.session
+        .remove([`mods.launcher.${id}`, pageScriptsHandoffKey(id)])
+        .catch(() => {});
     });
     scope.listen(chrome.commands.onCommand, (browserId, tab) => {
       const command = internalCommandId(browserId);
@@ -301,6 +306,33 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
       const isLauncher = sender.url.startsWith(
         chrome.runtime.getURL("launcher.html"),
       );
+      if (message.type === "youtube-bookmark") {
+        if (!isLauncher && sender.url !== chrome.runtime.getURL("popup.html"))
+          return false;
+        const save = youtubeQueue.then(async () => {
+          if (
+            !(await authorizeLauncher(sender)) ||
+            (isLauncher && sender.tab?.id !== message.request.source.id) ||
+            (await readPreferences()).disabled.includes("Bookmarks")
+          )
+            throw commandError("invalid_target");
+          const window = await resolveWindow();
+          if (window.incognito || sender.tab?.incognito)
+            throw commandError("invalid_target");
+          return performYouTubeBookmark(chrome, message.request, window.id);
+        });
+        youtubeQueue = save
+          .then(respond, (failure: unknown) => {
+            respond({
+              error:
+                failure instanceof Error && failure.name === "Error"
+                  ? failure.message
+                  : "Couldn’t reach YouTube.",
+            });
+          })
+          .catch(() => {});
+        return true;
+      }
       const commandSource =
         message.type === "run-command" &&
         sourceSensitiveCommands.includes(message.command)
@@ -474,6 +506,7 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
       tabs.dispose();
     },
     register,
+    offscreen,
     resolveWindow,
     handlers,
     enqueueCommand,

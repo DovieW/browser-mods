@@ -40,7 +40,7 @@ export function pageNetworkRules(rules: PageRule[], blockedPage: string) {
               ...(rule.exceptions.length
                 ? { excludedInitiatorDomains: rule.exceptions }
                 : {}),
-              regexFilter: `^${escapeRegex(rule.detail)}$`,
+              regexFilter: `^${escapeRegex(rule.detail)}(?:#.*)?$`,
               isUrlFilterCaseSensitive: true,
             },
           },

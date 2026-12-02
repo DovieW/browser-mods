@@ -1,0 +1,55 @@
+import { aiPermission } from "../../../platform/chrome/ai-helper";
+
+type MeetingAction = "status" | "desktop" | "stop" | "summarize" | "clear";
+
+export function openMeetingPage() {
+  return chrome.tabs.create({ url: chrome.runtime.getURL("meeting.html") });
+}
+
+export async function openMeetingSidebar() {
+  const window = await chrome.windows.getCurrent();
+  if (window.id === undefined || window.incognito)
+    throw Error("Open Meeting notes in a regular Chrome window.");
+  await chrome.sidePanel.setOptions({
+    path: "meeting.html?panel=1",
+    enabled: true,
+  });
+  await chrome.sidePanel.open({ windowId: window.id });
+}
+
+export async function meetingAction(action: MeetingAction) {
+  if (
+    (action === "desktop" || action === "status") &&
+    !(await chrome.permissions.request(aiPermission))
+  )
+    throw Error("Allow the desktop helper to connect to OpenAI.");
+  const response: unknown = await chrome.runtime.sendMessage({
+    type: "mods.meeting." + action,
+  });
+  if (
+    response &&
+    typeof response === "object" &&
+    "ok" in response &&
+    response.ok === true
+  )
+    return;
+  throw Error(
+    response &&
+      typeof response === "object" &&
+      "error" in response &&
+      typeof response.error === "string"
+      ? response.error
+      : "Browser Mods couldn’t finish the meeting action.",
+  );
+}
+
+export async function meetingIssue() {
+  const error: unknown = (
+    await chrome.storage.session.get("mods.meeting.issue")
+  )["mods.meeting.issue"];
+  return typeof error === "string" ? error : "";
+}
+
+export async function copyMeetingSummary(text: string) {
+  await navigator.clipboard.writeText(text);
+}

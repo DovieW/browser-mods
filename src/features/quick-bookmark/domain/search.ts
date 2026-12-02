@@ -5,9 +5,13 @@ export type BookmarkEntry = {
   title: string;
   path: string;
   url?: string;
+  parentId?: string | undefined;
+  dateAdded?: number | undefined;
 };
 type FolderUse = { count: number; recent: number };
 export type FolderUsage = Record<string, FolderUse>;
+const recentFolderLimit = 10;
+const resultLimit = 100;
 
 export function collectBookmarks(roots: chrome.bookmarks.BookmarkTreeNode[]) {
   const items: BookmarkEntry[] = [];
@@ -23,6 +27,8 @@ export function collectBookmarks(roots: chrome.bookmarks.BookmarkTreeNode[]) {
         title: node.title || node.url,
         path,
         url: node.url,
+        parentId: node.parentId,
+        dateAdded: node.dateAdded,
       });
       return;
     }
@@ -66,6 +72,39 @@ function termRank(term: string, field: string, fuzzy: boolean) {
   return 0;
 }
 
+function recentBookmarks(
+  items: readonly BookmarkEntry[],
+  scope: BookmarkScope,
+  usage: FolderUsage,
+) {
+  const folders = items
+    .filter(({ id, url }) => !url && Object.hasOwn(usage, id))
+    .sort(
+      (a, b) =>
+        (usage[b.id]?.recent ?? 0) - (usage[a.id]?.recent ?? 0) ||
+        a.title.localeCompare(b.title),
+    )
+    .slice(0, recentFolderLimit);
+  if (scope === "folders" || !folders.length) return folders;
+
+  const order = new Map(folders.map(({ id }, index) => [id, index]));
+  return items
+    .flatMap((item) => {
+      const folderRank = order.get(item.parentId ?? "");
+      return folderRank !== undefined && item.url && openableBookmark(item.url)
+        ? [{ item, folderRank }]
+        : [];
+    })
+    .sort(
+      (a, b) =>
+        a.folderRank - b.folderRank ||
+        (b.item.dateAdded ?? 0) - (a.item.dateAdded ?? 0) ||
+        a.item.title.localeCompare(b.item.title),
+    )
+    .slice(0, resultLimit)
+    .map(({ item }) => item);
+}
+
 export function rankBookmarks(
   items: readonly BookmarkEntry[],
   scope: BookmarkScope,
@@ -74,6 +113,10 @@ export function rankBookmarks(
   usage: FolderUsage,
 ) {
   const query = search.trim().toLocaleLowerCase().slice(0, 160);
+  if (!query) {
+    const recent = recentBookmarks(items, scope, usage);
+    if (recent.length) return recent;
+  }
   const terms = query.split(/\s+/).filter(Boolean);
   const matches = [];
   for (const item of items) {
@@ -102,7 +145,7 @@ export function rankBookmarks(
         (usage[b.item.id]?.recent ?? 0) - (usage[a.item.id]?.recent ?? 0) ||
         a.item.title.localeCompare(b.item.title),
     )
-    .slice(0, 100)
+    .slice(0, resultLimit)
     .map(({ item }) => item);
 }
 

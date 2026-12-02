@@ -25,6 +25,13 @@ export async function readRouting() {
   return { rules, grants, background: readBackground(stored[backgroundKey]) };
 }
 
+export async function linkRuleSiteRequirements() {
+  const { rules, background } = await readRouting();
+  return [...rules.map(sourcePattern), ...backgroundPatterns(background)].map(
+    (pattern) => [pattern],
+  );
+}
+
 export async function resolveGrants(
   rules: LinkRule[],
   background: BackgroundOpening,

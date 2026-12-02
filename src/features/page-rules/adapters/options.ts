@@ -1,10 +1,26 @@
+import { httpUrl } from "../../../core/rules/scope";
 import { ruleOrigins } from "../domain/network";
-import type { PageDraft } from "../domain/rules";
-import { allWebOrigins, readRuleSettings } from "./storage";
+import {
+  matchingPageRules,
+  orderedPageRules,
+  pageActions,
+  validatePageRule,
+  type PageDraft,
+  type PageRule,
+} from "../domain/rules";
+import { verifyScriptPage, type ScriptPage } from "./inspect";
+import {
+  activePageRulesKey,
+  allWebOrigins,
+  markedLinksKey,
+  pageRulesKey,
+  readRuleSettings,
+} from "./storage";
 
 type Change =
   | { operation: "mark"; enabled: boolean }
   | { operation: "save"; id: string | null; rule: PageDraft }
+  | { operation: "block-script"; rule: PageDraft }
   | { operation: "remove"; id: string }
   | { operation: "move"; id: string; offset: -1 | 1 };
 
@@ -26,6 +42,29 @@ export const pageRulesOptions = {
       await chrome.permissions.request(access);
     await change({ operation: "save", id, rule });
   },
+  async blockScript(source: ScriptPage, url: string, name: string) {
+    const page = httpUrl(source.url);
+    const rule = validatePageRule({
+      action: "block-script",
+      scope: "domain",
+      source: page?.hostname,
+      name: name.slice(0, 120),
+      detail: url,
+      enabled: true,
+      subdomains: true,
+      exceptions: [],
+    });
+    if (!rule)
+      throw Error("Chrome cannot block this script URL for this site.");
+    await verifyScriptPage(source);
+    const access = { origins: ruleOrigins(rule) };
+    if (!(await chrome.permissions.contains(access))) {
+      if (!(await chrome.permissions.request(access)))
+        throw Error("Allow site access to block this script.");
+      await verifyScriptPage(source);
+    }
+    await change({ operation: "block-script", rule });
+  },
   remove: (id: string) => change({ operation: "remove", id }),
   move: (id: string, offset: -1 | 1) =>
     change({ operation: "move", id, offset }),
@@ -40,7 +79,11 @@ export const pageRulesOptions = {
   },
   watch(refresh: () => void) {
     const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
-      if (Object.keys(changes).some((key) => key.startsWith("mods.pageRules.")))
+      if (
+        pageRulesKey in changes ||
+        activePageRulesKey in changes ||
+        markedLinksKey in changes
+      )
         refresh();
     };
     chrome.storage.local.onChanged.addListener(changed);
@@ -49,3 +92,62 @@ export const pageRulesOptions = {
     };
   },
 };
+
+const describesEffect = {
+  "block-site": "Block site",
+  "block-images": "Block image requests",
+  "hide-images": "Hide images on the page",
+  "allow-images": "Allow image requests under Page rules",
+  "block-script": "Block external script",
+  "hide-element": "Hide matching elements",
+} as const;
+
+export async function readPageRulePreview() {
+  const { rules } = await readRuleSettings();
+  const ordered = orderedPageRules(rules);
+  const grants = new Map<string, Promise<boolean>>();
+  const allowed = await Promise.all(
+    ordered.map((rule) => {
+      const origins = ruleOrigins(rule);
+      const key = origins.toSorted().join(" ");
+      const existing = grants.get(key);
+      if (existing) return existing;
+      const access = chrome.permissions.contains({ origins });
+      grants.set(key, access);
+      return access;
+    }),
+  );
+  const active = ordered.filter((_rule, index) => allowed[index]);
+  const missing = ordered.filter((_rule, index) => !allowed[index]);
+  function describe(rule: PageRule) {
+    return {
+      name: rule.name,
+      action: describesEffect[rule.action],
+      reload:
+        rule.action === "hide-images" || rule.action === "hide-element"
+          ? "Reload if the page is already open and the rule has yet to apply."
+          : "Applies on the next page load.",
+      detail:
+        rule.action === "block-script" || rule.action === "hide-element"
+          ? rule.detail
+          : undefined,
+    };
+  }
+  return {
+    at(url: URL, script?: URL) {
+      const address = script?.href.split("#", 1)[0];
+      const eligible = (rule: PageRule) =>
+        rule.action !== "block-script" || !address || rule.detail === address;
+      const applied = matchingPageRules(active, url).filter(eligible);
+      return {
+        blocked: applied.find(({ action }) => action === "block-site")?.name,
+        effects: applied
+          .filter(({ action }) => action !== "block-site")
+          .map(describe),
+        missing: matchingPageRules(missing, url)
+          .filter(eligible)
+          .map((rule) => `${rule.name} (${pageActions[rule.action]})`),
+      };
+    },
+  };
+}

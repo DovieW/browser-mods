@@ -24,6 +24,11 @@ export function scopedPageObserver(
   return {
     key,
     read,
+    siteRequirements: async () => {
+      return (await chrome.storage.local.get(key))[key] === true
+        ? [origins]
+        : [];
+    },
     enable: async (enabled: boolean) => {
       if (enabled && !(await chrome.permissions.request(access)))
         throw Error("Grant access to enable this feature.");

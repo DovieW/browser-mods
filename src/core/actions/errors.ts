@@ -35,6 +35,18 @@ const COMMAND_ERROR_MESSAGES = {
   desktop_edge: "There is no virtual desktop in that direction.",
   desktop_split_view:
     "Separate the split view before moving a tab to another desktop.",
+  dark_reader_brightness:
+    "The active page is already dark, filtered, or could not be confidently measured as bright.",
+  dark_reader_helper:
+    "The desktop helper couldn’t send the Dark Reader shortcut. Use the updated helper and keep Chrome focused.",
+  native_dark_control:
+    "Browser Mods couldn’t identify one clear dark-theme control on this page.",
+  native_dark_verify:
+    "The site didn’t turn dark after the change. No rule was saved.",
+  native_dark_limit:
+    "Remove a saved site dark theme in Options before saving another.",
+  native_dark_ai_helper:
+    "Dark-mode discovery couldn’t reach OpenAI through the helper. Check OpenAI setup in Meeting notes.",
   no_group: "Create a tab group in this window first.",
   no_url:
     "A selected tab has no available URL. Wait for it to load, then try again.",

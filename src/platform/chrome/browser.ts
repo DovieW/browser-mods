@@ -21,6 +21,9 @@ export function createBrowserPort(api: typeof chrome) {
     get bookmarks() {
       return api.bookmarks;
     },
+    get identity() {
+      return api.identity;
+    },
     tabs: {
       ...api.tabs,
       ungroup: async (ids: number | number[]) => {

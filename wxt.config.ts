@@ -12,6 +12,22 @@ import { validateShortcutSnapshot } from "./src/features/shortcut-setup/adapters
 import { verifyOutput } from "./scripts/checks/wxt-output.mjs";
 
 const { manifest_version: manifestVersion, ...manifest } = sourceManifest;
+const youtubeClientId = process.env.BROWSER_MODS_YOUTUBE_CLIENT_ID?.trim();
+if (
+  youtubeClientId &&
+  !/^[\w-]+\.apps\.googleusercontent\.com$/.test(youtubeClientId)
+)
+  throw Error(
+    "BROWSER_MODS_YOUTUBE_CLIENT_ID must be a Google OAuth client ID.",
+  );
+const youtubeManifest = youtubeClientId
+  ? {
+      oauth2: {
+        client_id: youtubeClientId,
+        scopes: ["https://www.googleapis.com/auth/youtube.force-ssl"],
+      },
+    }
+  : {};
 const newTabPreview = process.env.BROWSER_MODS_NEW_TAB_PREVIEW === "1";
 // Chrome can use these manifest icon sizes before the New Tab document loads.
 const previewFavicons = {
@@ -48,7 +64,7 @@ export default defineConfig({
   ...(newTabPreview ? { outDir: ".output/new-tab-preview" } : {}),
   manifestVersion: manifestVersion as 3,
   imports: false,
-  manifest: { ...manifest, commands: manifestCommands },
+  manifest: { ...manifest, ...youtubeManifest, commands: manifestCommands },
   webExt: { disabled: true },
   vite: () => ({
     resolve: {
@@ -132,6 +148,7 @@ export default defineConfig({
       if (wxt.config.command !== "build") return;
       const expected = {
         ...sourceManifest,
+        ...youtubeManifest,
         commands: manifestCommands,
         ...(newTabPreview ? previewManifest : {}),
       };

@@ -21,11 +21,11 @@ Plan the popup, options page, and any UI that appears inside web pages before im
 
 Complete the existing [migration backlog](migration.md), including [Instant Omnivore Add](https://github.com/DovieW/instant-omnivore-add), along with the remaining shortcut and media-control work. Simple Shortcuts is the original Browser Mods project.
 
-[Quick Bookmark](https://github.com/DovieW/quick-bookmark) is available in the command palette for saving and opening Chrome bookmarks. The YouTube playlist workflow is still in the [migration backlog](migration.md).
+[Quick Bookmark](https://github.com/DovieW/quick-bookmark) is available in the command palette for saving and opening Chrome bookmarks. Its YouTube playlist destination is available on video pages in builds configured for the retained Browser Mods identity. See the [migration backlog](migration.md) for the live OAuth check.
 
 [Tab Discarder](https://github.com/DovieW/dovies-tab-discarder) is available under **Features → Tab Discarder** with manual selection, combined filters and optional active-tab unloading.
 
-The selected-text web search and URL-opening workflow from [Middle Click to Search](https://github.com/DovieW/middle-click-search) is available under **Features → Middle-click search**. The [migration backlog](migration.md) tracks the remaining optional workflows.
+The selected-text web search and URL-opening workflow from [Middle Click to Search](https://github.com/DovieW/middle-click-search) is available under **Features → Middle-click search**. Site rules can set the search engine, choose whether to switch to the result, or leave middle-click handling to the site. Rules use the shared domain, path and exact URL scopes. The [migration backlog](migration.md) tracks the remaining optional workflows.
 
 [Instant Bookmark](https://github.com/DovieW/instant-bookmark) and [Simple Tab Deduplicate](https://github.com/DovieW/simple-tab-deduplicate) shipped their first workflows in 0.9.0. Pick an Instant Bookmark destination under **Quick Bookmark**. Review duplicates under **Tab Discarder → Tab action**.
 
@@ -33,8 +33,9 @@ The integration backlog includes these workflows.
 
 - [Dovie's Site Blocker](https://github.com/DovieW/dovies-site-blocker) for site blocking, saved reasons, and recognition of links to those sites.
 - [Copy Root Domain](https://github.com/DovieW/copy-domain) for copying a link's root domain from its context menu.
-- [Right Click B&H Search](https://github.com/DovieW/bh-search) for searching B&H from the context menu.
 - **Window Hopper** for its window-switching workflow. Review the source workflow alongside Browser Mods' existing window commands during planning.
+
+Enable **B&H search** in Options to search B&H for selected text from Chrome’s right-click menu. This is the selected workflow from [Right Click B&H Search](https://github.com/DovieW/bh-search).
 
 [BarPilot](https://github.com/DovieW/barpilot), which switches bookmarks-bar profiles by site, is a long-term idea outside the near-term integration sequence. B&H Site Tools is out of scope. Browser Mods already handles Go Home Shortcut through its **Site home** command.
 
@@ -63,9 +64,9 @@ Use the [quote collection](new-tab-quotes.md) when designing the Browser Mods Ne
 
 ### AI meeting helper
 
-Provide an AI-powered meeting helper for meetings in both browser tabs and native desktop apps. Make it available from the Chrome sidebar and from a dedicated Browser Mods page that opens directly. Both views should show the same active meeting session so the user can switch between them during a meeting.
+**Meeting notes** shares the current session between a Chrome sidebar and a dedicated extension tab. Start playback transcription from a browser tab's right-click menu, or start desktop output capture on Kubuntu for a native meeting app. Speech appears as each audio segment is processed. Stop the session to generate a summary, decisions and action items. Copy the transcript or the notes and transcript before clearing the session.
 
-Decide the first AI workflows, audio capture approach for desktop apps, and supported platforms during feature design.
+The OpenAI key belongs to the desktop helper. The initial sources are playback audio from a Chrome tab and Kubuntu's current default output device. Additional sources such as microphone input and Windows desktop audio are future scope. The [desktop helper guide](../native/shortcut-helper/README.md#openai-features) describes key setup.
 
 ### Automatic URL redirects
 
@@ -109,11 +110,13 @@ Share the scope validator, matching logic, preview, and editor controls. Keep re
 
 ### Discover and enable websites’ native dark mode
 
-Detect whether the rendered page is already dark using local checks. When an unfamiliar site appears light, investigate using OpenAI decision models or other browser-control approaches to find and enable the site's own dark theme. Review existing browser agents before choosing how much page context to provide and how to handle multiple steps, such as opening an account menu and then selecting Dark under Appearance.
+The first local workflow is in **Options → Dark mode**. Enable the right-click action, then choose it on a bright page with a recognizable native theme control. Browser Mods verifies the visual result and saves the exact site origin. Enable the learned rule to use that control on future visits where the site still opens light. The rule runs once at document idle on granted sites.
 
-Verify that the page switches to its native dark theme before saving a reusable site rule. Apply verified rules on future visits without another model call, and revisit discovery when a site changes. Evaluate the first-visit delay, what page data discovery needs, and how to keep automated actions scoped to theme settings.
+For an unfamiliar bright site, optionally enable **Find dark mode with AI** in the same settings. This explicit action tries a recognizable theme switch first and can use OpenAI to choose among the page's visible appearance controls. It supports up to three choices on the selected document. A rule is saved after the page turns dark. Enabled rules replay on their exact origin with a local check and no model call.
 
 ### Use Dark Reader as a fallback for very bright pages
+
+**Dark mode** also includes an opt-in Dark Reader context-menu action. Choosing it on a very bright page runs a local brightness check and asks the desktop helper to send **Alt+Shift+E** to the focused browser. The action leaves already-dark or ambiguous pages alone. Automatic switching still requires a reliable way to read Dark Reader's site preferences.
 
 Keep Dark Reader's **Enabled by default** option off. Detect very bright pages locally and consider Dark Reader when the site's own dark mode is unavailable or could not be enabled. Prototype having the desktop helper send the configured **Alt+Shift+E** shortcut to Dark Reader's **Toggle current site** command, with a focus and tab check before sending it.
 
@@ -183,11 +186,11 @@ Bulk wake stays on the roadmap after the background-reload probe for discarded t
 
 ### Protect against too many tabs loading at once
 
-Add a configurable limit on simultaneous tab loads, defaulting to **5 tabs**, and a configurable protection window, defaulting to **10 seconds**. When the loading count reaches the limit, let the tabs already loading continue and unload tabs that start loading afterward. Start the protection window when the limit is reached and keep applying it for the full duration, even if some or all of the original loads finish early. After the window, let new loads proceed once the count is below the limit.
+**Performance → Tab-load protection** defaults to **5 simultaneous loads** and a **10-second pause** at the limit. It queues background links opened by Browser Mods and background reloads from Tab Actions and refresh schedules. The pause lasts the full interval even when the original loads finish early. Tabs opened by the queue stay in their intended position, with an **Open now** button when selected.
 
 During design, verify which load events can be counted reliably and how unloading interacts with restored sessions, foreground navigation, and tabs Chrome protects from discard.
 
-The 0.9.0 probe crashed Chromium while discarding a loading tab. Revisit with a way to defer loads before they start.
+The 0.9.0 probe crashed Chromium while discarding a loading tab. The current queue defers navigation before it starts. Chrome's own navigation, restore and page-initiated traffic remain outside its control.
 
 ### Manage tab groups from the command palette
 
@@ -229,6 +232,8 @@ Read the downloaded manifest to obtain the actual version and a safe display nam
 Sources: [management and gesture requirements](https://developer.chrome.com/docs/extensions/reference/api/management), [CRX Viewer feature/reference](https://github.com/Rob--W/crxviewer), [downloads](https://developer.chrome.com/docs/extensions/reference/api/downloads).
 
 ### One usable video file
+
+Enable **Video saving** in Options for **Save video…** in the right-click menu. The first implementation accepts direct video files and finished, unencrypted HLS with audio and video in the same stream. It saves a single MP4 or MPEG-TS file for those streams. DASH and separate-track remuxing remain in the roadmap.
 
 Start with a source-discovery and output feasibility slice before building a downloader UI. A direct file may already be the desired artifact. HLS/DASH may need segment fetching, separate audio/video track selection, timestamp handling and remuxing into one container. Preserve the original quality by preferring remuxing over re-encoding; do not force MP4 when a suitable source/container combination can avoid costly transcoding.
 

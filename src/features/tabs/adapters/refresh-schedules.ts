@@ -9,6 +9,7 @@ import {
   type DiscardTarget,
 } from "../../../contracts/tab-discard";
 import type { BrowserPort } from "../../../platform/chrome/browser";
+import type { TabLoads } from "../../../contracts/tab-load";
 import { liveTab } from "./tab-batch";
 
 const alarmName = "mods.tabRefresh";
@@ -34,7 +35,7 @@ function parseJobs(value: unknown) {
   return jobs;
 }
 
-export function createRefreshSchedules(api: BrowserPort) {
+export function createRefreshSchedules(api: BrowserPort, loads: TabLoads) {
   let stored: Promise<Map<number, RefreshJob>> | undefined;
   function read() {
     stored ??= api.storage.session.get(key).then(
@@ -94,7 +95,7 @@ export function createRefreshSchedules(api: BrowserPort) {
         tab.status !== "loading" &&
         tab.mutedInfo?.reason !== "capture"
       )
-        await api.tabs.reload(id).catch(() => {});
+        await loads.reload(tab, job.next).catch(() => {});
     }
   }
 
@@ -113,6 +114,7 @@ export function createRefreshSchedules(api: BrowserPort) {
       const next = new Map(await read());
       if (!next.has(tab.id) && next.size >= maxRefreshJobs)
         throw Error(`You can schedule up to ${maxRefreshJobs} tabs.`);
+      if (next.has(tab.id)) await loads.cancelScheduled(tab.id);
       next.set(tab.id, {
         tab: { id: target.id, windowId: target.windowId, url: target.url },
         seconds,
@@ -132,9 +134,11 @@ export function createRefreshSchedules(api: BrowserPort) {
         return;
       const next = new Map(jobs);
       next.delete(id);
+      await loads.cancelScheduled(id);
       await write(next);
     },
     async stopAll() {
+      await loads.cancelScheduled();
       if ((await read()).size) await write(new Map());
       else await api.alarms.clear(alarmName);
     },

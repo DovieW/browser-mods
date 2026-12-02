@@ -23,6 +23,15 @@ export function checkBundles(metadata, scripts) {
     if (inputs.some((file) => /^(tests|experiments)\//.test(file)))
       errors.push(`${name}: test or experiment code was bundled`);
     if (
+      /\/(popup|launcher)\.js$/.test(name) &&
+      inputs.some((file) =>
+        /\/workspace\/ui\/(?:options|options-bootstrap|settings-panels|rule-preview|site-access)\.tsx?$/.test(
+          file,
+        ),
+      )
+    )
+      errors.push(`${name}: Options views were bundled`);
+    if (
       name.endsWith("/background.js") &&
       inputs.some(
         (file) => file.includes("/ui/") || file.includes("/offscreen/"),

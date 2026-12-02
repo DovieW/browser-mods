@@ -15,6 +15,21 @@ export async function loadRdpPreferences() {
   );
 }
 
+export async function rdpSiteRequirements() {
+  const { portal, enabled, policyOrigin, preferSecurityKey } =
+    await loadRdpPreferences();
+  if (!enabled) return [];
+  const f5 = [portal?.origin, policyOrigin].filter(
+    (origin): origin is string => !!origin,
+  );
+  return [
+    ...[...new Set(f5)].map((origin) => [origin + "/*"]),
+    ...(portal?.account || preferSecurityKey
+      ? [[microsoftAccountOrigin + "/*"]]
+      : []),
+  ];
+}
+
 export async function configurePortal(portal: Portal) {
   if (
     !(await chrome.permissions.request({

@@ -218,6 +218,20 @@ async function clickNotice(page, label) {
     await late.getByRole("button", { name: "Play" }).click();
     await late.waitForFunction(() => !document.querySelector("video").paused);
 
+    const meeting = await context.newPage();
+    await meeting.goto(origin + "/meeting.html");
+    await meeting.bringToFront();
+    await meeting.getByRole("button", { name: "Open in sidebar" }).click();
+    await waitFor(async () => {
+      const panels = await worker.evaluate(() =>
+        chrome.runtime.getContexts({ contextTypes: ["SIDE_PANEL"] }),
+      );
+      return panels.some(
+        ({ documentUrl }) => documentUrl === origin + "/meeting.html?panel=1",
+      );
+    }, "Chrome did not open the Meeting notes side panel.");
+    await meeting.close();
+
     const fixture = await context.newPage();
     await fixture.goto(base + "/tools");
     const webNotice = fixture.locator(

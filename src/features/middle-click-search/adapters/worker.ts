@@ -1,10 +1,10 @@
-import { origins, searchUrl, webUrl } from "../domain/search";
+import { origins, searchUrl, settingsForPage, webUrl } from "../domain/search";
 import { readSearchSettings, scopeKey, settingsKey } from "./storage";
 
 const scriptId = "browser-mods-middle-click-search";
 const file = "middle-click-search.js";
 
-export function registerMiddleClickSearch() {
+export function registerMiddleClickSearch(loads: TabLoads) {
   let current = Promise.resolve();
   function reconcile(reinject = false) {
     current = current
@@ -62,10 +62,13 @@ export function registerMiddleClickSearch() {
     const id = sender.tab?.id;
     if (id === undefined || !sender.origin || !webUrl(sender.origin))
       return false;
-    const [tab, settings] = await Promise.all([
+    const [tab, saved] = await Promise.all([
       chrome.tabs.get(id),
       readSearchSettings(),
     ]);
+    const frame = webUrl(sender.url ?? "") ?? webUrl(sender.origin);
+    if (!frame) return false;
+    const settings = settingsForPage(saved, frame);
     if (
       !tab.url ||
       !webUrl(tab.url) ||
@@ -76,12 +79,15 @@ export function registerMiddleClickSearch() {
       return false;
     const url = searchUrl(text, settings);
     if (!url) return false;
-    await chrome.tabs.create({
-      url,
-      windowId: tab.windowId,
-      index: tab.index + 1,
-      active: settings.foreground !== reverse,
-    });
+    await loads.open(
+      {
+        url,
+        windowId: tab.windowId,
+        index: tab.index + 1,
+        active: settings.foreground !== reverse,
+      },
+      tab.incognito,
+    );
     return true;
   }
   chrome.runtime.onInstalled.addListener(() => {
@@ -123,3 +129,4 @@ export function registerMiddleClickSearch() {
     return true;
   });
 }
+import type { TabLoads } from "../../../contracts/tab-load";

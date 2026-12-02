@@ -612,6 +612,30 @@ const { execFileSync } = require("node:child_process");
       .waitFor();
     await rdpSettings.getByLabel("F5 desktop tile name").waitFor();
     await rdpSettings.close();
+    await searchSettings.fill("highlight selected text");
+    await options
+      .getByRole("button", { name: /Highlight selected text/ })
+      .click();
+    await options.waitForFunction(
+      () => document.activeElement?.id === "selection-highlight-settings",
+    );
+    const searchPopup = await page(base + "popup.html");
+    await searchPopup
+      .getByRole("button", { name: "Command palette", exact: true })
+      .click();
+    await searchPopup
+      .getByRole("combobox", { name: "Search Browser Mods" })
+      .fill("test a url");
+    const rulesOpened = context.waitForEvent("page");
+    await searchPopup
+      .getByRole("option", { name: /Test a URL across link/ })
+      .click();
+    const rules = await rulesOpened;
+    await rules.waitForFunction(
+      () => document.activeElement?.id === "test-url",
+    );
+    await rules.close();
+    await searchPopup.close();
     const launcher = await page(base + "launcher.html");
     await launcher.waitForTimeout(200);
     assert.equal(await launcher.locator("#app").innerText(), "");
