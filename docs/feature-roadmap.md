@@ -77,6 +77,12 @@ Apply enabled stripping rules automatically on every matching navigation by defa
 
 Let each rule choose what to remove, such as named query parameters, parameter names matching a prefix, the entire query string, the fragment, or specific path segments. Include a per-rule keep list for query parameters and a before-and-after preview. Preserve untouched components, including parameter order, duplicate values, and encoding. Define how stripping and redirect rules interact, and ensure that reapplying a rule to the cleaned URL leaves it stable.
 
+### Keep newly opened tabs in the background
+
+Add an opt-in **Always open in background** default under [Link opening rules](ui-interaction.md). Keep the current tab selected when a website opens a new tab. Consider overrides by source site so users can enable protection on selected sites or let a site follow Chrome's normal behavior. Give explicit foreground actions and matching link-opening rules precedence over the default.
+
+Prototype links that request a new tab and tabs opened by page scripts. Verify which cases can keep focus on the original tab from the start, without a visible switch. Check that sign-in and payment windows still work and define any exceptions based on those tests.
+
 ### Block injected scripts and content on selected pages
 
 Add a tool to inspect unwanted JavaScript and injected page elements on a selected page, then save a blocking rule scoped to that URL or path. Show what each rule matched and let the user disable it if the page breaks.
