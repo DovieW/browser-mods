@@ -1,0 +1,21 @@
+{
+  "ignorePatterns": ["experiments/**", ".wxt/**", ".output/**"],
+  "production": {
+    "health": true,
+    "dupes": true,
+    "ignore": ["scripts/**", "tests/**", "*.config.*", ".*.cjs"]
+  },
+  "health": {
+    "maxCrap": 0
+  },
+  "rules": {
+    "complexity-cyclomatic": "warn",
+    "complexity-cognitive": "warn",
+    "introduced-clone-group": "warn"
+  },
+  "audit": {
+    "gate": "new-only",
+    "deadCode": false,
+    "css": false
+  }
+}

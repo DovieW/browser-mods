@@ -26,6 +26,17 @@ vp run package
 
 The packaged browser suite launches disposable Chromium profiles. It checks two successive same-version reloads and verifies the extension ID, a saved setting, and the new manifest after a browser restart with the same unpacked path. The local DevTools session and packaged tests use separate profiles. `vp run package` creates archives locally.
 
+## Complexity and duplication
+
+```sh
+npm run fallow
+npm run fallow:audit -- --base origin/master
+```
+
+The first command scans extension source, including the New Tab preview. The audit compares changed code against a Git ref and identifies new, worsened, and inherited findings. The audit command uses standard Git diff prefixes so Fallow can identify which duplicated lines the change adds. The **Fallow** pull request workflow puts the advisory report in its GitHub Actions job summary.
+
+Knip checks for unused code, and `npm run verify` enforces source and bundle boundaries. Fallow's audit disables dead-code checks because its dependency resolution misidentifies some WXT dependencies in this project. The Fallow config also disables the CRAP threshold until measured function coverage is available. [Fallow audit documentation](https://fallow.tools/docs/cli/audit/)
+
 ## Update the existing unpacked Chrome install on Kubuntu
 
 Use a browser-level Chrome DevTools session explicitly authorized for the profile that already loads this checkout's `dist/`. Chrome can request debugging consent when the session connects. Developer mode must be enabled for the unpacked install. The Playwright browser connector cannot open the private Browser Mods Options context used by this workflow.
