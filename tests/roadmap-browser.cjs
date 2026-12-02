@@ -97,7 +97,14 @@ async function capture(page, name) {
     await context.route("https://chatgpt.com/**", (route) =>
       route.fulfill({
         contentType: "text/html",
-        body: `<title>Chat fixture</title><form id="composer-background"><textarea id="prompt-textarea"></textarea><button type="button" id="compose" data-testid="send-button">Send</button></form>`,
+        body: route.request().url().endsWith("/roadmap-two")
+          ? `<title>Chat fixture</title>
+             <button type="button" aria-label="Stop">Other control</button>
+             <form data-chatgpt-composer data-thread-find-composer="true" data-composer-placement="bottom">
+               <div data-composer-input><div contenteditable="true"></div></div>
+               <button type="submit" id="compose" aria-label="Send"></button>
+             </form>`
+          : `<title>Chat fixture</title><form id="composer-background"><textarea id="prompt-textarea"></textarea><button type="button" id="compose" data-testid="send-button">Send</button></form>`,
       }),
     );
     const worker =
@@ -502,12 +509,80 @@ async function capture(page, name) {
     await chat.waitForFunction(
       () => document.title === "◌ New conversation name",
     );
+    const modernSubmit = otherChat.locator("#compose");
+    await modernSubmit.evaluate((submit) => {
+      submit.setAttribute("type", "button");
+      submit.setAttribute("aria-label", "Stop");
+    });
+    await otherChat.waitForFunction(() => document.title === "◌ Chat fixture");
+    await until(
+      async () => (await findTabs(otherChat.url()))[0]?.title,
+      (title) => title === "◌ Chat fixture",
+      "Chrome's tab title did not pick up the ChatGPT responding marker",
+    );
+    await modernSubmit.evaluate((submit) => {
+      const hidden = document.createElement("button");
+      hidden.hidden = true;
+      hidden.dataset.testid = "stop-button";
+      submit.before(hidden);
+    });
+    assert.equal(await otherChat.title(), "◌ Chat fixture");
+    await modernSubmit.evaluate((submit) => {
+      submit.setAttribute("type", "submit");
+      submit.setAttribute("aria-label", "Send");
+    });
+    await otherChat.waitForFunction(() => document.title === "Chat fixture");
+    await modernSubmit.evaluate((submit) => {
+      submit.setAttribute("type", "button");
+      submit.setAttribute("aria-label", "Stop");
+      const old = submit.closest("form");
+      old.style.display = "none";
+      const replacement = document.createElement("form");
+      replacement.dataset.threadFindComposer = "true";
+      const next = document.createElement("button");
+      next.id = "replacement-submit";
+      next.type = "submit";
+      next.setAttribute("aria-label", "Send");
+      replacement.append(next);
+      old.after(replacement);
+    });
+    assert.equal(await otherChat.title(), "Chat fixture");
+    const replacementSubmit = otherChat.locator("#replacement-submit");
+    await replacementSubmit.evaluate((submit) => {
+      submit.type = "button";
+      submit.setAttribute("aria-label", "Stop");
+    });
+    await otherChat.waitForFunction(() => document.title === "◌ Chat fixture");
+    const duringRemount = await replacementSubmit.evaluate(async (submit) => {
+      const composer = submit.closest("form");
+      const parent = composer.parentElement;
+      document.querySelectorAll("form").forEach((form) => form.remove());
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const title = document.title;
+      parent.append(composer);
+      return title;
+    });
+    assert.equal(duringRemount, "◌ Chat fixture");
+    await replacementSubmit.evaluate((submit) => {
+      submit.setAttribute("data-composer-voice-start", "true");
+      submit.setAttribute("aria-label", "Start voice");
+    });
+    await otherChat.waitForFunction(() => document.title === "Chat fixture");
+    await replacementSubmit.evaluate((submit) => {
+      submit.removeAttribute("data-composer-voice-start");
+      submit.setAttribute("aria-label", "Stop");
+    });
+    await otherChat.waitForFunction(() => document.title === "◌ Chat fixture");
+    await replacementSubmit.evaluate((submit) =>
+      submit.closest("form").remove(),
+    );
+    await otherChat.waitForFunction(() => document.title === "Chat fixture");
     await options.getByRole("checkbox", activityToggle).click();
     await chat.waitForFunction(
       () => document.title === "New conversation name",
     );
     console.log(
-      "PASS background ChatGPT indicator, independent tabs, title restoration and teardown",
+      "PASS ChatGPT indicator for both composer layouts, hidden controls, remounts, background tabs and teardown",
     );
 
     await until(

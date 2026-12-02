@@ -3,9 +3,63 @@ import { activeKey, activityKey, activityOptions } from "./settings";
 
 const marker = "◌ ";
 const slot = Symbol.for("dovies-browser-mods.chatgpt-activity");
-const stop =
+const composerForms =
+  'form[data-chatgpt-composer], form[data-thread-find-composer="true"]';
+const legacyStop =
   'button[data-testid="stop-button"], button[data-testid="stop-generating-button"], button[aria-label="Stop generating"]';
-const composerElements = `#prompt-textarea, #composer-background, ${stop}`;
+const stop = `${legacyStop}, :is(${composerForms}) button[type="button"][aria-label="Stop"]`;
+const idle = `button[data-testid="send-button"], :is(${composerForms}) button:is([type="submit"][aria-label="Send"], [data-composer-voice-start])`;
+const controls = `${stop}, ${idle}`;
+const composerElements = `${composerForms}, [data-composer-input], #prompt-textarea, #composer-background`;
+const discovery = `${composerElements}, ${legacyStop}`;
+const hidden = '[hidden], [inert], [aria-hidden="true"]';
+const visibilityAttributes = [
+  "hidden",
+  "inert",
+  "aria-hidden",
+  "class",
+  "style",
+];
+const composerAttributes = [
+  "id",
+  "data-chatgpt-composer",
+  "data-thread-find-composer",
+  "data-composer-input",
+];
+const remountGraceMs = 200;
+
+function findComposers(selector: string) {
+  const found = new Set<Element>();
+  for (const anchor of document.querySelectorAll(selector)) {
+    const root =
+      anchor.closest("form") ?? anchor.closest("#composer-background");
+    if (root) found.add(root);
+  }
+  return found;
+}
+
+function hasVisibleControl(composers: Set<Element>, selector: string) {
+  for (const composer of composers) {
+    for (const control of composer.querySelectorAll(selector)) {
+      if (
+        !control.closest(hidden) &&
+        control.checkVisibility({ visibilityProperty: true })
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
+function composerAppeared({ type, target, addedNodes }: MutationRecord) {
+  if (type === "attributes")
+    return target instanceof Element && target.matches(discovery);
+  return [...addedNodes].some(
+    (node) =>
+      node instanceof Element &&
+      (node.matches(discovery) || node.querySelector(discovery) !== null),
+  );
+}
 
 export function startChatgptActivity() {
   if (location.origin !== CHATGPT_ORIGIN) return;
@@ -14,55 +68,106 @@ export function startChatgptActivity() {
   };
   context[slot]?.();
   context[slot] = dispose;
-  let composer: Element | undefined;
+  let composers = new Set<Element>();
+  const ancestors = new Set<Node>();
+  let findOnUpdate = true;
+  let remountTimer: number | undefined;
   let owned: { original: string; marked: string } | undefined;
   let enabled = false;
   let queued = false;
   let revision = 0;
 
-  const dom = new MutationObserver(schedule);
+  const dom = new MutationObserver((changes) => {
+    if (!composers.size && !changes.some(composerAppeared)) return;
+    if (
+      !composers.size ||
+      changes.some(
+        ({ attributeName, target }) =>
+          ancestors.has(target) ||
+          (attributeName && target instanceof Element && composers.has(target)),
+      )
+    )
+      findOnUpdate = true;
+    if (findOnUpdate || changes.some(affectsControls)) schedule();
+  });
   const title = new MutationObserver(schedule);
 
+  function affectsControls({ attributeName, target }: MutationRecord) {
+    if (attributeName !== "class" && attributeName !== "style") return true;
+    if (!(target instanceof HTMLElement)) return false;
+    return target.matches(controls) || target.querySelector(controls) !== null;
+  }
+
+  function cancelRemountTimer() {
+    window.clearTimeout(remountTimer);
+    remountTimer = undefined;
+  }
+
   function clearTitle() {
+    cancelRemountTimer();
     if (owned && document.title === owned.marked)
       document.title = owned.original;
     owned = undefined;
   }
 
-  function observeComposer() {
+  function observeComposers() {
     dom.disconnect();
-    const found = document.querySelector(composerElements);
-    composer =
-      found?.closest("form") ??
-      found?.closest("#composer-background") ??
-      undefined;
-    if (!composer) {
-      dom.observe(document.body, { childList: true, subtree: true });
+    ancestors.clear();
+    findOnUpdate = false;
+    composers = findComposers(composerElements);
+    if (!composers.size) composers = findComposers(legacyStop);
+    if (!composers.size) {
+      dom.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: [...composerAttributes, "data-testid", "aria-label"],
+      });
       return;
     }
-    dom.observe(composer, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["data-testid", "aria-label", "hidden"],
-    });
-    for (
-      let ancestor = composer.parentElement;
-      ancestor;
-      ancestor = ancestor.parentElement
-    )
-      dom.observe(ancestor, { childList: true });
+    for (const composer of composers) {
+      dom.observe(composer, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: [
+          ...composerAttributes,
+          ...visibilityAttributes,
+          "data-testid",
+          "type",
+          "aria-label",
+          "data-composer-voice-start",
+        ],
+      });
+      for (
+        let parent = composer.parentElement;
+        parent;
+        parent = parent.parentElement
+      )
+        if (!composers.has(parent)) ancestors.add(parent);
+    }
+    for (const ancestor of ancestors)
+      dom.observe(ancestor, {
+        childList: true,
+        attributes: true,
+        attributeFilter: visibilityAttributes,
+      });
   }
 
-  function update() {
+  function update(afterRemountGrace = false) {
     queued = false;
     if (!enabled) return;
-    if (!composer?.isConnected) observeComposer();
-    const control = composer?.querySelector(stop);
-    if (!control || control.closest("[hidden]")) {
-      clearTitle();
+    if (findOnUpdate) observeComposers();
+    if (!hasVisibleControl(composers, stop)) {
+      if (!owned) return;
+      if (afterRemountGrace || hasVisibleControl(composers, idle)) clearTitle();
+      else
+        remountTimer ??= window.setTimeout(() => {
+          update(true);
+        }, remountGraceMs);
       return;
     }
+    cancelRemountTimer();
     if (owned?.marked === document.title || document.title.startsWith(marker))
       return;
     owned = { original: document.title, marked: marker + document.title };
@@ -79,7 +184,9 @@ export function startChatgptActivity() {
     enabled = false;
     dom.disconnect();
     title.disconnect();
-    composer = undefined;
+    composers.clear();
+    ancestors.clear();
+    findOnUpdate = true;
     clearTitle();
   }
 
