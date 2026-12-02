@@ -107,6 +107,8 @@ Add a dedicated page in Browser Mods for investigating how other installed exten
 
 Offer opt-in alerts for sustained resource use or unusually frequent background activity, with configurable thresholds and cooldowns. Each alert should identify the extension, the measured signal, and the time window, with a link to the relevant profile. Label ambiguous activity as unattributed and measure the profiler's own overhead before enabling ongoing monitoring.
 
+Show an on-page popup in the active tab as soon as Browser Mods detects a performance issue. Name the tab, extension, or process causing it when the data supports that attribution, and explain what it is doing, such as using unusually high CPU or memory. Give the popup a primary button for the appropriate fix, such as **Unload tab**, and a link to the relevant Performance details. When the cause is unknown, show the measured symptom and make **View details** the primary action.
+
 ### Full image clipboard and large-page PDF
 
 Implemented in 0.8.17. See the [full-page screenshot decision](decisions/2026-11-30-full-page-screenshots.md) for the shipped workflow, permissions, and measurements.
