@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.10.3 — 2026-12-02
+
+- Pin matching tabs by domain or URL. Choose a one-time run, automatic pinning on navigation, or pinning when a loaded tab becomes active.
+
 ## 0.10.2 — 2026-12-02
 
 - Run an enabled URL rule on matching loaded tabs. Background updates follow Tab-load protection.

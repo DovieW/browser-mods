@@ -19,6 +19,10 @@ const UrlRulesSettings = lazy(async () => {
   const { UrlRulesSettings } = await import("../../url-rules/public-options");
   return { default: UrlRulesSettings };
 });
+const PinRulesSettings = lazy(async () => {
+  const { PinRulesSettings } = await import("../../pin-rules/public-options");
+  return { default: PinRulesSettings };
+});
 const ExtensionManagerSettings = lazy(async () => {
   const { ExtensionManagerSettings } =
     await import("../../extension-manager/public-options");
@@ -146,6 +150,7 @@ const panels: Partial<
     />
   ),
   "URL rules": () => <UrlRulesSettings />,
+  "Pin rules": () => <PinRulesSettings />,
   Performance: () => (
     <>
       <TabLoadSettings />

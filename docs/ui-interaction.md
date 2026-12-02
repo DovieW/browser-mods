@@ -46,6 +46,12 @@ For a new tab, each rule also sets placement, pinning, and grouping. Use the slo
 
 **Features → Rules → Test a URL** previews the saved link, URL, and Page rules together. Choose how the navigation starts and supply a source address for a link. The preview follows redirects and query cleanup to the destination, including site blocks along the way. Enter a script URL to test it as a resource of the destination page. The preview identifies effects that need another page load and matching rules that need access. It uses the current grants and models ordinary HTTP(S) GET navigation. Server responses and site click handlers are outside the preview. The three editors are available from the same screen.
 
+**Features → Pin rules** pins matching tabs by domain or URL. Each saved
+rule offers **Run on open tabs** in the same browsing mode. Pinning on
+navigation starts enabled, and pinning when switching to an already loaded
+tab is optional. Turn both triggers off for manual use. **Rules → Test a URL**
+previews pinning on navigation.
+
 **Maintenance → Site access** lists Chrome's optional host grants and the enabled Browser Mods features that use each grant. Revoking access keeps saved rules and reports the outcome from Chrome. A grant covering the same addresses can continue to provide access.
 
 Interface backups use a versioned, strictly validated JSON envelope, a 64 KiB input limit, one sync write, and a local pre-import recovery snapshot. Import does not assign browser keys or grant permissions. Shortcut backups retain their existing separate format and safeguards. Optional site grants can be revoked from options.

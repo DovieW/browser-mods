@@ -307,6 +307,98 @@ async function capture(page, name) {
       "PASS redirect, named parameter stripping, preview, loop rejection and disable",
     );
 
+    const existingPinTarget = await context.newPage();
+    const pinSource = base + "/pin";
+    await existingPinTarget.goto(pinSource + "/inbox");
+    await options.bringToFront();
+    await routeOptions("Pin rules");
+    await options.getByRole("button", { name: "Add pin rule" }).click();
+    await select(options, "Pin rule match type", "URL path");
+    await options.getByLabel("Matching URL").fill(pinSource);
+    const pinOnLoad = options.getByRole("checkbox", {
+      name: "Pin when a tab loads or its URL changes",
+    });
+    const pinOnActivate = options.getByRole("checkbox", {
+      name: "Pin when a loaded tab becomes active",
+    });
+    assert.equal(await pinOnLoad.isChecked(), true);
+    assert.equal(await pinOnActivate.isChecked(), false);
+    await capture(options, "pin-rule-editor");
+    await options.getByRole("button", { name: "Save pin rule" }).click();
+    await options.getByText("Pin rule saved.").waitFor();
+    const pinStatus = async (url) => (await waitTab(url))[0].pinned;
+    assert.equal(await pinStatus(existingPinTarget.url()), false);
+    await options
+      .getByRole("button", { name: "Run on open tabs for " + pinSource })
+      .click();
+    await options.getByText("Pinned 1 tab.").waitFor();
+    assert.equal(await pinStatus(existingPinTarget.url()), true);
+
+    const nextPinTarget = await context.newPage();
+    await nextPinTarget.goto(pinSource + "other");
+    assert.equal(await pinStatus(nextPinTarget.url()), false);
+    await nextPinTarget.goto(pinSource + "/next");
+    await until(
+      () => pinStatus(nextPinTarget.url()),
+      Boolean,
+      "Navigation did not pin the tab",
+    );
+    await routeOptions("Rules");
+    await options.getByLabel("Destination URL").fill(pinSource + "/next");
+    await options
+      .getByRole("button", { name: "Test URL", exact: true })
+      .click();
+    await options.getByText("Matching pin rules would pin this tab.").waitFor();
+
+    await options.bringToFront();
+    await routeOptions("Pin rules");
+    const pinRow = options.getByRole("listitem").filter({
+      has: options.getByText(pinSource, { exact: true }),
+    });
+    await pinRow.getByRole("button", { name: /^Edit / }).click();
+    await pinOnLoad.click();
+    await pinOnActivate.focus();
+    await options.keyboard.press("Space");
+    await options.getByRole("button", { name: "Save pin rule" }).click();
+    await pinRow.getByText("On tab activation", { exact: true }).waitFor();
+    await options.setViewportSize({ width: 450, height: 780 });
+    assert.ok(
+      await options.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await capture(options, "pin-rules-narrow");
+    await options.setViewportSize({ width: 1280, height: 880 });
+    const activated = await openTab(pinSource + "/activate");
+    assert.equal(await pinStatus(pinSource + "/activate"), false);
+    const stoppedForPinning = await stopWorker(context, options, id);
+    try {
+      await options.evaluate(
+        (tabId) => chrome.tabs.update(tabId, { active: true }),
+        activated.id,
+      );
+      await until(
+        () => pinStatus(pinSource + "/activate"),
+        Boolean,
+        "Activation did not pin the tab",
+      );
+      assert.equal(stoppedForPinning.restarts(), 1);
+    } finally {
+      await stoppedForPinning.close();
+    }
+    await options.bringToFront();
+    await pinRow.getByRole("button", { name: /^Disable / }).click();
+    await pinRow.getByText("Disabled", { exact: true }).waitFor();
+    await pinRow.getByRole("button", { name: /^Remove / }).click();
+    await options.getByText("No pin rules yet.").waitFor();
+    assert.equal(await pinStatus(pinSource + "/activate"), true);
+    await worker.evaluate((tabId) => chrome.tabs.remove(tabId), activated.id);
+    await existingPinTarget.close();
+    await nextPinTarget.close();
+    console.log(
+      "PASS pin rules run on open tabs, preview scopes, load and activation triggers, worker restart and removal",
+    );
+
     await routeOptions("Link opening rules");
     await options.getByLabel("Source site hostname").fill("127.0.0.1");
     await options.getByRole("button", { name: "Save site override" }).click();

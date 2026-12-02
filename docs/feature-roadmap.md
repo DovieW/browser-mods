@@ -80,6 +80,12 @@ Investigate per-rule trigger filters for link clicks, address-bar navigation, bo
 
 Revisit parameter-name prefixes, fragment and path stripping, and the trigger filters proposed for redirects.
 
+### Pin tabs by address
+
+Use **Pin rules** to pin matching tabs on navigation, on activation or in a
+one-time run across open tabs. Rules use the shared address scopes and
+exclusions. [Pin rules decision](decisions/2026-12-02-pin-rules.md)
+
 ### Keep newly opened tabs in the background
 
 **Implemented for ordinary links in 0.9.0** under [Link opening rules](ui-interaction.md). Enable it globally or for selected source sites. Explicit Chrome gestures and matching link-opening rules take precedence.

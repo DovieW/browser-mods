@@ -4,6 +4,7 @@ import {
   type LinkGesture,
 } from "../../link-rules/public-options";
 import { readPageRulePreview } from "../../page-rules/public-options";
+import { readPinRulePreview } from "../../pin-rules/public-options";
 import { readUrlRulePreview } from "../../url-rules/public-options";
 
 export type RulePreviewInput = {
@@ -23,9 +24,10 @@ export async function testUrl(input: RulePreviewInput) {
   if (input.script.trim() && !script)
     throw Error("Enter a full HTTP or HTTPS script URL.");
 
-  const [urlRules, pageRules, link] = await Promise.all([
+  const [urlRules, pageRules, pins, link] = await Promise.all([
     readUrlRulePreview(),
     readPageRulePreview(),
+    readPinRulePreview(),
     source && input.gesture !== "address"
       ? previewLinkRules(source, address, input.gesture)
       : undefined,
@@ -60,6 +62,7 @@ export async function testUrl(input: RulePreviewInput) {
         blocked: undefined,
         missing,
         effects: page.effects,
+        pinned: pins(current.href),
         limited: false,
       };
     steps.push(navigation.step);

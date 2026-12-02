@@ -238,3 +238,17 @@ two matching tabs and one nonmatching tab and observes a single load in
 progress at a limit of one. A cold activation reads saved rules once.
 Warm activations with the feature off make no rule-specific Chrome API calls.
 There are no new timers or page observers.
+
+## Pin rules in 0.10.3
+
+Three alternating pairs on the Kubuntu IdeaPad used Chromium 153.0.8010.12
+and 15 popup opens per disposable profile. Median first open moved from
+165.5 to 175.9 ms, warm p50 from 118.3 to 116.8 ms, and warm p95 from
+133.6 to 146.8 ms. No median crossed the review threshold.
+
+The focused Chrome test checked the Options editor, pinning already-open
+tabs, a new navigation, and a tab activation after worker suspension.
+In a mocked 500-tab workload with 50 matching tabs in the test browsing
+mode, 20 bulk runs used one tab query each. The median was 0.65 ms and p95
+was 1.84 ms, excluding Chrome’s IPC and tab-strip UI. Warm events with no
+rules enabled for the trigger perform no pin-specific Chrome calls.

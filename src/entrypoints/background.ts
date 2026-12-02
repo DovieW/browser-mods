@@ -18,6 +18,7 @@ import {
 import { registerSelectionHighlight } from "../features/selection-highlight/public";
 import { registerChatgptActivity } from "../features/chatgpt-activity/public";
 import { registerPageRules } from "../features/page-rules/public";
+import { registerPinRules } from "../features/pin-rules/public";
 import { registerBhSearch } from "../features/bh-search/public";
 import { registerTabLoads } from "../features/tab-load/public";
 import { registerDarkReader } from "../features/dark-reader/public";
@@ -44,6 +45,7 @@ export default defineBackground(() => {
   registerDomainWarning();
   registerUrlRules(browser, loads);
   registerPageRules();
+  registerPinRules(browser);
   registerBhSearch();
   registerDarkReader(worker.reportError);
   registerNativeDark(worker.reportError);

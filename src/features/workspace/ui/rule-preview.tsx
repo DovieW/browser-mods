@@ -55,6 +55,7 @@ export function RulePreview() {
       <nav className="settings-actions" aria-label="Rule editors">
         <a href={optionsHash("Link opening rules")}>Link opening rules</a>
         <a href={optionsHash("URL rules")}>URL rules</a>
+        <a href={optionsHash("Pin rules")}>Pin rules</a>
         <a href={optionsHash("Page rules")}>Page rules</a>
       </nav>
       <h3>Test a URL</h3>
@@ -132,6 +133,9 @@ export function RulePreview() {
           )}
           {result.steps.length === 0 && <p>{result.address}</p>}
           {result.blocked && <p>Blocked by {result.blocked}.</p>}
+          {"pinned" in result && result.pinned && (
+            <p>Matching pin rules would pin this tab.</p>
+          )}
           {result.limited && (
             <p>The URL rules enter a loop or exceed the redirect limit.</p>
           )}

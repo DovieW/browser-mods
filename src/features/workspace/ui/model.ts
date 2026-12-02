@@ -161,6 +161,10 @@ const settingsCatalog = {
       ],
     ],
   },
+  "Pin rules": {
+    section: "Features",
+    search: [["pin-rules", "Automatically pin tabs by domain or URL"]],
+  },
   "Page rules": {
     section: "Features",
     source: true,
