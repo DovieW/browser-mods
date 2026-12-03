@@ -6,7 +6,7 @@ Starting with helper 0.5.0, the Dark Reader context-menu action sends **Alt+Shif
 
 ## OpenAI features
 
-Assisted site-theme discovery and Meeting notes require helper 0.5.0 or later. Place the key in the helper’s private configuration. Enter it directly into the local file and keep it out of browser settings, source control and chat.
+Realtime and configurable chunk transcription require helper 0.6.0. The helper starts its bundled OpenAI SDK companion when an AI feature runs. Place the key in the helper’s private configuration. Enter it directly into the local file and keep it out of browser settings, source control and chat.
 
 - **Kubuntu:** `~/.config/browser-mods/openai-api-key` with file mode `0600`. If Chrome inherits `XDG_CONFIG_HOME`, use the `browser-mods` directory there.
 - **Windows:** `%LOCALAPPDATA%\Browser Mods\Helper\openai-api-key` in the current user's private profile.
@@ -17,7 +17,7 @@ Kubuntu desktop output capture uses `pactl` and `parec` to read from the default
 
 ## Install a release
 
-Download the archive for your computer from the [Browser Mods releases](https://github.com/DovieW/browser-mods/releases) and extract it. Get the Browser Mods extension ID from `chrome://extensions` with Developer mode enabled.
+Download the archive for your computer from the [Browser Mods releases](https://github.com/DovieW/browser-mods/releases) and extract it. Keep both executables in the extracted folder when you run the installer. Get the Browser Mods extension ID from `chrome://extensions` with Developer mode enabled.
 
 On Kubuntu:
 
@@ -85,8 +85,16 @@ The helper never presses Enter.
 
 ## Build and release
 
-Run `cargo test --locked` and `cargo build --release --locked` in this directory. A `helper-v*` tag matching `Cargo.toml` builds both platform archives and publishes their SHA-256 checksums. The extension keeps its own version and release tags.
+Run `cargo test --locked` and `cargo build --release --locked` in this directory.
+Install the locked JavaScript dependencies from the repository root and build the
+companion with Bun 1.4.5. Place `browser-mods-ai` beside the Rust helper
+(`browser-mods-ai.exe` on Windows).
 
+```sh
+bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig ../../src/native-ai/main.ts --outfile target/release/browser-mods-ai
+```
+
+A `helper-v*` tag matching `Cargo.toml` builds both platform archives and publishes their SHA-256 checksums. The extension keeps its own version and release tags.
 
 ## Moving tabs between virtual desktops
 

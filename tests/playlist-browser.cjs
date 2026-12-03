@@ -26,7 +26,18 @@ function video(duration, id = "one", list = "PL-fixture") {
   const manifest = JSON.parse(await fs.readFile(manifestFile, "utf8"));
   // The extension page is opened directly in this fixture. A real toolbar
   // invocation supplies activeTab access in the shipped manifest.
-  manifest.host_permissions = ["https://www.youtube.com/*"];
+  manifest.host_permissions = [
+    "https://www.youtube.com/*",
+    "https://www.googleapis.com/*",
+  ];
+  manifest.permissions.push("identity");
+  manifest.optional_permissions = manifest.optional_permissions.filter(
+    (item) => item !== "identity",
+  );
+  manifest.oauth2 = {
+    client_id: "1-test.apps.googleusercontent.com",
+    scopes: ["https://www.googleapis.com/auth/youtube.readonly"],
+  };
   await fs.writeFile(manifestFile, JSON.stringify(manifest));
   const context = await chromium.launchPersistentContext(profile, {
     channel: "chromium",
@@ -89,6 +100,19 @@ function video(duration, id = "one", list = "PL-fixture") {
     );
     const page = await context.newPage();
     const popup = await context.newPage();
+    await popup.addInitScript(() => {
+      if (location.protocol !== "chrome-extension:") return;
+      let connected = false;
+      chrome.identity.getAuthToken = async ({ interactive, scopes }) => {
+        if (
+          scopes?.length !== 1 ||
+          scopes[0] !== "https://www.googleapis.com/auth/youtube.readonly"
+        )
+          throw Error("Playlist totals must request read-only access.");
+        connected ||= interactive;
+        return connected ? { token: "playlist-fixture" } : {};
+      };
+    });
     async function show(url) {
       await page.goto(url);
       await page.bringToFront();
@@ -126,11 +150,39 @@ function video(duration, id = "one", list = "PL-fixture") {
       /1 loaded entry has no readable duration/,
     );
     assert.match(await card.innerText(), /Subtotal/);
+    const apiRequests = [];
+    await context.route(
+      "https://www.googleapis.com/youtube/v3/**",
+      async (route) => {
+        const request = new URL(route.request().url());
+        apiRequests.push(request);
+        if (request.pathname.endsWith("/playlistItems")) {
+          const item = { contentDetails: { videoId: "one" } };
+          await route.fulfill({
+            json: request.searchParams.has("pageToken")
+              ? { items: [item, {}] }
+              : { items: Array(50).fill(item), nextPageToken: "p2" },
+          });
+        } else {
+          await route.fulfill({
+            json: {
+              items: [{ id: "one", contentDetails: { duration: "PT1M" } }],
+            },
+          });
+        }
+      },
+    );
+    await card.getByRole("button", { name: "Connect YouTube" }).click();
+    await card.getByText("51m 0s", { exact: true }).waitFor();
+    assert.match(await card.innerText(), /Subtotal · 51 videos/);
+    assert.match(await card.innerText(), /1 entry has no readable duration/);
+    assert.equal(apiRequests.length, 3);
+    assert.equal(apiRequests[2].searchParams.get("id"), "one");
     await show("https://www.youtube.com/watch?v=standalone");
     await popup.getByRole("button", { name: "Customize popup" }).waitFor();
     assert.equal(await card.count(), 0);
     console.log(
-      "PASS playlist totals, duplicate entries, lazy loading, scroll restoration, watch sidebar and missing durations",
+      "PASS playlist totals, duplicate entries, lazy loading, scroll restoration, watch sidebar, missing durations and read-only API pagination",
     );
   } finally {
     await context.close();

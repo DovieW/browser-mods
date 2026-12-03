@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-02
+
+- Meeting notes supports Realtime, configurable chunks and overlap, custom model IDs, and a meeting time limit. Copy the visible transcript or send a chunk while recording. The updated desktop helper bundles the OpenAI SDK.
+- Save supported HLS streams with separate audio and video to one MP4.
+- Connect YouTube with read-only access to calculate playlist duration through the YouTube Data API.
+- Automatically darken bright sites with Dark Reader and manage site exclusions from the page notice or Options.
+
 ## 0.10.5 — 2026-12-02
 
 - Control automatic RDP file downloads separately from sign-in assistance. By default, download only after a fresh F5 portal flow and wait until the portal tab is active.

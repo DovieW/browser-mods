@@ -21,7 +21,10 @@ import { registerPageRules } from "../features/page-rules/public";
 import { registerPinRules } from "../features/pin-rules/public";
 import { registerBhSearch } from "../features/bh-search/public";
 import { registerTabLoads } from "../features/tab-load/public";
-import { registerDarkReader } from "../features/dark-reader/public";
+import {
+  registerAutomaticDarkReader,
+  registerDarkReader,
+} from "../features/dark-reader/public";
 import { registerVideoSave } from "../features/video-save/public";
 import { registerNativeDark } from "../features/native-dark/public";
 import { registerMeeting } from "../features/meeting/public";
@@ -48,6 +51,7 @@ export default defineBackground(() => {
   registerPinRules(browser);
   registerBhSearch();
   registerDarkReader(worker.reportError);
+  registerAutomaticDarkReader();
   registerNativeDark(worker.reportError);
   registerVideoSave();
   registerYouTubeAutoplay();

@@ -62,6 +62,15 @@ The signed build uses a separate release ID from path-based unpacked installs.
 Keep using `vp run dev` for immediate build and reload in the development
 browser. Chrome's periodic update checks service installed release builds.
 
+For YouTube Data API support, enable YouTube Data API v3 in Google Cloud and
+create a Chrome Extension OAuth client for the signed extension ID. Configure
+its consent screen for the users who will connect. Save the public client ID
+as `youtube-client-id.txt` in the local release configuration directory, or
+provide `BROWSER_MODS_YOUTUBE_CLIENT_ID` at build time. Playlist totals request
+read-only access through Connect YouTube on the playlist card. Quick Bookmark
+requests its write scope when you choose to connect its playlist picker.
+[Chrome OAuth setup](https://developer.chrome.com/docs/extensions/how-to/integrate/oauth)
+
 The release configuration lives in
 `${XDG_STATE_HOME:-$HOME/.local/state}/browser-mods/self-hosted/`. Its signing
 key, encrypted backup, and release archive are local files. Back up the

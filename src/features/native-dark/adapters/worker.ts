@@ -14,6 +14,10 @@ import { readNativeThemeRules } from "./storage";
 import { chooseDarkControl } from "./control";
 import { assistedThemeControl } from "./assistant";
 import { AiHelperError } from "../../../platform/chrome/ai-helper";
+import {
+  automaticDarkMatches,
+  automaticDarkSettingChanged,
+} from "../../dark-reader/public";
 
 const scriptId = "browser-mods-native-dark";
 const file = "native-dark.js";
@@ -39,13 +43,17 @@ export function registerNativeDark(
   report: (action: string, error: unknown) => Promise<void>,
 ) {
   async function reconcile() {
-    const rules = await readNativeThemeRules();
+    const [rules, automatic] = await Promise.all([
+      readNativeThemeRules(),
+      automaticDarkMatches(),
+    ]);
     const matches = [
-      ...new Set(
-        rules
+      ...new Set([
+        ...automatic,
+        ...rules
           .filter(({ enabled, granted }) => enabled && granted)
           .flatMap(({ origin }) => nativeThemeGrant(origin).origins),
-      ),
+      ]),
     ].sort();
     const [existing] = await chrome.scripting.getRegisteredContentScripts({
       ids: [scriptId],
@@ -70,6 +78,10 @@ export function registerNativeDark(
     onError: () => {
       console.error("Browser Mods: Couldn’t update native dark theme access.");
     },
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && automaticDarkSettingChanged(changes))
+      void queue(reconcile).catch(() => {});
   });
 
   const active = new Set<number>();

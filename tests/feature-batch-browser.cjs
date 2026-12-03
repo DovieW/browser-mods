@@ -50,12 +50,7 @@ const { stopWorker } = require("./browser-worker.cjs");
         return originalCreate(item, callback);
       };
       chrome.runtime.sendNativeMessage = async (_host, request) => {
-        if (request.action === "ai-status") return { ok: true, desktop: true };
-        if (request.action === "meeting-transcribe") {
-          if (request.pcm.length < 8000) return { ok: true, text: "" };
-          calls.push({ action: request.action, bytes: atob(request.pcm).length });
-          return { ok: true, text: "The team agreed to ship the fixture on Friday." };
-        }
+        if (request.action === "ai-status") return { ok: true, desktop: true, meetingProtocol: 2 };
         if (request.action === "meeting-summarize") {
           if (!request.transcript.includes("agreed to ship the fixture"))
             return { ok: false, code: "openai_failed" };
@@ -75,17 +70,31 @@ const { stopWorker } = require("./browser-worker.cjs");
       chrome.tabCapture.getMediaStreamId = async () => "fixture-audio-stream";
       chrome.runtime.connectNative = () => {
         const listeners = [];
+        let recording;
+        let firstAudio = true;
         return {
           onMessage: { addListener: (listener) => listeners.push(listener) },
           onDisconnect: { addListener() {} },
+          disconnect() {},
           postMessage(request) {
             for (const listener of listeners) {
-              if (request.action === "meeting-desktop") {
-                listener({ event: "started" });
-                listener({ event: "transcript", text: "The team agreed to ship the fixture from a desktop app." });
+              if (request.action === "meeting-session") {
+                recording = request;
+                calls.push(request);
+                queueMicrotask(() => listener({ event: "started" }));
+                if (recording.source === "desktop")
+                  queueMicrotask(() => listener(recording.preferences.mode === "realtime"
+                    ? { event: "draft", text: "A live draft from desktop output." }
+                    : { event: "transcript", text: "The team agreed to ship the fixture from a desktop app." }));
+              } else if (request.action === "audio" && firstAudio) {
+                firstAudio = false;
+                calls.push({ action: "audio", bytes: atob(request.pcm).length });
+                queueMicrotask(() => listener({ event: "transcript", text: "The team agreed to ship the fixture on Friday." }));
+              } else if (request.action === "flush") {
+                calls.push(request);
               } else if (request.action === "stop") {
                 calls.push(request);
-                listener({ event: "done" });
+                queueMicrotask(() => listener({ event: "done" }));
               }
             }
           },
@@ -321,6 +330,51 @@ const { stopWorker } = require("./browser-worker.cjs");
     await source.bringToFront();
     await source.goto(base + "/light-again");
     assert.equal(await source.locator("html").getAttribute("data-theme"), null);
+    await toggle("Dark mode", "Automatically darken bright pages");
+    await nativeRegistered(true);
+    await source.goto(base + "/automatic-dark");
+    await source.waitForFunction(() =>
+      document.documentElement.hasAttribute("data-darkreader-mode"),
+    );
+    const darkNotice = source.locator(
+      '[data-browser-mods-notice="Dark mode applied"]',
+    );
+    await darkNotice.waitFor();
+    const darkNoticeBox = await darkNotice.boundingBox();
+    assert.ok(darkNoticeBox);
+    await capture(source, "automatic-dark-exclusion.png");
+    await source.mouse.click(
+      darkNoticeBox.x + 84,
+      darkNoticeBox.y + darkNoticeBox.height - 26,
+    );
+    await source.waitForFunction(
+      () => !document.documentElement.hasAttribute("data-darkreader-mode"),
+    );
+    await source.goto(base + "/automatic-dark-excluded");
+    assert.equal(
+      await source.locator("html").getAttribute("data-darkreader-mode"),
+      null,
+    );
+    await navigate("Dark mode");
+    const removeExclusion = options.getByRole("button", {
+      name: "Remove exclusion for 127.0.0.1",
+    });
+    await removeExclusion.click();
+    await removeExclusion.waitFor({ state: "detached" });
+    await source.goto(base + "/automatic-dark-again");
+    await source.waitForFunction(() =>
+      document.documentElement.hasAttribute("data-darkreader-mode"),
+    );
+    const automatic = options.getByRole("checkbox", {
+      name: "Automatically darken bright pages",
+    });
+    await automatic.click();
+    await automatic.and(options.locator('[aria-checked="false"]')).waitFor();
+    await nativeRegistered(false);
+    await source.waitForFunction(
+      () => !document.documentElement.hasAttribute("data-darkreader-mode"),
+    );
+    await source.bringToFront();
 
     await source.goto(base + "/theme-menu");
     await menu("mods-discover-dark-theme");
@@ -499,10 +553,15 @@ const { stopWorker } = require("./browser-worker.cjs");
       { exact: true },
     );
     await transcript.waitFor();
+    await meeting.getByRole("button", { name: "Send chunk now" }).click();
+    await until(
+      async () =>
+        (await calls()).filter(({ action }) => action === "flush").length === 1,
+      "The tab’s buffered audio wasn’t sent.",
+    );
     assert.ok(
       (await calls()).some(
-        ({ action, bytes }) =>
-          action === "meeting-transcribe" && bytes === 192000,
+        ({ action, bytes }) => action === "audio" && bytes === 9600,
       ),
     );
     const parallelView = await context.newPage();
@@ -513,7 +572,7 @@ const { stopWorker } = require("./browser-worker.cjs");
       })
       .waitFor();
     await parallelView.getByRole("button", { name: "Stop recording" }).click();
-    await meeting.getByText("Meeting ended · Tab playback").waitFor();
+    await meeting.getByText("Meeting ended · Tab playback · Chunks").waitFor();
     await meeting
       .getByRole("button", { name: "Generate notes", exact: true })
       .click();
@@ -538,11 +597,50 @@ const { stopWorker } = require("./browser-worker.cjs");
       await Promise.all([stopDesktop(meeting), stopDesktop(parallelView)]),
       [{ ok: true }, { ok: true }],
     );
-    await parallelView.getByText("Meeting ended · Desktop output").waitFor();
+    await parallelView
+      .getByText("Meeting ended · Desktop output · Chunks")
+      .waitFor();
     assert.equal(
       (await calls()).filter(({ action }) => action === "stop").length,
-      1,
+      2,
     );
+    await meeting.getByRole("button", { name: "Clear meeting" }).click();
+    await meeting
+      .getByRole("combobox", { name: "Transcription mode", exact: true })
+      .click();
+    await meeting
+      .getByRole("option", { name: "Realtime", exact: true })
+      .click();
+    await meeting
+      .getByRole("button", { name: "Save transcription settings" })
+      .click();
+    await meeting.getByText("Transcription settings saved.").waitFor();
+    await capture(meeting, "meeting-realtime-settings.png");
+    await parallelView
+      .getByRole("button", { name: "Start desktop audio" })
+      .click();
+    await meeting
+      .getByText("A live draft from desktop output.", { exact: true })
+      .waitFor();
+    await context.grantPermissions(["clipboard-read"], { origin: base });
+    await meeting.bringToFront();
+    await meeting
+      .getByRole("button", { name: "Copy transcript", exact: true })
+      .click();
+    await meeting.getByText("Copied.", { exact: true }).waitFor();
+    await source.bringToFront();
+    assert.equal(
+      await source.evaluate(() => navigator.clipboard.readText()),
+      "A live draft from desktop output.",
+    );
+    assert.equal(
+      await meeting.getByRole("button", { name: "Send chunk now" }).count(),
+      0,
+    );
+    await meeting.getByRole("button", { name: "Stop recording" }).click();
+    await meeting
+      .getByText("Meeting ended · Desktop output · Realtime")
+      .waitFor();
     await meeting.bringToFront();
     await meeting.getByRole("button", { name: "Open in sidebar" }).click();
     await until(

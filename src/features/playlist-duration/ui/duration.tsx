@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { readPlaylistDuration } from "../adapters/read";
 import {
+  canConnectPlaylist,
+  connectPlaylist,
+  readYoutubeTotal,
+} from "../adapters/youtube";
+import {
   formatDuration,
   type PlaylistDuration,
   type PlaylistTab,
@@ -30,16 +35,31 @@ export function PlaylistDurationCard({
   const [error, setError] = useState("");
   const [loadMore, setLoadMore] = useState(false);
   const [request, setRequest] = useState(0);
+  const [apiResult, setApiResult] = useState(false);
+  const [connectError, setConnectError] = useState("");
+  const [connecting, setConnecting] = useState(false);
   useEffect(() => {
     if (example) return;
     let alive = true;
+    const cancel = new AbortController();
     setBusy(true);
     setError("");
-    void readPlaylistDuration(tabId, target, loadMore)
-      .then((value) => {
+    async function read() {
+      const api = loadMore
+        ? null
+        : await readYoutubeTotal(target.list, cancel.signal).catch(() => null);
+      if (cancel.signal.aborted) return;
+      const value =
+        api ?? (await readPlaylistDuration(tabId, target, loadMore));
+      return { value, fromApi: api !== null };
+    }
+    void read()
+      .then((reading) => {
+        if (!reading) return;
         if (!alive) return;
-        setResult(value);
-        if (!value?.entries)
+        setResult(reading.value);
+        setApiResult(reading.fromApi);
+        if (!reading.value?.entries)
           setError("YouTube hasn’t loaded any playlist entries yet.");
       })
       .catch(() => {
@@ -53,13 +73,31 @@ export function PlaylistDurationCard({
       });
     return () => {
       alive = false;
+      cancel.abort();
     };
   }, [tabId, target.list, target.page, loadMore, request, example]);
   function recalculate(more: boolean) {
     setLoadMore(more);
     setRequest((value) => value + 1);
   }
-  const showPlaylist = target.page === "watch" && !result?.complete;
+  async function connect() {
+    setConnecting(true);
+    setConnectError("");
+    try {
+      await connectPlaylist();
+      recalculate(false);
+    } catch (failure) {
+      setConnectError(
+        failure instanceof Error
+          ? failure.message
+          : "Couldn’t connect YouTube.",
+      );
+    } finally {
+      setConnecting(false);
+    }
+  }
+  const showPlaylist =
+    !apiResult && target.page === "watch" && !result?.complete;
   const Frame = showTitle ? "section" : "div";
   return (
     <Frame
@@ -86,7 +124,7 @@ export function PlaylistDurationCard({
               </p>
               {expanded && result.entries > result.counted && (
                 <p className="muted">
-                  {result.entries - result.counted} loaded{" "}
+                  {result.entries - result.counted} {apiResult ? "" : "loaded "}
                   {result.entries - result.counted === 1
                     ? "entry has"
                     : "entries have"}{" "}
@@ -106,9 +144,11 @@ export function PlaylistDurationCard({
                 <p className="muted">
                   {showPlaylist
                     ? "The watch sidebar may only show part of the playlist."
-                    : loadMore
-                      ? "More entries may still be available. If loading stalls, scroll down on the playlist page and reopen the popup."
-                      : "YouTube has more entries to load."}
+                    : apiResult
+                      ? "This playlist exceeds the automatic read limit."
+                      : loadMore
+                        ? "More entries may still be available. If loading stalls, scroll down on the playlist page and reopen the popup."
+                        : "YouTube has more entries to load."}
                 </p>
               )}
             </>
@@ -116,7 +156,7 @@ export function PlaylistDurationCard({
         )}
       </div>
       {!busy &&
-        (result?.more && target.page === "playlist" ? (
+        (result?.more && !apiResult && target.page === "playlist" ? (
           <button
             type="button"
             onClick={() => {
@@ -135,6 +175,16 @@ export function PlaylistDurationCard({
             Recalculate
           </button>
         ))}
+      {!example && !busy && !apiResult && canConnectPlaylist(target.list) && (
+        <button
+          type="button"
+          disabled={connecting}
+          onClick={() => void connect()}
+        >
+          {connecting ? "Connecting…" : "Connect YouTube"}
+        </button>
+      )}
+      {connectError && <p role="alert">{connectError}</p>}
       {!busy && showPlaylist && (
         <button
           type="button"

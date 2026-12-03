@@ -158,6 +158,7 @@ export async function performYouTubeBookmark(
   const result = await api.identity
     .getAuthToken({
       interactive: command.action === "connect",
+      scopes: ["https://www.googleapis.com/auth/youtube.force-ssl"],
     })
     .catch(() => undefined);
   if (!result?.token) return { connect: true } as const;

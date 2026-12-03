@@ -26,23 +26,33 @@ async function captureTab(id: string, streamId: string, released: () => void) {
   let failure = "";
   let queue = Promise.resolve();
   let pendingFlush: (() => void) | undefined;
+  let flushOperation: Promise<void> | undefined;
   let processor: AudioWorkletNode | undefined;
+
+  async function flushAudio() {
+    if (processor) {
+      const node = processor;
+      flushOperation ??= new Promise<void>((resolve) => {
+        const timeout = setTimeout(() => pendingFlush?.(), 350);
+        pendingFlush = () => {
+          clearTimeout(timeout);
+          pendingFlush = undefined;
+          resolve();
+        };
+        node.port.postMessage("flush");
+      }).finally(() => {
+        flushOperation = undefined;
+      });
+      await flushOperation;
+    }
+    await queue;
+  }
 
   async function stop(flush: boolean) {
     if (closed) return;
     closed = true;
     for (const track of stream.getTracks()) track.stop();
-    if (flush && processor) {
-      const node = processor;
-      await new Promise<void>((resolve) => {
-        const timeout = setTimeout(resolve, 350);
-        pendingFlush = () => {
-          clearTimeout(timeout);
-          resolve();
-        };
-        node.port.postMessage("flush");
-      });
-    }
+    if (flush) await flushAudio();
     processor?.port.close();
     await audio?.close().catch(() => {});
     await queue;
@@ -75,7 +85,7 @@ async function captureTab(id: string, streamId: string, released: () => void) {
         return;
       }
       if (!(data instanceof ArrayBuffer) || (closed && !pendingFlush)) return;
-      if (working >= 4) {
+      if (working >= 24) {
         failure =
           "Transcription fell behind. Capture stopped and the transcript is available.";
         void stop(false);
@@ -111,7 +121,7 @@ async function captureTab(id: string, streamId: string, released: () => void) {
         { once: true },
       );
     await audio.resume();
-    return stop;
+    return { stop, flush: flushAudio };
   } catch (error) {
     for (const track of stream.getTracks()) track.stop();
     await audio?.close().catch(() => {});
@@ -142,9 +152,22 @@ export function registerMeetingCapture() {
       const flush = "flush" in message && message.flush === true;
       const operation = active.operation;
       active = undefined;
-      void operation.then((stop) => stop(flush)).catch(() => {});
+      void operation.then((capture) => capture.stop(flush)).catch(() => {});
       respond({ ok: true });
       return;
+    }
+    if (message.type === "meeting-flush" && active?.id === id) {
+      void active.operation
+        .then((capture) => capture.flush())
+        .then(
+          () => {
+            respond({ ok: true });
+          },
+          () => {
+            respond({ ok: false });
+          },
+        );
+      return true;
     }
     if (
       message.type !== "meeting-start" ||

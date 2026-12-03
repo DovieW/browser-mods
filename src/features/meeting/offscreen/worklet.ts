@@ -6,10 +6,10 @@ declare function registerProcessor(
   processor: typeof AudioWorkletProcessor,
 ): void;
 
-// 48 kHz -> 16 kHz mono PCM; average each group of three samples.
+// 48 kHz -> 24 kHz mono PCM, sent in 200 ms frames.
 export function registerMeetingPcm() {
   class MeetingPcm extends AudioWorkletProcessor {
-    private samples = new Int16Array(96_000);
+    private samples = new Int16Array(meetingPcmFrame);
     private position = 0;
     private count = 0;
     private sum = 0;
@@ -33,9 +33,9 @@ export function registerMeetingPcm() {
     process(inputs: Float32Array[][]) {
       for (const sample of inputs[0]?.[0] ?? []) {
         this.sum += sample;
-        if (++this.count < 3) continue;
+        if (++this.count < 2) continue;
         this.samples[this.position++] =
-          Math.max(-1, Math.min(1, this.sum / 3)) * 32767;
+          Math.max(-1, Math.min(1, this.sum / 2)) * 32767;
         this.sum = 0;
         this.count = 0;
         if (this.position === this.samples.length) this.publish();
@@ -45,3 +45,4 @@ export function registerMeetingPcm() {
   }
   registerProcessor("browser-mods-meeting", MeetingPcm);
 }
+import { meetingPcmFrame } from "../../../contracts/meeting-audio";

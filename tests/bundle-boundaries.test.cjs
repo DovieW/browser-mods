@@ -77,3 +77,21 @@ test("a shared chunk cannot put the UI renderer in the offscreen document", asyn
     "dist/offscreen.js: UI renderer in non-UI context",
   ]);
 });
+
+test("the native OpenAI companion stays out of Chrome bundles", async () => {
+  const { checkBundles } = await import("../scripts/checks/bundles.mjs");
+  for (const input of [
+    "src/native-ai/client.ts",
+    "node_modules/openai/client.mjs",
+  ]) {
+    assert.match(
+      checkBundles(
+        {
+          outputs: { "dist/background.js": { inputs: { [input]: {} } } },
+        },
+        {},
+      ).join("\n"),
+      /native OpenAI companion code was bundled/,
+    );
+  }
+});

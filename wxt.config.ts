@@ -24,7 +24,7 @@ const youtubeManifest = youtubeClientId
   ? {
       oauth2: {
         client_id: youtubeClientId,
-        scopes: ["https://www.googleapis.com/auth/youtube.force-ssl"],
+        scopes: ["https://www.googleapis.com/auth/youtube.readonly"],
       },
     }
   : {};
@@ -84,7 +84,22 @@ export default defineConfig({
       target: `chrome${sourceManifest.minimum_chrome_version}`,
       modulePreload: { polyfill: false },
     },
-    plugins: [verifyOutput()],
+    plugins: [
+      {
+        name: "browser-mods:dark-reader-runtime",
+        enforce: "pre",
+        transform(code, id) {
+          if (
+            /\/darkreader\/darkreader\.m?js$/.test(id.replaceAll("\\", "/"))
+          ) {
+            // The standalone library supplies its own message bus for fetching
+            // styles. Keep it independent of Chrome's real runtime messaging.
+            return "const chrome = { runtime: {} };\n" + code;
+          }
+        },
+      },
+      verifyOutput(),
+    ],
   }),
   hooks: {
     "build:publicAssets": (_wxt, files) => {
@@ -105,6 +120,11 @@ export default defineConfig({
       ]) {
         files.push({ absoluteSrc: resolve(name), relativeDest: name });
       }
+      for (const library of ["mediabunny", "darkreader"])
+        files.push({
+          absoluteSrc: resolve("node_modules", library, "LICENSE"),
+          relativeDest: "third-party/" + library + "-LICENSE",
+        });
       files.push({
         absoluteSrc: resolve("src/features/workspace/ui/workspace.css"),
         relativeDest: "workspace.css",

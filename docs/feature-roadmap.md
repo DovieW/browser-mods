@@ -64,7 +64,7 @@ Use the [quote collection](new-tab-quotes.md) when designing the Browser Mods Ne
 
 ### AI meeting helper
 
-**Meeting notes** shares the current session between a Chrome sidebar and a dedicated extension tab. Start playback transcription from a browser tab's right-click menu, or start desktop output capture on Kubuntu for a native meeting app. Speech appears as each audio segment is processed. Stop the session to generate a summary, decisions and action items. Copy the transcript or the notes and transcript before clearing the session.
+**Meeting notes** shares the current session between a Chrome sidebar and a dedicated extension tab. Start playback transcription from a browser tab's right-click menu, or start desktop output capture on Kubuntu for a native meeting app. Choose Realtime for live drafts or Chunks for configurable batch length, overlap and Send chunk now. Each mode supports a custom model and a meeting time limit. Copy the visible transcript during capture, or generate and copy a summary, decisions and action items after stopping.
 
 The OpenAI key belongs to the desktop helper. The initial sources are playback audio from a Chrome tab and Kubuntu's current default output device. Additional sources such as microphone input and Windows desktop audio are future scope. The [desktop helper guide](../native/shortcut-helper/README.md#openai-features) describes key setup.
 
@@ -122,11 +122,7 @@ For an unfamiliar bright site, optionally enable **Find dark mode with AI** in t
 
 ### Use Dark Reader as a fallback for very bright pages
 
-**Dark mode** also includes an opt-in Dark Reader context-menu action. Choosing it on a very bright page runs a local brightness check and asks the desktop helper to send **Alt+Shift+E** to the focused browser. The action leaves already-dark or ambiguous pages alone. Automatic switching still requires a reliable way to read Dark Reader's site preferences.
-
-Keep Dark Reader's **Enabled by default** option off. Detect very bright pages locally and consider Dark Reader when the site's own dark mode is unavailable or could not be enabled. Prototype having the desktop helper send the configured **Alt+Shift+E** shortcut to Dark Reader's **Toggle current site** command, with a focus and tab check before sending it.
-
-Dark Reader's site toggle adds or removes the host from its enabled list in this mode. Both its enabled and disabled lists can sync through browser storage when **Synchronize settings** is enabled. Verify how to respect manual exclusions and recognize an existing rule so automation cannot accidentally toggle a site back off or undo a synced preference. [Dark Reader site toggling](https://darkreader.org/tips/configure-toggle-automation/) · [Toggle implementation](https://github.com/darkreader/darkreader/blob/main/src/background/extension.ts#L2810) · [Settings storage](https://github.com/darkreader/darkreader/blob/main/src/background/user-storage.ts)
+**Dark mode** offers opt-in automatic Dark Reader for pages that stay very bright after native rules run. The first automatic application on each site offers **Exclude this site**. Options manages those exclusions. The manual context-menu action remains available for the separate Dark Reader extension and uses its **Toggle current site** shortcut through the desktop helper. [Dark Reader site toggling](https://darkreader.org/tips/configure-toggle-automation/)
 
 ### Detect WebMCP tools on a page
 
@@ -239,7 +235,7 @@ Sources: [management and gesture requirements](https://developer.chrome.com/docs
 
 ### One usable video file
 
-Enable **Video saving** in Options for **Save video…** in the right-click menu. The first implementation accepts direct video files and finished, unencrypted HLS with audio and video in the same stream. It saves a single MP4 or MPEG-TS file for those streams. DASH and separate-track remuxing remain in the roadmap.
+Enable **Video saving** in Options for **Save video…** in the right-click menu. Direct files and finished, unencrypted HLS save to a single file. Mediabunny combines supported separate audio and video renditions into MP4. DASH remains on the roadmap.
 
 Start with a source-discovery and output feasibility slice before building a downloader UI. A direct file may already be the desired artifact. HLS/DASH may need segment fetching, separate audio/video track selection, timestamp handling and remuxing into one container. Preserve the original quality by preferring remuxing over re-encoding; do not force MP4 when a suitable source/container combination can avoid costly transcoding.
 

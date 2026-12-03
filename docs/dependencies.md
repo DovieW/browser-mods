@@ -75,7 +75,24 @@ All adopted code ships locally in the extension. Keep dependencies out of unrela
 
 ## OpenAI requests in the desktop helper
 
-The helper uses pinned ureq 3.5.2 and Base64 0.23.1 for bounded HTTPS requests and PCM transport. Linux uses Rustls and Windows uses the system TLS backend. These dependencies are linked in the helper and leave the Chrome package's network stack unchanged. Requests run only during an explicit meeting or appearance lookup. The helper uses PulseAudio-compatible command-line utilities for Kubuntu desktop output capture. [ureq](https://docs.rs/ureq/3.5.2/ureq/)
+The helper uses the official OpenAI TypeScript SDK 7.68.0 and its `ws` peer
+dependency 8.23.1. Bun 1.4.5 bundles both into the companion shipped with the
+Kubuntu and Windows helpers. Rust owns native messaging and key loading. The
+companion starts for a meeting or a single API request. The desktop playback
+adapter uses PulseAudio-compatible utilities on Kubuntu.
+[OpenAI SDK](https://github.com/openai/openai-node)
+
+## Media and automatic darkening
+
+- Mediabunny 1.66.5 muxes compatible separate HLS tracks into MP4 with a
+  streaming file target. Its chunk loads when saving one of those streams.
+  License and corresponding source information accompany the artifact.
+  [Mediabunny HLS](https://mediabunny.dev/guide/reading-hls)
+- Dark Reader 4.9.135 runs in its own injected script after the native theme
+  and brightness checks. The build keeps its embedded message bus separate
+  from Chrome messaging. Disabling the feature, revoking access or excluding
+  a site tears down its theme engine and cancels pending stylesheet reads.
+  [Dark Reader](https://github.com/darkreader/darkreader)
 
 ## Extension archives and root domains
 

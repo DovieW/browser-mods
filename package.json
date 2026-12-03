@@ -1,7 +1,7 @@
 {
   "name": "browser-mods",
   "private": true,
-  "version": "0.10.5",
+  "version": "0.11.0",
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "check": "npm run typecheck && npm run lint && npm run architecture",
@@ -12,7 +12,7 @@
     "dev": "node scripts/dev-browser.mjs refresh",
     "dev:browser": "node scripts/dev-browser.mjs",
     "deploy:local": "node scripts/deploy-local.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/native-ai",
     "lint": "eslint src",
     "architecture": "depcruise src --config .dependency-cruiser.cjs && node scripts/checks/architecture.mjs",
     "unused": "knip",
@@ -30,9 +30,11 @@
     "@doview/mods-shared": "file:vendor/doview-mods-shared-0.1.0.tgz",
     "@eslint/js": "^10.0.1",
     "@types/chrome": "^0.3.7",
+    "@types/node": "26.6.11",
     "@types/punycode": "2.1.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/ws": "8.18.2",
     "dependency-cruiser": "^18.7.2",
     "esbuild": "^0.28.2",
     "eslint": "^10.15.0",
@@ -56,11 +58,15 @@
     "@tanstack/react-virtual": "3.14.29",
     "@tanstack/redact": "0.3.1",
     "cmdk": "1.1.1",
+    "darkreader": "4.9.135",
     "fflate": "0.8.3",
     "jspdf": "4.2.1",
     "lucide-react": "1.84.0",
+    "mediabunny": "1.66.5",
+    "openai": "7.68.0",
     "punycode": "2.3.1",
     "tldts": "7.6.4",
+    "ws": "8.23.1",
     "zod": "4.6.7"
   }
 }

@@ -67,15 +67,13 @@ export function createAudioView(
   }
   function scheduleAudioRefresh() {
     clearTimeout(audioRefreshTimer);
-    audioRefreshTimer = setTimeout(
-      () =>
-        loadAudioTabs().catch(() => {
-          showStatus(
-            "Audio tabs could not refresh. Reopen the popup to try again.",
-          );
-        }),
-      150,
-    );
+    audioRefreshTimer = setTimeout(() => {
+      void loadAudioTabs().catch(() => {
+        showStatus(
+          "Audio tabs could not refresh. Reopen the popup to try again.",
+        );
+      });
+    }, 150);
   }
   function windowClose() {
     window.close();

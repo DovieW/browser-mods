@@ -1,4 +1,5 @@
 import { parseHls, type VideoStream } from "../domain/video";
+import type { SplitStream } from "./split-stream";
 
 const playlistLimit = 512 * 1024;
 
@@ -26,7 +27,8 @@ async function readPlaylist(address: URL, signal: AbortSignal) {
       if (size > playlistLimit) throw Error("This playlist is too large.");
       text += decode.decode(value, { stream: true });
     }
-    return parseHls(text + decode.decode(), address);
+    text += decode.decode();
+    return { plan: parseHls(text, address), text };
   } finally {
     await body.cancel().catch(() => {});
     body.releaseLock();
@@ -36,29 +38,53 @@ async function readPlaylist(address: URL, signal: AbortSignal) {
 export async function prepareStream(
   address: URL,
   signal: AbortSignal,
-): Promise<VideoStream> {
-  const plan = await readPlaylist(address, signal);
+): Promise<VideoStream | SplitStream> {
+  const { plan } = await readPlaylist(address, signal);
   if (plan.parts) return plan;
   if (!plan.variant) throw Error("This playlist has no supported stream.");
-  const media = await readPlaylist(new URL(plan.variant), signal);
+  if (plan.audio) {
+    if (new Set([address.href, plan.variant, plan.audio]).size !== 3)
+      throw Error("This playlist has overlapping audio and video addresses.");
+    const [video, audio] = await Promise.all([
+      readPlaylist(new URL(plan.variant), signal),
+      readPlaylist(new URL(plan.audio), signal),
+    ]);
+    if (!video.plan.parts || !audio.plan.parts)
+      throw Error("Choose a finished stream with separate audio and video.");
+    const uri = plan.audio.replaceAll('"', "%22");
+    return {
+      kind: "split",
+      extension: "mp4",
+      master: address.href,
+      playlists: new Map([
+        [
+          address.href,
+          `#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Audio",DEFAULT=YES,URI="${uri}"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="audio"\n${plan.variant}\n`,
+        ],
+        [plan.variant, video.text],
+        [plan.audio, audio.text],
+      ]),
+      parts: [...new Set([...video.plan.parts, ...audio.plan.parts])],
+    };
+  }
+  const { plan: media } = await readPlaylist(new URL(plan.variant), signal);
   if (!media.parts)
     throw Error("This playlist has more than one level of stream selection.");
   return media;
 }
 
-type Output = {
-  write: (data: Uint8Array<ArrayBuffer>) => Promise<void>;
-  close: () => Promise<void>;
-  abort: () => Promise<void>;
-};
-
 export async function saveStream(
-  plan: VideoStream,
-  file: Output,
+  plan: VideoStream | SplitStream,
+  file: FileSystemWritableFileStream,
   signal: AbortSignal,
   progress: (complete: number) => void,
 ) {
   try {
+    if ("kind" in plan) {
+      const { saveSplitStream } = await import("./split-stream");
+      await saveSplitStream(plan, file, signal, progress);
+      return;
+    }
     let count = 0;
     for (const address of plan.parts) {
       const reader = (await read(address, signal)).getReader();

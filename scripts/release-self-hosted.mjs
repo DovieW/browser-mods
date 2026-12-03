@@ -215,6 +215,15 @@ async function release() {
       "Manifest and package versions must match and be valid Chrome versions.",
     );
   const feed = `${config.origin}/browser-mods/updates.xml`;
+  if (process.env.BROWSER_MODS_YOUTUBE_CLIENT_ID === undefined) {
+    try {
+      process.env.BROWSER_MODS_YOUTUBE_CLIENT_ID = (
+        await fs.readFile(join(directory, "youtube-client-id.txt"), "utf8")
+      ).trim();
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
   if (process.env.BROWSER_MODS_SHORTCUT_LABELS === undefined) {
     const labels = join(directory, "shortcut-labels.json");
     try {

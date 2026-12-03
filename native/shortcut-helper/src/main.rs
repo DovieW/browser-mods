@@ -110,6 +110,16 @@ fn install(id: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
     fs::create_dir_all(&manifest_dir)?;
     let source = env::current_exe()?;
     let binary = install_dir.join(format!("browser-mods-helper{}", env::consts::EXE_SUFFIX));
+    let companion = source.with_file_name(openai::COMPANION);
+    let installed_companion = install_dir.join(openai::COMPANION);
+    if !fs::symlink_metadata(&companion).is_ok_and(|stat| stat.is_file()) {
+        return Err("Extract the entire helper archive before installing.".into());
+    }
+    if companion != installed_companion {
+        let staged = install_dir.join(format!("browser-mods-ai.{}.tmp", std::process::id()));
+        fs::copy(companion, &staged)?;
+        fs::rename(staged, installed_companion)?;
+    }
     if source != binary {
         let staged = install_dir.join(format!("browser-mods-helper.{}.tmp", std::process::id()));
         fs::copy(&source, &staged)?;
@@ -201,16 +211,17 @@ fn main() -> ExitCode {
         [caller, ..] if configured_caller(caller) => {
             let mut input = io::stdin().lock();
             let request = read_request(&mut input);
-            if request
-                .as_ref()
-                .is_ok_and(|value| *value == json!({"action":"meeting-desktop","protocol":1}))
-            {
-                drop(input);
-                return if openai::desktop_audio(io::stdout().lock()).is_ok() {
-                    ExitCode::SUCCESS
-                } else {
-                    ExitCode::FAILURE
-                };
+            if let Ok(value) = &request {
+                if *value == json!({"action":"meeting-desktop","protocol":1})
+                    || (value["action"] == "meeting-session" && value["protocol"] == 2)
+                {
+                    drop(input);
+                    return if openai::serve(value).is_ok() {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::FAILURE
+                    };
+                }
             }
             if request
                 .as_ref()

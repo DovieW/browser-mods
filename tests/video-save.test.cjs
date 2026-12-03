@@ -47,10 +47,19 @@ test("HLS parsing keeps the media sequence and rejects encryption, live input an
   assert.equal(fragmented.parts[0], "https://media.example.test/cut/init.mp4");
 });
 
-test("HLS master chooses a muxed variant and rejects playlists with separate audio only", () => {
+test("HLS master supports a same-origin audio rendition and retains the muxed path", () => {
   const master =
     '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="remote",URI="audio.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=2000,AUDIO="remote"\nexternal.m3u8';
-  assert.throws(() => policy.parseHls(master, address), /separate audio/);
+  assert.equal(
+    policy.parseHls(master, address).audio,
+    "https://media.example.test/cut/audio.m3u8",
+  );
+  assert.throws(() =>
+    policy.parseHls(
+      master.replace("audio.m3u8", "https://elsewhere.example.test/audio.m3u8"),
+      address,
+    ),
+  );
   const plan = policy.parseHls(
     master + '\n#EXT-X-STREAM-INF:BANDWIDTH=1000,AUDIO="muxed"\nmuxed.m3u8',
     address,

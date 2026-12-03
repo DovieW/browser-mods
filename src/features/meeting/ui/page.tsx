@@ -8,6 +8,7 @@ import {
   openMeetingSidebar,
 } from "../adapters/page";
 import { readMeeting, watchMeeting } from "../adapters/storage";
+import { MeetingPreferencesPanel } from "./preferences";
 
 const phaseText = {
   starting: "Starting audio capture…",
@@ -39,6 +40,10 @@ export function MeetingPage({ panel }: { panel: boolean }) {
   const [working, setWorking] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const visibleTranscript = [state?.transcript, state?.draft]
+    .filter(Boolean)
+    .join("\n");
 
   useEffect(() => {
     let active = true;
@@ -48,6 +53,7 @@ export function MeetingPage({ panel }: { panel: boolean }) {
           if (active) {
             setState(current);
             setReady(true);
+            if (current) setDirty(false);
           }
         },
         () => {
@@ -56,6 +62,7 @@ export function MeetingPage({ panel }: { panel: boolean }) {
       );
     }
     refresh();
+    void meetingAction("view").catch(() => {});
     void meetingIssue()
       .then((issue) => {
         if (active && issue) setError(issue);
@@ -118,10 +125,11 @@ export function MeetingPage({ panel }: { panel: boolean }) {
             During capture, the desktop helper sends the selected playback audio
             to OpenAI.
           </p>
+          <MeetingPreferencesPanel onDirty={setDirty} />
           <div className="settings-actions">
             <button
               type="button"
-              disabled={!!working}
+              disabled={!!working || dirty}
               aria-describedby="audio-share-note"
               onClick={() => {
                 run("Starting desktop audio", () => meetingAction("desktop"));
@@ -149,8 +157,10 @@ export function MeetingPage({ panel }: { panel: boolean }) {
         <>
           <p role="status">
             {phaseText[state.phase]} ·{" "}
-            {state.source === "tab" ? "Tab playback" : "Desktop output"}
+            {state.source === "tab" ? "Tab playback" : "Desktop output"} ·{" "}
+            {state.mode === "realtime" ? "Realtime" : "Chunks"}
           </p>
+          {state.timedOut && <p role="status">Meeting time limit reached.</p>}
           <div className="settings-actions">
             {state.phase !== "complete" ? (
               <button
@@ -184,7 +194,32 @@ export function MeetingPage({ panel }: { panel: boolean }) {
                 </button>
               </>
             )}
-            {state.transcript && (
+            {state.phase === "recording" && state.mode === "chunks" && (
+              <button
+                type="button"
+                disabled={!!working}
+                onClick={() => {
+                  run("Sending chunk", () => meetingAction("flush"));
+                }}
+              >
+                Send chunk now
+              </button>
+            )}
+            {visibleTranscript && (
+              <button
+                type="button"
+                onClick={() => {
+                  run(
+                    "Copying transcript",
+                    () => copyMeetingSummary(visibleTranscript),
+                    "Copied.",
+                  );
+                }}
+              >
+                Copy transcript
+              </button>
+            )}
+            {state.notes && (
               <button
                 type="button"
                 onClick={() => {
@@ -195,7 +230,7 @@ export function MeetingPage({ panel }: { panel: boolean }) {
                   );
                 }}
               >
-                {state.notes ? "Copy notes and transcript" : "Copy transcript"}
+                Copy notes and transcript
               </button>
             )}
           </div>
@@ -227,9 +262,9 @@ export function MeetingPage({ panel }: { panel: boolean }) {
           )}
           <section aria-label="Transcript">
             <h2>Transcript</h2>
-            {state.transcript ? (
+            {visibleTranscript ? (
               <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                {state.transcript}
+                {visibleTranscript}
               </p>
             ) : (
               <p className="muted">

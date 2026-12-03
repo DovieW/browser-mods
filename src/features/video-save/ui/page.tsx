@@ -7,7 +7,7 @@ import {
 } from "../adapters/files";
 import { readVideoHandoff } from "../adapters/menu";
 import { prepareStream, saveStream } from "../adapters/stream";
-import { videoAddress, videoName, type VideoStream } from "../domain/video";
+import { videoAddress, videoName } from "../domain/video";
 
 export function SaveVideoPage({ token }: { token: string }) {
   const [draft, setDraft] = useState("");
@@ -17,7 +17,8 @@ export function SaveVideoPage({ token }: { token: string }) {
   const [work, setWork] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const [stream, setStream] = useState<VideoStream>();
+  const [stream, setStream] =
+    useState<Awaited<ReturnType<typeof prepareStream>>>();
   const [savedParts, setSavedParts] = useState(0);
   const task = useRef<AbortController | null>(null);
   const video = videoAddress(draft.trim());
@@ -192,8 +193,8 @@ export function SaveVideoPage({ token }: { token: string }) {
           {work === "Saving video" && stream && (
             <progress
               value={savedParts}
-              max={stream.parts.length}
-              aria-label="Video segments saved"
+              max={"kind" in stream ? 1 : stream.parts.length}
+              aria-label="Video saved"
             />
           )}
           {status && <p role="status">{status}</p>}

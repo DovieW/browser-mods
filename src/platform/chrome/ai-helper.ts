@@ -11,6 +11,8 @@ const errors: Record<string, string> = {
   openai_limit: "OpenAI reached a rate or account quota limit.",
   openai_unavailable: "The desktop helper couldn’t reach OpenAI.",
   openai_failed: "OpenAI couldn’t finish the request.",
+  openai_model:
+    "OpenAI couldn’t use that transcription model. Check the model ID and project access.",
   openai_response: "OpenAI returned an incomplete response.",
   desktop_audio_unavailable: "The desktop audio source is unavailable.",
   helper_missing: "Install or update the Browser Mods desktop helper.",
@@ -20,6 +22,7 @@ const errors: Record<string, string> = {
     "The captured tab closed or navigated. The meeting has ended.",
   capture_delayed:
     "Transcription fell behind. Capture stopped and the transcript is available.",
+  meeting_lost: "The meeting connection closed. Your transcript is available.",
   transcript_limit:
     "The transcript reached the session limit. Copy it before starting another meeting.",
 };

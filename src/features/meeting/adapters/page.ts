@@ -1,6 +1,7 @@
 import { aiPermission } from "../../../platform/chrome/ai-helper";
 
-type MeetingAction = "status" | "desktop" | "stop" | "summarize" | "clear";
+type MeetingAction =
+  "view" | "status" | "desktop" | "flush" | "stop" | "summarize" | "clear";
 
 export function openMeetingPage() {
   return chrome.tabs.create({ url: chrome.runtime.getURL("meeting.html") });

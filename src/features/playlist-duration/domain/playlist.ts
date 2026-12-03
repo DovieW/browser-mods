@@ -35,3 +35,17 @@ export function formatDuration(seconds: number): string {
     .filter(Boolean)
     .join(" ");
 }
+
+export function youtubeDurationSeconds(value: string) {
+  const match =
+    /^P(?:(\d{1,6})D)?(?:T(?:(\d{1,6})H)?(?:(\d{1,6})M)?(?:(\d{1,6})S)?)?$/.exec(
+      value,
+    );
+  if (!match) return 0;
+  return (
+    Number(match[1] ?? 0) * 86400 +
+    Number(match[2] ?? 0) * 3600 +
+    Number(match[3] ?? 0) * 60 +
+    Number(match[4] ?? 0)
+  );
+}

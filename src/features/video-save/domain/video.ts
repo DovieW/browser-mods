@@ -64,13 +64,30 @@ export function parseHls(text: string, base: URL) {
       );
   }
 
-  const variants: { href: string; bandwidth: number }[] = [];
-  const externalAudio = new Set<string>();
+  const variants: { href: string; bandwidth: number; audio?: string }[] = [];
+  const externalAudio = new Map<
+    string,
+    { href?: string; preferred: boolean }
+  >();
   for (const line of lines) {
     if (!line.startsWith("#EXT-X-MEDIA:")) continue;
     const attributes = attributeList(line);
-    if (attributes.get("TYPE") === "AUDIO" && attributes.has("URI"))
-      externalAudio.add(attributes.get("GROUP-ID") ?? "");
+    const uri = attributes.get("URI");
+    const group = attributes.get("GROUP-ID");
+    if (attributes.get("TYPE") !== "AUDIO" || !uri || !group) continue;
+    const address = URL.parse(uri, base);
+    const href =
+      address?.origin === base.origin && !address.username && !address.password
+        ? address.href
+        : undefined;
+    const preferred = attributes.get("DEFAULT") === "YES";
+    const current = externalAudio.get(group);
+    if (
+      !current ||
+      (!current.href && href) ||
+      (href && preferred && !current.preferred)
+    )
+      externalAudio.set(group, { ...(href ? { href } : {}), preferred });
   }
 
   for (let index = 0; index < lines.length; index++) {
@@ -80,24 +97,32 @@ export function parseHls(text: string, base: URL) {
     const variant = lines[index + 1];
     if (!variant || variant.startsWith("#"))
       throw Error("This HLS playlist is missing a stream address.");
-    const audio = attributes.get("AUDIO");
-    if ((audio && externalAudio.has(audio)) || (!audio && externalAudio.size))
-      continue;
+    const group = attributes.get("AUDIO");
+    const audio = group ? externalAudio.get(group) : undefined;
+    if (audio && !audio.href) continue;
     const url = URL.parse(variant, base);
     if (url?.origin !== base.origin || url.username || url.password) continue;
     variants.push({
       href: url.href,
       bandwidth: Number(attributes.get("BANDWIDTH")) || 0,
+      ...(audio?.href ? { audio: audio.href } : {}),
     });
   }
 
   if (lines.some((line) => line.startsWith("#EXT-X-STREAM-INF:"))) {
-    const variant = variants.sort((a, b) => b.bandwidth - a.bandwidth)[0];
+    const variant = variants.sort(
+      (a, b) =>
+        Number(Boolean(a.audio)) - Number(Boolean(b.audio)) ||
+        b.bandwidth - a.bandwidth,
+    )[0];
     if (!variant)
       throw Error(
         "This stream has separate audio tracks or media on another host.",
       );
-    return { variant: variant.href } as const;
+    return {
+      variant: variant.href,
+      ...(variant.audio ? { audio: variant.audio } : {}),
+    } as const;
   }
   if (!lines.includes("#EXT-X-ENDLIST"))
     throw Error("Choose a finished video stream.");

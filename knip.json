@@ -2,6 +2,7 @@
   "entry": [
     "src/entrypoints/**/*.{ts,tsx}",
     "src/core/actions/catalog.ts",
+    "src/native-ai/main.ts",
     "tests/module-harness.cjs"
   ],
   "project": ["src/**/*.{ts,tsx}"],

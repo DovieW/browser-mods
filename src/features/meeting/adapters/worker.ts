@@ -5,6 +5,10 @@ import {
   type MeetingState,
 } from "../../../contracts/meeting";
 import {
+  meetingPcmFrame,
+  meetingProtocol,
+} from "../../../contracts/meeting-audio";
+import {
   AiHelperError,
   aiError,
   aiHost,
@@ -14,28 +18,35 @@ import {
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import type { OffscreenClient } from "../../../platform/chrome/offscreen";
 import { meetingTabMenu } from "./menu";
-import { readMeeting } from "./storage";
+import { readMeeting, readMeetingPreferences } from "./storage";
 
 const encoder = new TextEncoder();
+const issueKey = "mods.meeting.issue";
+
+type Capture = {
+  id: string;
+  source: MeetingState["source"];
+  owner: MeetingState["owner"];
+  mode: "chunks" | "realtime";
+  port: chrome.runtime.Port;
+  acceptsAudio: boolean;
+  flushing: boolean;
+  stopping: boolean;
+  started: boolean;
+  limit?: ReturnType<typeof setTimeout>;
+};
 
 export function registerMeeting(api: BrowserPort, offscreen: OffscreenClient) {
   const page = api.runtime.getURL("meeting.html");
   const audioPage = api.runtime.getURL("offscreen.html");
   let pending = Promise.resolve<unknown>(undefined);
-  let desktop: chrome.runtime.Port | undefined;
-  let startedFrame: MeetingState["owner"];
-  let checkedOwner = false;
+  let capture: Capture | undefined;
   let summarizing = false;
 
   function queue<T>(task: () => Promise<T>) {
     const next = pending.then(task);
     pending = next.catch(() => undefined);
     return next;
-  }
-  async function write(value: MeetingState) {
-    await api.storage.session.set({ [meetingKey]: value });
-    startedFrame = value.phase === "complete" ? undefined : value.owner;
-    checkedOwner = true;
   }
   async function change(
     id: string,
@@ -45,92 +56,258 @@ export function registerMeeting(api: BrowserPort, offscreen: OffscreenClient) {
       const current = await readMeeting();
       if (current?.id !== id) return;
       const next = modify(current);
-      await write(next);
+      if (next !== current)
+        await api.storage.session.set({ [meetingKey]: next });
       return next;
     });
   }
   async function finish(id: string, failure?: string) {
-    await change(id, (state) => ({
-      ...state,
-      phase: "complete",
-      ...(failure ? { failure } : {}),
-    }));
+    const owned = capture;
+    if (owned?.id === id) {
+      capture = undefined;
+      clearTimeout(owned.limit);
+      owned.port.disconnect();
+      if (owned.source === "tab")
+        await offscreen
+          .send("meeting-stop", { id, flush: false }, false)
+          .catch(() => {});
+    }
+    await change(id, (state) =>
+      state.phase === "complete"
+        ? state
+        : {
+            ...state,
+            phase: "complete",
+            ...(failure ? { failure } : {}),
+          },
+    );
   }
-  async function append(id: string, text: string) {
-    if (!text.trim()) return;
+  async function updateTranscript(
+    id: string,
+    text: string,
+    type: "transcript" | "draft",
+  ) {
     const limit = aiError("transcript_limit");
     const next = await change(id, (state) => {
-      const transcript = state.transcript
-        ? state.transcript + "\n" + text
-        : text;
-      return encoder.encode(transcript).length > maxMeetingTranscript
-        ? { ...state, failure: limit }
-        : { ...state, transcript };
+      if (state.phase === "complete" || state.failure === limit) return state;
+      const transcript =
+        type === "transcript" && text.trim()
+          ? [state.transcript, text.trim()].filter(Boolean).join("\n")
+          : state.transcript;
+      const draft = type === "draft" ? text : "";
+      if (encoder.encode(transcript + draft).length > maxMeetingTranscript)
+        return { ...state, failure: limit };
+      return state.transcript === transcript && (state.draft ?? "") === draft
+        ? state
+        : { ...state, transcript, draft };
     });
     if (next?.failure === limit) await stop(id, false);
   }
+
   async function begin(
     source: MeetingState["source"],
     owner?: MeetingState["owner"],
   ) {
     if (!(await api.permissions.contains(aiPermission)))
       throw Error("Allow access to the desktop helper.");
-    const ready = await aiRequest({ action: "ai-status" });
+    const [ready, prefs] = await Promise.all([
+      aiRequest({ action: "ai-status" }),
+      readMeetingPreferences(),
+    ]);
+    if (
+      !("meetingProtocol" in ready) ||
+      ready.meetingProtocol !== meetingProtocol
+    )
+      throw new AiHelperError("helper_missing");
     if (source === "desktop" && !("desktop" in ready && ready.desktop === true))
-      throw Error(
-        "Desktop audio capture is available with the Kubuntu helper.",
-      );
+      throw new AiHelperError("desktop_audio_unavailable");
+
     return queue(async () => {
       if (await readMeeting())
         throw Error(
           "Copy and clear the current meeting before starting another.",
         );
+      const id = crypto.randomUUID();
       const state: MeetingState = {
-        id: crypto.randomUUID(),
+        id,
         source,
         phase: "starting",
         started: Date.now(),
+        mode: prefs.mode,
         transcript: "",
         ...(owner ? { owner } : {}),
       };
-      await api.storage.session.remove("mods.meeting.issue");
-      await write(state);
-      return state;
+      await api.storage.session.remove(issueKey);
+      await api.storage.session.set({ [meetingKey]: state });
+      try {
+        const port = api.runtime.connectNative(aiHost);
+        const session: Capture = {
+          id,
+          source,
+          owner,
+          mode: prefs.mode,
+          port,
+          acceptsAudio: source === "tab",
+          flushing: false,
+          stopping: false,
+          started: false,
+        };
+        capture = session;
+        port.onMessage.addListener((message: unknown) => {
+          if (
+            capture !== session ||
+            !message ||
+            typeof message !== "object" ||
+            !("event" in message)
+          )
+            return;
+          if (message.event === "started") {
+            session.started = true;
+            void change(id, (current) =>
+              current.phase === "starting"
+                ? { ...current, phase: "recording", started: Date.now() }
+                : current,
+            ).catch(() => {});
+            if (
+              prefs.meetingMinutes &&
+              !session.stopping &&
+              session.limit === undefined
+            )
+              session.limit = setTimeout(() => {
+                void stop(id, true, true).catch(() => {});
+              }, prefs.meetingMinutes * 60_000);
+          } else if (
+            message.event === "transcript" ||
+            message.event === "draft"
+          ) {
+            if (
+              "text" in message &&
+              typeof message.text === "string" &&
+              message.text.length <= 16_000
+            )
+              void updateTranscript(id, message.text, message.event).catch(
+                () => {},
+              );
+          } else if (message.event === "gap") {
+            void updateTranscript(
+              id,
+              "[Audio interrupted. Realtime reconnected.]",
+              "transcript",
+            ).catch(() => {});
+          } else if (message.event === "error") {
+            void finish(
+              id,
+              aiError("code" in message ? message.code : undefined),
+            ).catch(() => {});
+          } else if (message.event === "done") {
+            void finish(id).catch(() => {});
+          }
+        });
+        port.onDisconnect.addListener(() => {
+          // Reading lastError acknowledges an unexpected native disconnect.
+          const disconnected = api.runtime.lastError;
+          if (capture === session)
+            void finish(
+              id,
+              aiError(
+                disconnected && !session.started
+                  ? "helper_missing"
+                  : "meeting_lost",
+              ),
+            ).catch(() => {});
+        });
+        port.postMessage({
+          action: "meeting-session",
+          protocol: meetingProtocol,
+          source,
+          preferences: prefs,
+        });
+        return session;
+      } catch {
+        const failed = capture;
+        capture = undefined;
+        failed?.port.disconnect();
+        await api.storage.session.set({
+          [meetingKey]: {
+            ...state,
+            phase: "complete",
+            failure: aiError("helper_missing"),
+          },
+        });
+        throw new AiHelperError("helper_missing");
+      }
     });
   }
-  async function stop(id: string, flush: boolean, failure?: string) {
-    const state = await queue(async () => {
-      const current = await readMeeting();
-      if (
-        current?.id !== id ||
-        current.phase === "complete" ||
-        current.phase === "finishing"
-      )
-        return;
-      await write({
-        ...current,
-        phase: "finishing",
-        ...(failure ? { failure } : {}),
-      });
-      return current;
-    });
-    if (!state) return;
-    if (state.source === "desktop" && desktop) {
-      try {
-        desktop.postMessage({ action: "stop" });
-        return;
-      } catch {
-        /* The helper already closed. */
-      }
+
+  async function stop(
+    id: string,
+    flush: boolean,
+    timedOut = false,
+    failure?: string,
+  ) {
+    const session = capture;
+    if (session?.id !== id || session.stopping) return;
+    session.stopping = true;
+    session.acceptsAudio = flush && session.source === "tab";
+    clearTimeout(session.limit);
+    await change(id, (state) =>
+      state.phase === "complete"
+        ? state
+        : {
+            ...state,
+            phase: "finishing",
+            ...(timedOut ? { timedOut } : {}),
+            ...(failure ? { failure } : {}),
+          },
+    );
+    const audio =
+      session.source === "tab"
+        ? await offscreen
+            .send("meeting-stop", { id, flush }, false)
+            .catch(() => undefined)
+        : undefined;
+    if (audio && flush) return;
+    sendStop(session, flush);
+  }
+
+  function sendStop(session: Capture, flush: boolean) {
+    try {
+      session.port.postMessage({ action: "stop", flush });
+    } catch {
+      void finish(session.id, aiError("meeting_lost")).catch(() => {});
     }
+  }
+
+  async function forceSend() {
+    const session = capture;
     if (
-      state.source === "tab" &&
-      (await offscreen
-        .send("meeting-stop", { id, flush }, false)
-        .catch(() => undefined))
+      !session ||
+      session.stopping ||
+      session.flushing ||
+      session.mode !== "chunks"
     )
       return;
-    await finish(id, failure);
+    session.flushing = true;
+    try {
+      if (session.source === "tab") {
+        const result = await offscreen.send(
+          "meeting-flush",
+          { id: session.id },
+          false,
+        );
+        if (
+          !result ||
+          typeof result !== "object" ||
+          !("ok" in result) ||
+          result.ok !== true
+        )
+          throw new AiHelperError("meeting_lost");
+      }
+      if (capture?.id === session.id && !capture.stopping)
+        session.port.postMessage({ action: "flush" });
+    } finally {
+      session.flushing = false;
+    }
   }
 
   async function openPage(windowId: number) {
@@ -147,150 +324,52 @@ export function registerMeeting(api: BrowserPort, offscreen: OffscreenClient) {
     )
       return;
     const owner = { id: source.id, url: source.url };
-    let id: string | undefined;
+    let session: Capture | undefined;
     try {
-      const current = await readMeeting();
-      if (current) {
+      if (await readMeeting()) {
         await openPage(source.windowId);
         return;
       }
-      const live = await api.tabs.get(owner.id);
-      if (
-        !live.active ||
-        live.url !== owner.url ||
-        live.incognito ||
-        live.pendingUrl
-      )
-        return;
-      const session = await begin("tab", owner);
-      id = session.id;
       const streamId = await api.tabCapture.getMediaStreamId({
         targetTabId: owner.id,
       });
-      const capture = await offscreen.send("meeting-start", { id, streamId });
+      const live = await api.tabs.get(owner.id);
       if (
-        !capture ||
-        typeof capture !== "object" ||
-        !("ok" in capture) ||
-        capture.ok !== true
+        !live.active ||
+        live.incognito ||
+        live.pendingUrl ||
+        live.url !== owner.url
+      )
+        return;
+      session = await begin("tab", owner);
+      const result = await offscreen.send("meeting-start", {
+        id: session.id,
+        streamId,
+      });
+      if (
+        !result ||
+        typeof result !== "object" ||
+        !("ok" in result) ||
+        result.ok !== true
       )
         throw new AiHelperError("capture_failed");
-      const next = await change(id, (current) =>
-        current.phase === "starting"
-          ? { ...current, phase: "recording" }
-          : current,
-      );
-      if (next?.phase !== "recording")
-        await offscreen.send("meeting-stop", { id, flush: false }, false);
-      await openPage(source.windowId);
-    } catch (failure) {
-      if (id) {
-        await offscreen
-          .send("meeting-stop", { id, flush: false }, false)
-          .catch(() => undefined);
-        await finish(
-          id,
-          failure instanceof AiHelperError
-            ? failure.message
-            : aiError("capture_failed"),
+      if (capture !== session || session.stopping)
+        await offscreen.send(
+          "meeting-stop",
+          { id: session.id, flush: false },
+          false,
         );
-      }
-      if (!id && !(await readMeeting())) {
-        const detail =
-          failure instanceof AiHelperError
-            ? failure.message
-            : aiError("capture_failed");
-        await api.storage.session.set({ "mods.meeting.issue": detail });
-      }
-      await openPage(source.windowId).catch(() => {});
-    }
-  });
-
-  async function startDesktop() {
-    const state = await begin("desktop");
-    const id = state.id;
-    try {
-      const port = api.runtime.connectNative(aiHost);
-      desktop = port;
-      port.onMessage.addListener((message: unknown) => {
-        if (!message || typeof message !== "object" || !("event" in message))
-          return;
-        switch (message.event) {
-          case "started":
-            void change(id, (current) =>
-              current.phase === "starting"
-                ? { ...current, phase: "recording" }
-                : current,
-            ).catch(() => {});
-            break;
-          case "transcript":
-            if (
-              "text" in message &&
-              typeof message.text === "string" &&
-              message.text.length <= 8000
-            )
-              void append(id, message.text).catch(() => {});
-            break;
-          case "error":
-            void finish(
-              id,
-              aiError("code" in message ? message.code : undefined),
-            ).catch(() => {});
-            break;
-          case "done":
-            void finish(id).catch(() => {});
-            break;
-        }
-      });
-      port.onDisconnect.addListener(() => {
-        const failure = api.runtime.lastError
-          ? aiError("desktop_audio_unavailable")
-          : undefined;
-        if (desktop === port) desktop = undefined;
-        void change(id, (current) =>
-          current.phase === "complete"
-            ? current
-            : {
-                ...current,
-                phase: "complete",
-                ...(failure ? { failure } : {}),
-              },
-        ).catch(() => {});
-      });
-      port.postMessage({ action: "meeting-desktop", protocol: 1 });
     } catch (failure) {
-      await finish(id, aiError("helper_missing"));
-      throw failure;
+      const message =
+        failure instanceof AiHelperError
+          ? failure.message
+          : aiError("capture_failed");
+      if (session) await finish(session.id, message);
+      else if (!(await readMeeting()))
+        await api.storage.session.set({ [issueKey]: message });
     }
-  }
-
-  async function transcribe(id: string, pcm: string) {
-    const state = await readMeeting();
-    if (
-      !state ||
-      state.id !== id ||
-      state.source !== "tab" ||
-      state.phase === "complete" ||
-      !state.owner
-    )
-      return false;
-    const live = await api.tabs.get(state.owner.id).catch(() => undefined);
-    if (
-      !live ||
-      live.incognito ||
-      live.pendingUrl ||
-      live.url !== state.owner.url
-    )
-      return false;
-    const response = await aiRequest({ action: "meeting-transcribe", pcm });
-    if (
-      "text" in response &&
-      typeof response.text === "string" &&
-      response.text.length <= 8000
-    )
-      await append(id, response.text);
-    return true;
-  }
+    await openPage(source.windowId).catch(() => {});
+  });
 
   async function summarize() {
     const state = await readMeeting();
@@ -311,23 +390,19 @@ export function registerMeeting(api: BrowserPort, offscreen: OffscreenClient) {
     }
   }
 
-  function checkOwner(id: number, source?: string) {
-    if (checkedOwner && startedFrame?.id !== id) return;
-    const operation = async () => {
-      const state = await readMeeting();
-      startedFrame = state?.phase === "complete" ? undefined : state?.owner;
-      checkedOwner = true;
-      if (state && startedFrame?.id === id && source !== startedFrame.url)
-        await stop(state.id, false, aiError("capture_changed"));
-    };
-    void operation().catch(() => {});
+  function checkOwner(id: number, url?: string) {
+    const session = capture;
+    if (session?.owner?.id === id && url !== session.owner.url)
+      void stop(session.id, false, false, aiError("capture_changed")).catch(
+        () => {},
+      );
   }
   api.tabs.onRemoved.addListener((id) => {
     checkOwner(id);
   });
-  api.tabs.onUpdated.addListener((id, change, tab) => {
-    if (change.url || change.status === "loading")
-      checkOwner(id, change.url ?? tab.pendingUrl ?? tab.url);
+  api.tabs.onUpdated.addListener((id, changed, tab) => {
+    if (changed.url || changed.status === "loading")
+      checkOwner(id, changed.url ?? tab.pendingUrl ?? tab.url);
   });
 
   api.runtime.onMessage.addListener((message: unknown, sender, respond) => {
@@ -342,49 +417,78 @@ export function registerMeeting(api: BrowserPort, offscreen: OffscreenClient) {
     )
       return;
     const type = message.type;
-    const request = message;
-    async function action() {
-      if (
-        sender.url === audioPage &&
-        !sender.tab &&
-        "id" in request &&
-        typeof request.id === "string"
-      ) {
+    const session = capture;
+    if (
+      sender.url === audioPage &&
+      !sender.tab &&
+      session?.source === "tab" &&
+      "id" in message &&
+      message.id === session.id
+    ) {
+      if (type === "mods.meeting.chunk") {
+        const pcm = "pcm" in message && message.pcm;
         if (
-          type === "mods.meeting.chunk" &&
-          "pcm" in request &&
-          typeof request.pcm === "string" &&
-          request.pcm.length <= 350_000
-        )
-          return { ok: await transcribe(request.id, request.pcm) };
-        if (type === "mods.meeting.finished") {
-          const code =
-            "failure" in request && typeof request.failure === "string"
-              ? request.failure
-              : undefined;
-          await finish(request.id, code);
-          return { ok: true };
+          !session.acceptsAudio ||
+          typeof pcm !== "string" ||
+          !pcm.length ||
+          pcm.length > Math.ceil((meetingPcmFrame * 2) / 3) * 4
+        ) {
+          respond({ ok: false });
+          return;
         }
+        try {
+          session.port.postMessage({ action: "audio", pcm });
+          respond({ ok: true });
+        } catch {
+          respond({ ok: false, error: aiError("meeting_lost") });
+        }
+        return;
       }
-      if (sender.url?.split(/[?#]/, 1)[0] !== page || sender.frameId !== 0)
-        return { error: "Open Meeting notes in a regular Chrome window." };
+      if (type === "mods.meeting.finished") {
+        session.acceptsAudio = false;
+        if ("failure" in message && typeof message.failure === "string") {
+          const failure = message.failure.slice(0, 400);
+          void finish(session.id, failure).catch(() => {});
+        } else if (session.stopping) sendStop(session, true);
+        else {
+          session.stopping = true;
+          void change(session.id, (state) => ({ ...state, phase: "finishing" }))
+            .then(() => {
+              sendStop(session, true);
+            })
+            .catch(() => {});
+        }
+        respond({ ok: true });
+        return;
+      }
+    }
+    if (sender.url?.split(/[?#]/, 1)[0] !== page || sender.frameId !== 0)
+      return;
+    async function action() {
       if (type === "mods.meeting.status") {
-        await aiRequest({ action: "ai-status" });
+        const status = await aiRequest({ action: "ai-status" });
+        if (
+          !("meetingProtocol" in status) ||
+          status.meetingProtocol !== meetingProtocol
+        )
+          throw new AiHelperError("helper_missing");
       } else if (type === "mods.meeting.desktop") {
-        await startDesktop();
-      } else if (type === "mods.meeting.stop") {
-        const state = await readMeeting();
-        if (state) await stop(state.id, true);
+        await begin("desktop");
+      } else if (type === "mods.meeting.stop" && capture) {
+        await stop(capture.id, true);
+      } else if (type === "mods.meeting.flush") {
+        await forceSend();
       } else if (type === "mods.meeting.summarize") {
         await summarize();
       } else if (type === "mods.meeting.clear") {
         await queue(async () => {
           if ((await readMeeting())?.phase === "complete")
-            await api.storage.session.remove([
-              meetingKey,
-              "mods.meeting.issue",
-            ]);
+            await api.storage.session.remove([meetingKey, issueKey]);
         });
+      } else if (type === "mods.meeting.view" || type === "mods.meeting.stop") {
+        const stale = await readMeeting();
+        if (!capture && stale && stale.phase !== "complete")
+          await finish(stale.id, aiError("meeting_lost"));
       } else {
         return { error: "This meeting action is unavailable." };
       }
@@ -392,10 +496,7 @@ export function registerMeeting(api: BrowserPort, offscreen: OffscreenClient) {
     }
     void action().then(respond, (failure: unknown) => {
       respond({
-        error:
-          failure instanceof Error && failure.name === "Error"
-            ? failure.message
-            : aiError(undefined),
+        error: failure instanceof Error ? failure.message : aiError(undefined),
       });
     });
     return true;

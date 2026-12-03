@@ -23,6 +23,12 @@ export function checkBundles(metadata, scripts) {
     if (inputs.some((file) => /^(tests|experiments)\//.test(file)))
       errors.push(`${name}: test or experiment code was bundled`);
     if (
+      inputs.some((file) =>
+        /^(src\/native-ai|node_modules\/openai)\//.test(file),
+      )
+    )
+      errors.push(`${name}: native OpenAI companion code was bundled`);
+    if (
       /\/(popup|launcher)\.js$/.test(name) &&
       inputs.some((file) =>
         /\/workspace\/ui\/(?:options|options-bootstrap|settings-panels|rule-preview|site-access)\.tsx?$/.test(
