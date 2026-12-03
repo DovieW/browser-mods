@@ -1,7 +1,9 @@
 import { listenerScope } from "../../../platform/chrome/listeners";
 import {
+  downloadTimeout,
   isExpectedDownload,
   isMicrosoftSignIn,
+  isPortalDownload,
   microsoftAccountOrigin,
   portalAddress,
   preferenceKey,
@@ -47,6 +49,10 @@ export function registerRdpHelper() {
     .catch(() => {});
   const jobs = new Map<number, Promise<void>>();
   let downloadQueue = Promise.resolve();
+  const serializeDownload = (task: () => Promise<void>) =>
+    (downloadQueue = downloadQueue.catch(() => {}).then(task));
+  const alarmPrefix = "rdp-download:";
+  const downloadAlarm = (id: number) => alarmPrefix + id;
 
   const write = (id: number, run: Run) => {
     ownedTabs.add(id);
@@ -54,7 +60,10 @@ export function registerRdpHelper() {
   };
   const clear = (id: number) => {
     ownedTabs.delete(id);
-    return chrome.storage.session.remove(`${runPrefix}${id}`);
+    return Promise.all([
+      chrome.storage.session.remove(`${runPrefix}${id}`),
+      chrome.alarms.clear(downloadAlarm(id)),
+    ]);
   };
   const currentUrl = async (id: number) => {
     const tab = await chrome.tabs.get(id).catch(() => null);
@@ -324,11 +333,36 @@ export function registerRdpHelper() {
     return true;
   }
 
-  async function restartAtPortalHome(portal: Portal, id: number, url: string) {
-    if (!(await stillEnabled(portal, id, url))) return;
-    await write(id, { phase: "waiting" });
-    if (await stillEnabled(portal, id, url))
+  async function restartAtPortalHome(
+    portal: Portal,
+    id: number,
+    url: string,
+    recoveryRun?: Run,
+  ) {
+    if (
+      !(await stillEnabled(portal, id, url)) ||
+      (recoveryRun &&
+        ((await loadRdpPreferences()).autoDownload === false ||
+          !(await result(
+            id,
+            inspectPortal,
+            [portal, url, "identify"],
+            recoveryRun.desktopDocumentId,
+          ))))
+    )
+      return;
+    await write(id, {
+      phase: "waiting",
+      ...(recoveryRun ? { downloadRecovery: true } : {}),
+    });
+    if (
+      (await stillEnabled(portal, id, url)) &&
+      (!recoveryRun || (await loadRdpPreferences()).autoDownload !== false)
+    ) {
       await chrome.tabs.update(id, { url: portal.origin + "/" });
+    } else if (recoveryRun && (await currentUrl(id)) === url) {
+      await write(id, recoveryRun);
+    }
   }
 
   async function recoverLaunchError(portal: Portal, id: number, url: string) {
@@ -395,7 +429,12 @@ export function registerRdpHelper() {
       await write(
         id,
         recovering
-          ? { phase: "waiting", f5Submitted: true, f5Recovery: "submitted" }
+          ? {
+              phase: "waiting",
+              f5Submitted: true,
+              f5Recovery: "submitted",
+              ...(run.downloadRecovery ? { downloadRecovery: true } : {}),
+            }
           : { ...run, f5Submitted: true },
       );
       if (!(await focusedPage(id, url))) {
@@ -483,7 +522,7 @@ export function registerRdpHelper() {
         address.searchParams.get("errorcode") === "22")
     ) {
       const page = await result(id, inspectPortal, [portal, url, "inspect"]);
-      if (page?.result === "reset-needed")
+      if (page?.result === "reset-needed" && !previous?.downloadRecovery)
         await restartAtPortalHome(portal, id, url);
       return;
     }
@@ -491,7 +530,8 @@ export function registerRdpHelper() {
       address.pathname.startsWith("/f5vdi/rdp/launch/") &&
       address.pathname !== "/f5vdi/rdp/launch/"
     ) {
-      await recoverLaunchError(portal, id, url);
+      if (!previous?.downloadRecovery)
+        await recoverLaunchError(portal, id, url);
       return;
     }
     const waiting: Run =
@@ -511,6 +551,42 @@ export function registerRdpHelper() {
     url: string,
     previous: Run | undefined,
   ) {
+    if (previous?.phase === "requested") {
+      if (
+        previous.started !== undefined &&
+        Date.now() >= previous.started + downloadTimeout
+      )
+        await serializeDownload(() =>
+          recoverMissingDownload(portal, id, url, previous),
+        );
+      return;
+    }
+    if (previous?.phase === "stopped" && previous.downloadRecovery) return;
+    if (
+      previous?.desktopDocumentId &&
+      (previous.phase === "connected" ||
+        (previous.phase === "downloaded" &&
+          Date.now() >= (previous.started ?? 0) + downloadTimeout)) &&
+      (await loadRdpPreferences()).downloadAfterFlow !== false
+    ) {
+      if (
+        (await downloadPreferences(portal, id, url, {
+          ...previous,
+          phase: "ready",
+        })) &&
+        (await focusedPage(id, url)) &&
+        (await result(
+          id,
+          inspectPortal,
+          [portal, url, "identify"],
+          previous.desktopDocumentId,
+        )) &&
+        (await remoteDesktopIsActive()) === false &&
+        (await loadRdpPreferences()).autoDownload !== false
+      )
+        await restartAtPortalHome(portal, id, url, previous);
+      return;
+    }
     let run = previous;
     const live = await downloadPreferences(portal, id, url, run, false);
     if (!live) {
@@ -555,89 +631,140 @@ export function registerRdpHelper() {
       return;
     }
     const waiting: Run =
-      pendingRun?.phase === "ready" ? pendingRun : { phase: "waiting" };
+      pendingRun?.phase === "ready"
+        ? pendingRun
+        : {
+            phase: "waiting",
+            ...(pendingRun?.downloadRecovery ? { downloadRecovery: true } : {}),
+          };
 
     // Downloads have no tab ID. Allow only one outstanding request for the portal.
-    downloadQueue = downloadQueue
-      .catch(() => {})
-      .then(async () => {
-        if (!(await downloadPreferences(portal, id, url, pendingRun))) return;
-        const connected = await remoteDesktopIsActive();
-        if (!(await downloadPreferences(portal, id, url, pendingRun))) return;
-        const latest = await readRdpRun(id);
+    await serializeDownload(async () => {
+      if (!(await downloadPreferences(portal, id, url, pendingRun))) return;
+      const connected = await remoteDesktopIsActive();
+      if (!(await downloadPreferences(portal, id, url, pendingRun))) return;
+      const latest = await readRdpRun(id);
+      if (
+        latest?.phase === "requested" &&
+        Date.now() - (latest.started ?? 0) <= downloadTimeout
+      )
+        return;
+      if (connected === true) {
         if (
-          latest?.phase === "requested" &&
-          Date.now() - (latest.started ?? 0) <= 60_000
+          latest?.phase !== "connected" ||
+          latest.desktopDocumentId !== page.documentId
         )
+          await write(id, {
+            phase: "connected",
+            ...(page.documentId ? { desktopDocumentId: page.documentId } : {}),
+          });
+        return;
+      }
+      if (
+        latest &&
+        !(latest.phase === "connected" && connected === false) &&
+        (latest.phase === "requested" ||
+          latest.phase === "downloaded" ||
+          (latest.desktopDocumentId && latest.phase !== "ready"))
+      ) {
+        const visit = await result(id, isFreshPortalVisit, []);
+        if (!visit?.result || visit.documentId === latest.desktopDocumentId)
           return;
-        if (connected === true) {
-          if (
-            latest?.phase !== "connected" ||
-            latest.desktopDocumentId !== page.documentId
-          )
-            await write(id, {
-              phase: "connected",
-              ...(page.documentId
-                ? { desktopDocumentId: page.documentId }
-                : {}),
-            });
-          return;
-        }
-        if (
-          latest &&
-          !(latest.phase === "connected" && connected === false) &&
-          (latest.phase === "requested" ||
-            latest.phase === "downloaded" ||
-            (latest.desktopDocumentId && latest.phase !== "ready"))
-        ) {
-          const visit = await result(id, isFreshPortalVisit, []);
-          if (!visit?.result || visit.documentId === latest.desktopDocumentId)
-            return;
-        }
-        const started = Date.now();
-        const state = await chrome.storage.session.get(null);
-        const pending = storedRuns(state).some(([, value]) => {
-          const other = value as Run | undefined;
-          return (
-            other?.phase === "requested" &&
-            started - (other.started ?? 0) <= 60_000
-          );
-        });
-        if (pending) {
-          await write(id, { ...waiting, phase: "stopped" });
-          return;
-        }
-        const requested: Run = {
-          ...waiting,
-          phase: "requested",
-          started,
-          ...(page.documentId ? { desktopDocumentId: page.documentId } : {}),
-        };
-        await write(id, requested);
-        const allowed = await downloadPreferences(portal, id, url, pendingRun);
-        if (
-          !allowed ||
-          (allowed.downloadAfterFlow !== false &&
-            pendingRun?.desktopDocumentId !== page.documentId)
-        ) {
-          if ((await currentUrl(id)) === url) await write(id, waiting);
-          return;
-        }
-        const action =
-          allowed.pauseDownloadWhenInactive === false
-            ? "download-in-background"
-            : "download";
-        const download = await result(
-          id,
-          inspectPortal,
-          [portal, url, action],
-          page.documentId,
+      }
+      const started = Date.now();
+      const state = await chrome.storage.session.get(null);
+      const pending = storedRuns(state).some(([, value]) => {
+        const other = value as Run | undefined;
+        return (
+          other?.phase === "requested" &&
+          started - (other.started ?? 0) <= downloadTimeout
         );
-        if (download?.result === "paused") await write(id, waiting);
-        if (download?.result === "unknown")
-          await write(id, { ...requested, phase: "stopped" });
       });
-    await downloadQueue;
+      if (pending) {
+        await write(id, { ...waiting, phase: "stopped" });
+        return;
+      }
+      const requested: Run = {
+        ...waiting,
+        phase: "requested",
+        started,
+        ...(page.documentId ? { desktopDocumentId: page.documentId } : {}),
+      };
+      await write(id, requested);
+      const allowed = await downloadPreferences(portal, id, url, pendingRun);
+      if (
+        !allowed ||
+        (allowed.downloadAfterFlow !== false &&
+          pendingRun?.desktopDocumentId !== page.documentId)
+      ) {
+        if ((await currentUrl(id)) === url) await write(id, waiting);
+        return;
+      }
+      const action =
+        allowed.pauseDownloadWhenInactive === false
+          ? "download-in-background"
+          : "download";
+      await chrome.alarms.create(downloadAlarm(id), {
+        when: started + downloadTimeout,
+      });
+      const download = await result(
+        id,
+        inspectPortal,
+        [portal, url, action],
+        page.documentId,
+      );
+      if (download?.result === "paused") {
+        await write(id, waiting);
+        await chrome.alarms.clear(downloadAlarm(id));
+      }
+      if (download?.result === "unknown") {
+        await write(id, { ...requested, phase: "stopped" });
+        await chrome.alarms.clear(downloadAlarm(id));
+      }
+    });
+  }
+
+  async function recoverMissingDownload(
+    portal: Portal,
+    id: number,
+    url: string,
+    run: Run,
+  ) {
+    const { started } = run;
+    if (
+      started === undefined ||
+      !run.desktopDocumentId ||
+      !(await stillEnabled(portal, id, url)) ||
+      (await loadRdpPreferences()).autoDownload === false
+    )
+      return;
+    const page = await result(
+      id,
+      inspectPortal,
+      [portal, url, "identify"],
+      run.desktopDocumentId,
+    );
+    if (page?.result !== "ready" && page?.result !== "unknown") return;
+    if ((await remoteDesktopIsActive()) === true) return;
+    const items = await chrome.downloads.search({
+      startedAfter: new Date(started).toISOString(),
+      startedBefore: new Date(started + downloadTimeout).toISOString(),
+    });
+    // A transfer may not have its final filename yet.
+    if (items.some((item) => isPortalDownload(item, portal, started))) return;
+    const latest = await readRdpRun(id);
+    if (
+      latest?.phase !== "requested" ||
+      latest.started !== started ||
+      !(await stillEnabled(portal, id, url)) ||
+      (await loadRdpPreferences()).autoDownload === false
+    )
+      return;
+    if (run.downloadRecovery) {
+      await write(id, { ...run, phase: "stopped" });
+      return;
+    }
+    await restartAtPortalHome(portal, id, url, run);
   }
 
   function watchDownloads() {
@@ -652,7 +779,7 @@ export function registerRdpHelper() {
         return;
       const finalPhase =
         delta.state.current === "complete" ? "downloaded" : "stopped";
-      void (async () => {
+      void serializeDownload(async () => {
         const { enabled, portal } = await prefs;
         if (!enabled || !portal) return;
         const [item] = await downloads.search({ id: delta.id });
@@ -669,9 +796,12 @@ export function registerRdpHelper() {
             await chrome.storage.session.set({
               [key]: { ...run, phase: finalPhase },
             });
+            await chrome.alarms.clear(
+              downloadAlarm(Number(key.slice(runPrefix.length))),
+            );
           }
         }
-      })().catch(() => {});
+      }).catch(() => {});
     });
   }
 
@@ -683,6 +813,22 @@ export function registerRdpHelper() {
       if (jobs.get(id) === next) jobs.delete(id);
     });
   }
+  scope.listen(chrome.alarms.onAlarm, (alarm) => {
+    if (!alarm.name.startsWith(alarmPrefix)) return;
+    const id = Number(alarm.name.slice(alarmPrefix.length));
+    void (async () => {
+      const { portal } = await prefs;
+      const url = await currentUrl(id);
+      const address = url && portalAddress(url);
+      if (
+        url &&
+        address &&
+        address.origin === portal?.origin &&
+        address.pathname === portal.path
+      )
+        queuePage(id, url);
+    })().catch(() => {});
+  });
   async function resumeActivePage(tabId?: number) {
     const { enabled, portal, policyOrigin } = await prefs;
     if (!enabled || (!portal && !policyOrigin)) return;
@@ -760,6 +906,13 @@ export function registerRdpHelper() {
         ([key]) => key,
       );
       if (keys.length) await chrome.storage.session.remove(keys);
+      await Promise.all(
+        keys.map((key) =>
+          chrome.alarms.clear(
+            downloadAlarm(Number(key.slice(runPrefix.length))),
+          ),
+        ),
+      );
       ownedTabs.clear();
       return configured();
     })().catch(() => ({ enabled: false }));

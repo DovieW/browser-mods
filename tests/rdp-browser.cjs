@@ -42,6 +42,7 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
       (await context.waitForEvent("serviceworker"));
     const id = new URL(worker.url()).host;
     let requests = 0;
+    let silentLaunches = 0;
     let restarts = 0;
     let signIns = 0;
     let recoverySubmits = 0;
@@ -107,6 +108,10 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
           body: "fixture RDP file",
         });
       }
+      if (pathname === "/silent-launch") {
+        silentLaunches++;
+        return route.fulfill({ status: 204 });
+      }
       if (pathname === "/") {
         restarts++;
         return route.fulfill({
@@ -129,7 +134,9 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
                   favorite.id = "/Common/test-desktop";
                   favorite.className = "favorite";
                   favorite.innerHTML = '<span class="caption"><span>Work Desktop</span></span>';
-                  favorite.addEventListener("click", () => { location.href = "/desktop.rdp"; });
+                  favorite.addEventListener("click", () => {
+                    location.href = "${search === "?stale" ? "/silent-launch" : "/desktop.rdp"}";
+                  });
                   document.getElementById("desktop").append(favorite);
                 }, 180);
               </script>`,
@@ -791,6 +798,80 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
     await background.goto(portal + webtop + "?background");
     assert.equal(await (await backgroundDownload).failure(), null);
     assert.equal(requests, 6);
+    await background.close();
+
+    await setOption(pauseInactive, "pauseDownloadWhenInactive", true);
+    await worker.evaluate(() => chrome.downloads.erase({}));
+    async function expireRequest(url, state = "requested") {
+      await until(() => phaseFor(url, state));
+      return worker.evaluate(
+        async ({ url, state }) => {
+          const tab = (await chrome.tabs.query({})).find(
+            (tab) => tab.url === url,
+          );
+          const key = "mods.rdp.run." + tab.id;
+          const { [key]: run } = await chrome.storage.session.get(key);
+          const alarm = "rdp-download:" + tab.id;
+          if (state === "requested") {
+            const pending = await chrome.alarms.get(alarm);
+            if (!pending || pending.scheduledTime !== run.started + 60_000)
+              throw Error("Expected a one-shot download deadline");
+            await chrome.alarms.clear(alarm);
+          }
+          await chrome.storage.session.set({
+            [key]: { ...run, started: Date.now() - 61_000 },
+          });
+          return tab.id;
+        },
+        { url, state },
+      );
+    }
+    const staleUrl = portal + webtop + "?stale";
+    const stale = await startPortal("stale-launch");
+    await stale.goto(staleUrl);
+    await until(() => silentLaunches === 1);
+    await expireRequest(staleUrl);
+    await activate(parkedId);
+    const beforeRestart = restarts;
+    await stale.bringToFront();
+    await stale.waitForURL(portal + "/my.policy");
+    assert.equal(restarts, beforeRestart + 1);
+    await stale.goto(staleUrl);
+    await until(() => silentLaunches === 2);
+    const staleId = await expireRequest(staleUrl);
+    await worker.evaluate(
+      (id) => chrome.alarms.create("rdp-download:" + id, { when: Date.now() }),
+      staleId,
+    );
+    await until(() => phaseFor(staleUrl, "stopped"));
+    assert.equal(restarts, beforeRestart + 1);
+    assert.equal(requests, 6);
+    await stale.close();
+
+    const completedVisit = await startPortal("completed-visit");
+    // Keep the real Chrome filename instead of Playwright's artifact UUID.
+    const cdp = await context.newCDPSession(completedVisit);
+    await cdp.send("Browser.setDownloadBehavior", {
+      behavior: "allow",
+      downloadPath: fixture,
+      eventsEnabled: true,
+    });
+    const completedUrl = portal + webtop + "?completed-visit";
+    const initialFile = completedVisit.waitForEvent("download");
+    await completedVisit.goto(completedUrl);
+    assert.equal(await (await initialFile).failure(), null);
+    await expireRequest(completedUrl, "downloaded");
+    await activate(parkedId);
+    await completedVisit.bringToFront();
+    await completedVisit.waitForURL(portal + "/my.policy");
+    const freshFile = completedVisit.waitForEvent("download");
+    await completedVisit.goto(portal + webtop + "?after-renewal");
+    assert.equal(await (await freshFile).failure(), null);
+    assert.equal(requests, 8);
+    assert.equal(restarts, beforeRestart + 2);
+    console.log(
+      "PASS silent RDP launch recovery, one-retry limit, and a fresh download after returning to a stale portal visit",
+    );
     console.log(
       "PASS RDP download switches, fresh visits, and background pause and resume",
     );

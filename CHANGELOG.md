@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.11.1 — 2026-12-03
+
+- Recover the F5 portal when the desktop tile leaves the page visible without downloading. Returning to a previously used portal tab can start a fresh visit when the desktop helper confirms the remote session has closed.
+
 ## 0.11.0 — 2026-12-02
 
 - Meeting notes supports Realtime, configurable chunks and overlap, custom model IDs, and a meeting time limit. Copy the visible transcript or send a chunk while recording. The updated desktop helper bundles the OpenAI SDK.

@@ -1,5 +1,6 @@
 export const preferenceKey = "mods.rdp.preferences";
 export const runPrefix = "mods.rdp.run.";
+export const downloadTimeout = 60_000;
 
 export type Portal = {
   origin: string;
@@ -13,6 +14,7 @@ export type Run = {
     "waiting" | "ready" | "requested" | "downloaded" | "connected" | "stopped";
   desktopDocumentId?: string;
   started?: number;
+  downloadRecovery?: boolean;
   f5Submitted?: boolean;
   f5Recovery?: "microsoft-visited" | "submitted";
   microsoftShortcuts?: ("username" | "password")[];
@@ -136,9 +138,8 @@ export function isMicrosoftSignIn(url: URL) {
   ].includes(url.hostname);
 }
 
-export function isExpectedDownload(
+export function isPortalDownload(
   item: {
-    filename: string;
     url: string;
     finalUrl: string;
     referrer: string;
@@ -153,11 +154,20 @@ export function isExpectedDownload(
   const response = portalAddress(item.finalUrl || item.url);
   return (
     startTime >= started &&
-    startTime <= started + 60_000 &&
-    /\.rdp$/i.test(item.filename) &&
+    startTime <= started + downloadTimeout &&
     request?.origin === portal.origin &&
     response?.origin === portal.origin &&
     referrer?.origin === portal.origin &&
     referrer.pathname === portal.path
+  );
+}
+
+export function isExpectedDownload(
+  item: Parameters<typeof isPortalDownload>[0] & { filename: string },
+  portal: Portal,
+  started: number,
+) {
+  return (
+    /\.rdp$/i.test(item.filename) && isPortalDownload(item, portal, started)
   );
 }
