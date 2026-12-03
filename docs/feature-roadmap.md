@@ -58,6 +58,10 @@ Full Page Screen Capture's public README says its Store release uses a private b
 
 The [0.9.0 browsing workflows](decisions/2026-12-01-roadmap-browsing-workflows.md) cover background link opening, URL redirects and query stripping, reload and activation, scheduled refresh, open tab groups, tab deduplication, Instant Bookmark, selection highlighting, and the ChatGPT responding indicator. The decision records the shipped scope and the remaining browser constraints.
 
+### YouTube Data API sign-in
+
+Deferred from 0.11.0. Enable YouTube Data API v3 in Google Cloud, configure a Chrome Extension OAuth client for the signed Browser Mods ID, and supply its public client ID when building the release. Verify read-only playlist duration and the separate write consent for saving videos from Quick Bookmark on live YouTube. Playlist duration can read the YouTube page in the meantime.
+
 ### Custom New Tab page
 
 Use the [quote collection](new-tab-quotes.md) when designing the Browser Mods New Tab page. Dovie's Theme uses “Accelerate.” in the vertical tab sidebar.

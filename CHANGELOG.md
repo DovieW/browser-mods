@@ -6,7 +6,7 @@
 
 - Meeting notes supports Realtime, configurable chunks and overlap, custom model IDs, and a meeting time limit. Copy the visible transcript or send a chunk while recording. The updated desktop helper bundles the OpenAI SDK.
 - Save supported HLS streams with separate audio and video to one MP4.
-- Connect YouTube with read-only access to calculate playlist duration through the YouTube Data API.
+- Playlist duration uses the YouTube page. [YouTube Data API sign-in](docs/feature-roadmap.md#youtube-data-api-sign-in) is deferred.
 - Automatically darken bright sites with Dark Reader and manage site exclusions from the page notice or Options.
 
 ## 0.10.5 — 2026-12-02
