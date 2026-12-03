@@ -128,6 +128,10 @@ For an unfamiliar bright site, optionally enable **Find dark mode with AI** in t
 
 **Dark mode** offers opt-in automatic Dark Reader for pages that stay very bright after native rules run. The first automatic application on each site offers **Exclude this site**. Options manages those exclusions. The manual context-menu action remains available for the separate Dark Reader extension and uses its **Toggle current site** shortcut through the desktop helper. [Dark Reader site toggling](https://darkreader.org/tips/configure-toggle-automation/)
 
+### Paint a selected page element dark
+
+Pick a bright panel or other element directly on the page, preview a dark background with readable text, and save the change as a page rule. Use the shared rule scopes so the style can return on refresh and future visits to the chosen page, path, or site. Let the user edit, disable, or remove the rule in **Page rules**.
+
 ### Detect WebMCP tools on a page
 
 When a page exposes WebMCP tools, show a small on-page popup. **Dismiss** hides it for the current visit. **Never show again** remembers the choice for that site. **Show more details** opens a Chrome sidebar listing the tools available to that page, with their names, descriptions, and inputs where available.
