@@ -52,7 +52,7 @@ export function registerRdpHelper() {
   const serializeDownload = (task: () => Promise<void>) =>
     (downloadQueue = downloadQueue.catch(() => {}).then(task));
   const alarmPrefix = "rdp-download:";
-  const downloadAlarm = (id: number) => alarmPrefix + id;
+  const downloadAlarm = (id: number) => `${alarmPrefix}${id}`;
 
   const write = (id: number, run: Run) => {
     ownedTabs.add(id);
