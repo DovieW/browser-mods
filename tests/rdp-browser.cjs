@@ -126,9 +126,11 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
         "/my.policy": `<p>${search === "?different" ? "Updated policy" : "For authorized users only. Your activities may be monitored. You consent to such monitoring."}</p>
           <a href="/accept">I Accept</a><a href="/">I Don't Accept</a>`,
         [webtop]:
-          search === "?ambiguous"
-            ? '<a href="/desktop.rdp">Work Desktop</a><a href="/desktop.rdp">Work Desktop</a>'
-            : `<a href="/vdesk/hangup.php3">Logout</a><main id="desktop"></main><script>
+          search === "?missing"
+            ? "<h1>Applications and Links</h1>"
+            : search === "?ambiguous"
+              ? '<a href="/desktop.rdp">Work Desktop</a><a href="/desktop.rdp">Work Desktop</a>'
+              : `<a href="/vdesk/hangup.php3">Logout</a><main id="desktop"></main><script>
                 setTimeout(() => {
                   const favorite = document.createElement("span");
                   favorite.id = "/Common/test-desktop";
@@ -153,6 +155,14 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
           <button onclick="document.body.textContent = 'Wrong account'">personal@example.test</button>
           <div role="button" onclick="document.getElementById('next').hidden = false"><span>work@example.test</span></div>
           <a id="next" hidden href="${portal}${webtop}">Finish manual sign-in</a>`,
+      }),
+    );
+    await context.route(microsoft + "/check-*", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: route.request().url().endsWith("-interactive")
+          ? '<h1>Enter password</h1><input type="password"><button>Sign in</button>'
+          : "<main>Please wait…</main>",
       }),
     );
 
@@ -871,6 +881,80 @@ const launch = "/f5vdi/rdp/launch/Common/test-desktop";
     assert.equal(restarts, beforeRestart + 2);
     console.log(
       "PASS silent RDP launch recovery, one-retry limit, and a fresh download after returning to a stale portal visit",
+    );
+    await completedVisit.close();
+    const beforePageFailures = restarts;
+    const missing = await startPortal("missing-tile");
+    await missing.goto(portal + webtop + "?missing");
+    await missing.waitForURL(portal + "/my.policy", { timeout: 15_000 });
+    await missing.close();
+
+    const unfamiliar = await startPortal("unknown-state");
+    await unfamiliar.goto(portal + "/gateway/unknown").catch((error) => {
+      if (!String(error).includes("interrupted")) throw error;
+    });
+    await unfamiliar.waitForURL(portal + "/my.policy");
+    await unfamiliar.goto(portal + "/gateway/unknown");
+    await until(() => phaseFor(portal + "/gateway/unknown", "stopped"));
+    await unfamiliar.close();
+
+    const auth = await startPortal("microsoft-stall");
+    async function expireSignIn(url) {
+      const previousDocument = await worker.evaluate(async (url) => {
+        const tab = (await chrome.tabs.query({})).find(
+          (tab) => tab.url === url,
+        );
+        const key = "mods.rdp.run." + tab?.id;
+        return (await chrome.storage.session.get(key))[key]?.signIn?.documentId;
+      }, auth.url());
+      await auth.goto(url);
+      const id = await until(() =>
+        worker.evaluate(
+          async ({ url, previousDocument }) => {
+            const tab = (await chrome.tabs.query({})).find(
+              (tab) => tab.url === url,
+            );
+            if (!tab?.id) return;
+            const key = "mods.rdp.run." + tab.id;
+            const signIn = (await chrome.storage.session.get(key))[key]?.signIn;
+            const alarm = await chrome.alarms.get("rdp-sign-in:" + tab.id);
+            if (
+              signIn &&
+              signIn.documentId !== previousDocument &&
+              alarm?.scheduledTime === signIn.deadline
+            )
+              return tab.id;
+          },
+          { url, previousDocument },
+        ),
+      );
+      await worker.evaluate(async (id) => {
+        const key = "mods.rdp.run." + id;
+        const { [key]: run } = await chrome.storage.session.get(key);
+        await chrome.storage.session.set({
+          [key]: {
+            ...run,
+            signIn: { ...run.signIn, deadline: Date.now() - 1 },
+          },
+        });
+        await chrome.alarms.create("rdp-sign-in:" + id, { when: Date.now() });
+      }, id);
+      await until(() =>
+        worker.evaluate(
+          async (id) => !(await chrome.alarms.get("rdp-sign-in:" + id)),
+          id,
+        ),
+      );
+    }
+    const prompt = microsoft + "/check-interactive";
+    await expireSignIn(prompt);
+    await auth.getByRole("heading", { name: "Enter password" }).waitFor();
+    assert.equal(restarts, beforePageFailures + 2);
+    await expireSignIn(microsoft + "/check-stalled");
+    await auth.waitForURL(portal + "/my.policy");
+    assert.equal(restarts, beforePageFailures + 3);
+    console.log(
+      "PASS missing F5 tiles and unfamiliar portal pages restart once, and a stalled Microsoft page resets while a password prompt remains available",
     );
     console.log(
       "PASS RDP download switches, fresh visits, and background pause and resume",

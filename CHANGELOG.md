@@ -4,7 +4,7 @@
 
 ## 0.11.1 — 2026-12-03
 
-- Recover the F5 portal when the desktop tile leaves the page visible without downloading. Returning to a previously used portal tab can start a fresh visit when the desktop helper confirms the remote session has closed.
+- Give a stalled F5 sign-in attempt one fresh start when the desktop tile is missing, the portal lands on an unfamiliar page, Microsoft sign-in stalls without a usable prompt, or the tile silently fails to download. Returning to a previously used portal tab can make a fresh visit when the desktop helper confirms the remote session has closed.
 
 ## 0.11.0 — 2026-12-02
 

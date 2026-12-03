@@ -14,7 +14,8 @@ export type Run = {
     "waiting" | "ready" | "requested" | "downloaded" | "connected" | "stopped";
   desktopDocumentId?: string;
   started?: number;
-  downloadRecovery?: boolean;
+  portalRestarted?: boolean;
+  signIn?: { documentId: string; deadline: number };
   f5Submitted?: boolean;
   f5Recovery?: "microsoft-visited" | "submitted";
   microsoftShortcuts?: ("username" | "password")[];

@@ -300,7 +300,7 @@ export async function inspectPortal(
   }
 
   if (matches().length === 1) return "ready" as const;
-  return new Promise<"ready" | "unknown">((resolve) => {
+  return new Promise<"ready" | "missing" | "unknown">((resolve) => {
     const observer = new MutationObserver((records) => {
       for (const record of records) {
         for (const node of record.addedNodes) {
@@ -323,9 +323,9 @@ export async function inspectPortal(
       if (matches().length === 1) finish("ready");
     });
     const timer = setTimeout(() => {
-      finish("unknown");
+      finish(matches().length === 0 ? "missing" : "unknown");
     }, 10_000);
-    function finish(result: "ready" | "unknown") {
+    function finish(result: "ready" | "missing" | "unknown") {
       clearTimeout(timer);
       observer.disconnect();
       window.removeEventListener("pagehide", onHide);
@@ -353,6 +353,34 @@ export async function inspectPortal(
       ],
     });
   });
+}
+
+// Runs only on a tracked F5 or Microsoft sign-in page.
+export function inspectSignIn(expectedUrl: string) {
+  if (location.href !== expectedUrl) return "changed";
+  if (!document.hasFocus()) return "interactive";
+  const visible = (element: HTMLElement) =>
+    !element.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]') &&
+    !element.matches(":disabled") &&
+    element.checkVisibility({
+      opacityProperty: true,
+      visibilityProperty: true,
+    });
+  const controls = document.querySelectorAll<HTMLElement>(
+    "input:not([type=hidden]), select, button, a[href], [role=button], h1, h2, [role=heading]",
+  );
+  for (const control of controls) {
+    if (!visible(control)) continue;
+    if (
+      control.matches("input:not([type=button], [type=submit]), select") ||
+      /^(i accept|next|sign in|logon|pick an account|verify your identity|approve sign.in request|finish manual sign.in)$/i.test(
+        (control.getAttribute("aria-label") || control.innerText).trim(),
+      ) ||
+      /security key|passkey|microsoft authenticator/i.test(control.innerText)
+    )
+      return "interactive";
+  }
+  return "stalled";
 }
 
 export function isFreshPortalVisit() {
