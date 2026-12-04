@@ -118,6 +118,12 @@ Standardize matching and editing for rules across Browser Mods. Start with image
 
 Share the scope validator, matching logic, preview, and editor controls. Keep redirecting, opening tabs, filtering requests, and changing page content in their feature adapters. Adopt the shared controls in existing features incrementally, with migration tests for saved rule IDs, enabled state, matches, and precedence.
 
+### Shortcut stealer blocker
+
+Choose which keyboard shortcuts to protect on a site when the page intercepts them. Start by reproducing the conflict in Google Messages. Save the protected key combinations using the shared site and page scopes, and let the user disable the rule when they want the site's shortcuts back.
+
+Verify which browser and extension shortcuts can be restored after a page intercepts them. Check that protecting one combination preserves normal typing, text editing, and unrelated shortcuts.
+
 ### Discover and enable websites’ native dark mode
 
 The first local workflow is in **Options → Dark mode**. Enable the right-click action, then choose it on a bright page with a recognizable native theme control. Browser Mods verifies the visual result and saves the exact site origin. Enable the learned rule to use that control on future visits where the site still opens light. The rule runs once at document idle on granted sites.
