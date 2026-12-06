@@ -20,7 +20,7 @@ export function createOffscreenClient(
           url: "offscreen.html",
           reasons: ["CLIPBOARD", "BLOBS", "IFRAME_SCRIPTING", "USER_MEDIA"],
           justification:
-            "Copy links and screenshots, preserve screenshot export URLs, and play or transcribe explicitly captured tab audio.",
+            "Copy text and screenshots, create local export files, and play or transcribe explicitly captured tab audio.",
         });
       })().finally(() => {
         opening = undefined;

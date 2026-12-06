@@ -79,6 +79,21 @@ const COMMAND_ERROR_MESSAGES = {
     "Chrome could not capture this page. Wait for it to load and try again.",
   chatgpt_access:
     "Screenshot copied. Enable ChatGPT attachment in Screenshots settings to attach it to a draft.",
+  chatgpt_export_target: "Open the ChatGPT conversation you want to export.",
+  chatgpt_export_access:
+    "Chrome could not read this conversation. Use the Browser Mods toolbar or an assigned shortcut on the ChatGPT tab.",
+  chatgpt_export_empty:
+    "ChatGPT has not displayed any messages yet. Wait for the conversation to load and try again.",
+  chatgpt_export_streaming:
+    "Wait for ChatGPT to finish responding before exporting the conversation.",
+  chatgpt_export_changed:
+    "The conversation changed during export. Keep it selected and try again.",
+  chatgpt_export_incomplete:
+    "Browser Mods could not collect the complete conversation. Wait for ChatGPT to load and try again.",
+  chatgpt_export_size:
+    "This conversation exceeds the Markdown export size limit.",
+  chatgpt_export_download:
+    "Chrome could not download the conversation as Markdown.",
   chatgpt_recent:
     "Screenshot copied. No ChatGPT conversation in Chrome was used within your activity window.",
   chatgpt_desktop_access:

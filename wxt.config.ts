@@ -120,7 +120,12 @@ export default defineConfig({
       ]) {
         files.push({ absoluteSrc: resolve(name), relativeDest: name });
       }
-      for (const library of ["mediabunny", "darkreader"])
+      for (const library of [
+        "mediabunny",
+        "darkreader",
+        "turndown",
+        "turndown-plugin-gfm",
+      ])
         files.push({
           absoluteSrc: resolve("node_modules", library, "LICENSE"),
           relativeDest: "third-party/" + library + "-LICENSE",

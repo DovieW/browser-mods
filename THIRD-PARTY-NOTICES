@@ -974,3 +974,11 @@ upstream source is available from https://registry.npmjs.org/mediabunny/-/mediab
 
 Dark Reader 4.9.135, MIT License.
 Copyright and license are included in third-party/darkreader-LICENSE.
+
+ChatGPT Markdown export
+
+Turndown 7.2.5, MIT License.
+Copyright and license are included in third-party/turndown-LICENSE.
+
+Turndown Plugin GFM 1.0.2, MIT License.
+Copyright and license are included in third-party/turndown-plugin-gfm-LICENSE.

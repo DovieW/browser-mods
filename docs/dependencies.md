@@ -73,6 +73,10 @@ Before implementing runtime validation, overlays, large lists or a UI redesign, 
 
 All adopted code ships locally in the extension. Keep dependencies out of unrelated contexts, pin the resolved version in the lockfile, and review transitive dependencies, maintenance, licenses and actual bundled cost. A small library that removes substantial risk can be preferable to a larger body of custom code.
 
+## ChatGPT Markdown export
+
+Turndown and its GFM plugin convert message markup in the offscreen document. The converter loads on explicit copy or download. See the [export decision](decisions/2026-12-06-chatgpt-markdown-export.md) for alternatives, package cost, and browser checks.
+
 ## OpenAI requests in the desktop helper
 
 The helper uses the official OpenAI TypeScript SDK 7.68.0 and its `ws` peer

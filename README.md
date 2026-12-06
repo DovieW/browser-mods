@@ -81,6 +81,10 @@ The existing **Copy links** command copies all highlighted tabs in tab-strip ord
 
 The clipboard helper stays hidden and copies an actual image, not an image URL. Screenshots are never saved to disk, extension storage, or logs. If the active tab or its address changes during capture, the operation stops without replacing the clipboard. Capture failures also leave the clipboard alone; clipboard failures are reported. Very rapid captures can hit Chrome's rate limit. Global invocation while another app or Chrome app window is focused may lack capture access; focus the target page and retry when prompted.
 
+## Export a ChatGPT conversation
+
+On the ChatGPT tab, open **Browser Mods → Command palette** and search for **ChatGPT conversation**. Choose **Copy ChatGPT conversation as Markdown** or **Download ChatGPT conversation as Markdown**. Both actions are available as assignable shortcuts. The export includes both sides of the current conversation branch. Wait for the response to finish before exporting. Attached images appear as descriptions in the Markdown.
+
 ## Remember shortcuts across browsers
 
 After setting your preferred shortcuts, open the popup and click **Save** to remember the current assignments. The extension saves a snapshot of actual keys, including intentionally unassigned commands, in Chrome's sync storage.

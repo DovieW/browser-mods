@@ -9,6 +9,7 @@ import {
   screenshotLabelDefaults,
 } from "../../../core/clipboard/screenshot-label";
 import { commands } from "../../../core/actions/catalog";
+import { chatgptMarkdownCommands } from "../../../contracts/chatgpt-markdown";
 import {
   chatgptActivitySeconds,
   chatgptDefaults,
@@ -142,7 +143,7 @@ export function actionSection(id: string): Section {
     id === "instant-bookmark"
   )
     return "Bookmarks";
-  return id.startsWith("copy-")
+  return id.startsWith("copy-") || id === chatgptMarkdownCommands.download
     ? "Clipboard"
     : id === "pause-all-tabs" ||
         id === "mute-all-tabs" ||

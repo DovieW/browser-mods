@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.11.2 — 2026-12-06
+
+- Copy or download the current ChatGPT conversation as Markdown from the command palette or an assigned shortcut. The export collects off-screen messages and preserves formatting, then restores the conversation’s scroll position.
+
 ## 0.11.1 — 2026-12-03
 
 - Give a stalled F5 sign-in attempt one fresh start when the desktop tile is missing, the portal lands on an unfamiliar page, Microsoft sign-in stalls without a usable prompt, or the tile silently fails to download. Returning to a previously used portal tab can make a fresh visit when the desktop helper confirms the remote session has closed.

@@ -20,7 +20,7 @@ function clearCopiedImage() {
   releaseCopiedImage = undefined;
 }
 
-function copyText(text: string) {
+export function copyText(text: string) {
   clearCopiedImage();
   // The offscreen document cannot use navigator.clipboard without focus.
   const field = document.getElementById(

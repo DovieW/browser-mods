@@ -38,11 +38,15 @@ import { createMedia, createTabMono } from "../features/media/public";
 import { internalCommandId, type CommandId } from "../core/actions/catalog";
 import { CHATGPT_ATTACHMENT_COMMAND } from "../contracts/chatgpt-screenshot";
 import { createChatgptScreenshot } from "../features/chatgpt-screenshot/public";
+import { chatgptMarkdownCommands } from "../contracts/chatgpt-markdown";
+import { createChatgptMarkdown } from "../features/chatgpt-markdown/public";
 
 const sourceSensitiveCommands = [
   "discard-domain-tabs",
   "discard-domain-and-subdomain-tabs",
   CHATGPT_ATTACHMENT_COMMAND,
+  chatgptMarkdownCommands.copy,
+  chatgptMarkdownCommands.download,
   "profile-current-tab",
   "toggle-tab-mono",
   "move-tab-desktop-left",
@@ -81,6 +85,7 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
     cycleGroups,
   } = tabs;
   const offscreen = createOffscreenClient(chrome);
+  const chatgptMarkdown = createChatgptMarkdown(chrome, offscreen);
   const clipboard = createClipboard(
     chrome,
     readScreenshotLabelStyle,
@@ -192,6 +197,8 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
     "copy-screenshot": clipboard.copyScreenshot,
     "copy-screenshot-plain": clipboard.copyPlainScreenshot,
     [CHATGPT_ATTACHMENT_COMMAND]: chatgptScreenshot.screenshot,
+    [chatgptMarkdownCommands.copy]: chatgptMarkdown.copy,
+    [chatgptMarkdownCommands.download]: chatgptMarkdown.download,
     "move-all-groups": moveAllGroups,
     "go-home": async (context) => {
       if (!context.active?.url || !/^https?:/.test(context.active.url))
@@ -306,6 +313,14 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
       const isLauncher = sender.url.startsWith(
         chrome.runtime.getURL("launcher.html"),
       );
+      if (
+        message.type === "run-command" &&
+        (message.command === chatgptMarkdownCommands.copy ||
+          message.command === chatgptMarkdownCommands.download) &&
+        !isLauncher &&
+        sender.url !== chrome.runtime.getURL("popup.html")
+      )
+        return false;
       if (message.type === "youtube-bookmark") {
         if (!isLauncher && sender.url !== chrome.runtime.getURL("popup.html"))
           return false;

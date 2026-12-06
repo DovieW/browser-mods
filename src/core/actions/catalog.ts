@@ -1,4 +1,5 @@
 import { CHATGPT_ATTACHMENT_COMMAND } from "../../contracts/chatgpt-screenshot";
+import { chatgptMarkdownCommands } from "../../contracts/chatgpt-markdown";
 
 export const commands = {
   "open-palette": {
@@ -140,6 +141,14 @@ export const commands = {
   [CHATGPT_ATTACHMENT_COMMAND]: {
     shortcutGroup: "CLIPBOARD",
     description: "Attach a screenshot to the last active ChatGPT conversation",
+  },
+  [chatgptMarkdownCommands.copy]: {
+    shortcutGroup: "CLIPBOARD",
+    description: "Copy ChatGPT conversation as Markdown",
+  },
+  [chatgptMarkdownCommands.download]: {
+    shortcutGroup: "CLIPBOARD",
+    description: "Download ChatGPT conversation as Markdown",
   },
   "move-tabs-to-window": {
     shortcutGroup: "WINDOWS",
