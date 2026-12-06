@@ -218,6 +218,12 @@ The 0.9.0 probe crashed Chromium while discarding a loading tab. The current que
 
 Revisit what Chrome exposes for saved groups that are closed or synced from another device, including whether the palette can list and reopen them. [Chrome tab groups API](https://developer.chrome.com/docs/extensions/reference/api/tabGroups#method-query) · [Chrome group assignment](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-group)
 
+### Separate sign-ins for tabs on the same site
+
+Research whether two tabs in one Chrome window can stay signed in to different accounts in the same web app. Check what Browser Mods can isolate, look for existing tools that handle account separation, and compare separate Chrome profiles as a fallback.
+
+Test with two accounts in the same app. Verify that cookies and other site data stay separate through reloads and single sign-on redirects, and that signing out in one tab leaves the other signed in. Check whether a link opened from an isolated tab can inherit its session. Record the setup and permissions each viable approach requires.
+
 ### Move the active tab across virtual desktops
 
 Add two Chrome shortcuts for Windows and KDE Plasma. **Move tab to desktop on the left** and **Move tab to desktop on the right** send the active tab to an existing Chrome window on the neighboring virtual desktop in that direction.
