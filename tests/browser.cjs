@@ -887,7 +887,8 @@ const http = require("node:http");
       assert.equal(await popup.locator(".shortcut-item").count(), 6);
       assert.equal(
         await popup
-          .getByText("Copy ChatGPT conversation as Markdown", { exact: true })
+          .locator(".shortcut-item")
+          .filter({ hasText: /Copy ChatGPT conversation as Markdown/ })
           .count(),
         1,
       );
