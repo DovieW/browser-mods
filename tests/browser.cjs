@@ -884,7 +884,13 @@ const http = require("node:http");
           1,
         );
       await popup.locator("#search").fill("copy");
-      assert.equal(await popup.locator(".shortcut-item").count(), 5);
+      assert.equal(await popup.locator(".shortcut-item").count(), 6);
+      assert.equal(
+        await popup
+          .getByText("Copy ChatGPT conversation as Markdown", { exact: true })
+          .count(),
+        1,
+      );
       assert.equal(
         await popup
           .getByText(
