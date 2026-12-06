@@ -144,13 +144,13 @@ When a page exposes WebMCP tools, show a small on-page popup. **Dismiss** hides 
 
 Verify tool discovery on supported Chrome versions, including tools registered after page load. Trigger the popup when tools are available and use the sidebar for inspection. [Chrome WebMCP documentation](https://developer.chrome.com/docs/ai/webmcp/imperative-api)
 
-### Extension performance profiling and alerts
+### Chrome performance diagnostics and alerts
 
-Add a dedicated page in Browser Mods for investigating how other installed extensions affect this Chrome instance. Show a per-extension timeline and let the user start a profiling session, inspect spikes, and compare a repeatable browsing task with an extension enabled and disabled. Explore CPU, memory, background activity, and delays from scripts running in tabs. Verify which signals Chrome exposes and which can be attributed reliably to a specific extension before designing the charts.
+Show an on-page alert in the active tab when Browser Mods detects a Chrome performance problem. Report the symptom, name the responsible tab, extension, or Chrome process when the evidence supports it, and offer a relevant action such as **Unload tab**. Offer **View details** when the cause is unknown or the issue needs further diagnosis.
 
-Offer opt-in alerts for sustained resource use or unusually frequent background activity, with configurable thresholds and cooldowns. Each alert should identify the extension, the measured signal, and the time window, with a link to the relevant profile. Label ambiguous activity as unattributed and measure the profiler's own overhead before enabling ongoing monitoring.
+Use the Performance page to inspect CPU, memory, background activity, and page responsiveness. Explore opt-in alerts for sustained resource use or unusually frequent activity, with configurable thresholds and cooldowns. Include the measured signal and time window. Measure the monitoring overhead before enabling ongoing collection.
 
-Show an on-page popup in the active tab as soon as Browser Mods detects a performance issue. Name the tab, extension, or process causing it when the data supports that attribution, and explain what it is doing, such as using unusually high CPU or memory. Give the popup a primary button for the appropriate fix, such as **Unload tab**, and a link to the relevant Performance details. When the cause is unknown, show the measured symptom and make **View details** the primary action.
+Per-extension profiling is one diagnostic option. Explore a timeline of activity that can be reliably attributed to an installed extension and compare a repeatable browsing task with that extension enabled and disabled.
 
 ### Full image clipboard and large-page PDF
 
