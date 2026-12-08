@@ -31,6 +31,10 @@ async function select(page, name, value) {
       response.setHeader("Content-Type", "text/javascript");
       return response.end('document.body.dataset.external = "loaded"');
     }
+    if (request.url === "/module-chunk" || request.url === "/preloaded.mjs") {
+      response.setHeader("Content-Type", "text/javascript");
+      return response.end("export const ready = true;");
+    }
     if (request.url === "/keep.js" || request.url === "/optional.js?build=5") {
       response.setHeader("Content-Type", "text/javascript");
       return response.end(
@@ -43,7 +47,9 @@ async function select(page, name, value) {
     response.setHeader("Content-Security-Policy", "object-src 'none'");
     const key = encodeURIComponent(request.url);
     const picker = request.url.startsWith("/script-picker")
-      ? `<script src="${origin}/keep.js"></script>
+      ? `<link rel="modulepreload" href="/module-chunk">
+        <link rel="preload" as="script" href="/preloaded.mjs" onload="this.remove()">
+        <script src="${origin}/keep.js"></script>
         <script>
           const script = document.createElement("script");
           script.src = "${origin}/optional.js?build=5#release";
@@ -232,6 +238,10 @@ async function select(page, name, value) {
       clickPopup("Page scripts"),
     ]);
     const scripts = inspector.getByRole("region", { name: "Page scripts" });
+    for (const script of ["module-chunk", "preloaded.mjs"])
+      await scripts
+        .getByRole("button", { name: `Block ${base}/${script}`, exact: true })
+        .waitFor();
     const origin = `http://localhost:${server.address().port}`;
     const optionalUrl = origin + "/optional.js?build=5";
     await scripts
@@ -271,12 +281,27 @@ async function select(page, name, value) {
         path: path.join(folder, "page-scripts-narrow.png"),
       });
 
+    await filter.fill("module-chunk");
+    await scripts
+      .getByRole("button", { name: `Block ${base}/module-chunk`, exact: true })
+      .click();
+    await scripts
+      .getByText("Blocked module-chunk. Reload the tab to apply.")
+      .waitFor();
+    const moduleHits = hits.filter((url) => url === "/module-chunk").length;
+    assert.ok(moduleHits > 0);
+    await filter.fill("optional.js?build=5");
+
     const beforeReload = hits.filter(
       (url) => url === "/optional.js?build=5",
     ).length;
     const reloaded = source.waitForEvent("load");
     await scripts.getByRole("button", { name: "Reload tab" }).click();
     await reloaded;
+    assert.equal(
+      hits.filter((url) => url === "/module-chunk").length,
+      moduleHits,
+    );
     assert.equal(
       hits.filter((url) => url === "/optional.js?build=5").length,
       beforeReload,

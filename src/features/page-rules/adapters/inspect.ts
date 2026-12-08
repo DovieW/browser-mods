@@ -5,6 +5,7 @@ export type ScriptPage = OptionsSourceTab;
 
 function externalUrls(expectedUrl: string) {
   if (location.href !== expectedUrl) return null;
+  const limit = 128;
   const urls = new Set<string>();
   function add(value: string) {
     if (!/^https?:\/\//i.test(value)) return;
@@ -19,15 +20,26 @@ function externalUrls(expectedUrl: string) {
   }
   for (const script of document.scripts) {
     add(script.src);
-    if (urls.size >= 64) break;
+    if (urls.size >= limit) return [...urls];
+  }
+  for (const link of document.querySelectorAll<HTMLLinkElement>(
+    'link[rel~="preload" i][as="script" i], link[rel~="modulepreload" i]:not([as]), link[rel~="modulepreload" i][as="script" i]',
+  )) {
+    add(link.href);
+    if (urls.size >= limit) return [...urls];
   }
   for (const resource of performance.getEntriesByType("resource")) {
-    if (urls.size >= 64) break;
-    if (
-      resource instanceof PerformanceResourceTiming &&
-      resource.initiatorType === "script"
-    )
+    if (urls.size >= limit) break;
+    if (!(resource instanceof PerformanceResourceTiming)) continue;
+    if (resource.initiatorType === "script") {
       add(resource.name);
+    } else if (
+      (resource.initiatorType === "link" ||
+        resource.initiatorType === "early-hint") &&
+      /\.(?:mjs|js)$/i.test(URL.parse(resource.name)?.pathname ?? "")
+    ) {
+      add(resource.name);
+    }
   }
   return [...urls];
 }

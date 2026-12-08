@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.4 — 2026-12-08
+
+- Show script preloads and JavaScript module assets in Page scripts, including supported assets loaded without a script tag.
+
 ## 0.12.3 — 2026-12-08
 
 - Copy the current page or highlighted web tabs as Markdown from the command palette or a keyboard shortcut. Each page includes a title, source URL, available metadata, and opening and closing markers for pasting multiple pages into a chat.

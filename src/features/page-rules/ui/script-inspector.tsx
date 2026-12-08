@@ -61,7 +61,7 @@ export function ScriptInspector({
   else if (inspection.state === "ready") {
     if (!scripts.length)
       summary =
-        "No external scripts found. Scan again if the page is still loading.";
+        "No external script URLs found. Reload the original tab and scan again.";
     else if (filter)
       summary = `${results.length} of ${scripts.length} scripts match`;
     else
@@ -104,7 +104,8 @@ export function ScriptInspector({
       </h2>
       <p className="muted">
         Block an exact script URL on <strong>{page.hostname}</strong> and its
-        subdomains.
+        subdomains. The list shows external scripts and script preloads from the
+        page.
       </p>
       {inspection && (
         <div className="settings-actions">
