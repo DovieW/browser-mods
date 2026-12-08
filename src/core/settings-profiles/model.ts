@@ -4,14 +4,42 @@ export const profileStateKey = "mods.settingsProfiles.v1";
 export const sharedProfilePrefix = "mods.sharedProfile.v1.";
 export const effectiveSyncPrefix = "mods.effectiveSync.v1.";
 export const editorParameter = "settingsProfile";
+export const activeEditor = "active";
+export const webmcpMutePrefix = "mods.webmcp.muted.";
+export const rdpPreferencesKey = "mods.rdp.preferences";
+
+const rdpPortableFields = new Set([
+  "enabled",
+  "autoDownload",
+  "downloadAfterFlow",
+  "pauseDownloadWhenInactive",
+  "preferSecurityKey",
+]);
+const rdpDeviceFields = new Set([
+  "portal",
+  "policyOrigin",
+  "autoSubmitF5",
+  "nativeAutofill",
+]);
+export const extraPortableKeys = [
+  "mods.pageObserver.youtube-autoplay",
+  "mods.pageObserver.webmcp",
+  "mods.pageObserver.page-performance",
+  "mods.chatgptScreenshot.desktop",
+  "mods.chatgptScreenshot.terminal",
+] as const;
+
+export function isWebmcpMuteKey(key: string) {
+  return (
+    key.startsWith(webmcpMutePrefix) &&
+    /^[a-z0-9.:[\]-]{1,253}$/i.test(key.slice(webmcpMutePrefix.length))
+  );
+}
 
 export const maxEffectiveRules = 256;
 export const newTabBackgroundKey = "mods.newTab.background.v1";
 export const newTabLegacyKey = "new-tab-background";
-const privateKeys = new Set([
-  "mods.rdp.preferences",
-  "mods.instantBookmark.folder.v1",
-]);
+const privateKeys = new Set(["mods.instantBookmark.folder.v1"]);
 
 export function isDeviceSetting(key: string) {
   return privateKeys.has(key);
@@ -55,6 +83,8 @@ export type ProfileState = {
 // Only portable, user-authored configuration belongs in a profile. Runtime
 // state, grants, device-specific references, and credentials have other owners.
 const localKeys = new Set([
+  ...extraPortableKeys,
+  rdpPreferencesKey,
   "mods.urlRules.v1",
   "mods.pinRules.v1",
   "mods.pageRules.v1",
@@ -86,7 +116,7 @@ export function isProfileKey(area: "local" | "sync", key: string) {
     ? key.startsWith("mods.ui.v1.") ||
         key.startsWith("tabSwitchingV1-") ||
         key === "mods.domainWarning.v1"
-    : localKeys.has(key) || privateKeys.has(key);
+    : localKeys.has(key) || privateKeys.has(key) || isWebmcpMuteKey(key);
 }
 function profileValues(value: unknown): SettingValues {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -96,10 +126,43 @@ function profileValues(value: unknown): SettingValues {
     ),
   );
 }
-export function shareableValues(values: SettingValues) {
+function rdpFields(value: unknown, fields: ReadonlySet<string>) {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? Object.entries(value).filter(([key]) => fields.has(key))
+    : [];
+}
+
+function selectValues(values: SettingValues, device: boolean) {
   return Object.fromEntries(
-    Object.entries(values).filter(([key]) => !isDeviceSetting(key)),
+    Object.entries(values).flatMap(([key, value]) => {
+      if (key !== rdpPreferencesKey)
+        return isDeviceSetting(key) === device ? [[key, value]] : [];
+      const picked = rdpFields(
+        value,
+        device ? rdpDeviceFields : rdpPortableFields,
+      );
+      return picked.length ? [[key, Object.fromEntries(picked)]] : [];
+    }),
   );
+}
+
+export const shareableValues = (values: SettingValues) =>
+  selectValues(values, false);
+export const deviceValues = (values: SettingValues) =>
+  selectValues(values, true);
+
+export function mergeDeviceValues(
+  portable: SettingValues,
+  device: SettingValues,
+) {
+  const values = { ...portable, ...device };
+  if (rdpPreferencesKey in portable && rdpPreferencesKey in device)
+    values[rdpPreferencesKey] = mergeSetting(
+      rdpPreferencesKey,
+      portable[rdpPreferencesKey],
+      device[rdpPreferencesKey],
+    );
+  return values;
 }
 
 export function profileId(value: unknown): value is string {
@@ -165,6 +228,7 @@ export function isRuleList(key: string) {
 }
 
 const mergedObjects = new Set([
+  rdpPreferencesKey,
   "mods.linkRules.background.v1",
   "mods.middleClickSearch.v1",
   "mods.tabLoad.v1",
@@ -216,10 +280,14 @@ export function resolveProfiles(state: ProfileState) {
         !Array.isArray(value)
       ) {
         const before = values[key];
-        values[key] = {
-          ...value,
-          ...(before && typeof before === "object" ? before : {}),
-        };
+        if (key === rdpPreferencesKey) {
+          const device = rdpFields(before, rdpDeviceFields);
+          values[key] = Object.fromEntries([
+            ...rdpFields(value, rdpPortableFields),
+            ...rdpFields(before, rdpPortableFields),
+            ...(device.length ? device : rdpFields(value, rdpDeviceFields)),
+          ]);
+        } else values[key] = mergeSetting(key, value, before ?? value);
         (sources[key] ??= []).push(profile.name);
       } else if (!Object.hasOwn(values, key)) {
         values[key] = value;

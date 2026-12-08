@@ -1,14 +1,20 @@
 import {
+  activeEditor,
+  deviceValues,
   editorParameter,
+  extraPortableKeys,
   effectiveSyncPrefix,
   initialProfiles,
   isDeviceSetting,
   isProfileKey,
   isRuleList,
+  isWebmcpMuteKey,
   maxEffectiveRules,
   newTabBackgroundKey,
   newTabLegacyKey,
   mergeSetting,
+  mergeDeviceValues,
+  rdpPreferencesKey,
   personalId,
   profileId,
   profileStateKey,
@@ -26,6 +32,7 @@ import {
 type Area = "local" | "sync";
 const lock = "browser-mods-settings-profiles";
 const chunkSize = 4500;
+const coverageKey = "mods.settingsProfiles.portableSettings.v2";
 
 export function editorProfile(
   address = (globalThis as Partial<typeof globalThis>).location?.href,
@@ -38,7 +45,7 @@ export function editorProfile(
   )
     return;
   const id = url.searchParams.get(editorParameter);
-  return profileId(id) ? id : personalId;
+  return profileId(id) ? id : activeEditor;
 }
 
 async function savedState(storage = chrome.storage) {
@@ -52,21 +59,32 @@ async function savedState(storage = chrome.storage) {
 }
 
 function profileForEditor(state: ProfileState, id: string) {
-  return id === personalId
+  const target = id === activeEditor ? targetProfile(state) : id;
+  return target === personalId
     ? state.profiles[0]
-    : state.profiles.find((profile) => profile.id === id);
+    : state.profiles.find((profile) => profile.id === target);
 }
 
 function editorValues(state: ProfileState, profile: Profile, keys: string[]) {
   const inherited = resolveProfiles(state).values;
+  const portable = shareableValues(inherited);
   return Object.fromEntries(
     keys.flatMap((key) => {
       if (Object.hasOwn(profile.values, key))
-        return [[key, mergeSetting(key, inherited[key], profile.values[key])]];
+        return [
+          [
+            key,
+            mergeSetting(
+              key,
+              key === rdpPreferencesKey ? portable[key] : inherited[key],
+              profile.values[key],
+            ),
+          ],
+        ];
       return !isRuleList(key) &&
         !isDeviceSetting(key) &&
         Object.hasOwn(inherited, key)
-        ? [[key, inherited[key]]]
+        ? [[key, key === rdpPreferencesKey ? portable[key] : inherited[key]]]
         : [];
     }),
   );
@@ -148,6 +166,13 @@ function profileEditChange(
     ...Object.keys(old?.values ?? {}),
     ...Object.keys(next?.values ?? {}),
   ]);
+  if (old?.id !== next?.id && before && after) {
+    for (const key of [
+      ...Object.keys(resolveProfiles(before).values),
+      ...Object.keys(resolveProfiles(after).values),
+    ])
+      keys.add(key);
+  }
   return [...keys].flatMap((key) => {
     const oldValue = old?.values[key],
       newValue = next?.values[key];
@@ -161,6 +186,7 @@ async function project(
   state: ProfileState,
   old: ProfileState | undefined,
   storage = chrome.storage,
+  migrated = false,
 ) {
   const now = resolveProfiles(state).values;
   for (const [key, value] of Object.entries(now)) {
@@ -195,6 +221,7 @@ async function project(
     ...updates,
     [profilesActiveKey]: true,
     [profileStateKey]: state,
+    ...(migrated || !old ? { [coverageKey]: true } : {}),
   });
 }
 
@@ -327,19 +354,58 @@ async function refreshShared(state: ProfileState, storage = chrome.storage) {
       // Each installation starts with its own Personal data. Receiving a shared
       // snapshot must never replace a local profile that has not opted in.
       if (!saved || saved.shared) {
-        const privateValues = Object.fromEntries(
-          Object.entries(saved?.values ?? {}).filter(([key]) =>
-            isDeviceSetting(key),
-          ),
-        );
         profiles.set(header, {
           ...profile,
-          values: { ...profile.values, ...privateValues },
+          values: mergeDeviceValues(
+            profile.values,
+            deviceValues(saved?.values ?? {}),
+          ),
         });
       }
     } else if (saved?.shared) profiles.set(header, { ...saved, shared: false });
   }
   return { ...state, profiles: [...profiles.values()] };
+}
+
+async function refreshProfiles(
+  previous: ProfileState,
+  storage = chrome.storage,
+) {
+  const state = await refreshShared(previous, storage);
+  if ((await storage.local.get(coverageKey))[coverageKey] === true)
+    return { state, migrated: false };
+  const local = await storage.local.get(null);
+  const added = Object.fromEntries(
+    Object.entries(local).filter(
+      ([key]) =>
+        extraPortableKeys.some((existing) => existing === key) ||
+        isWebmcpMuteKey(key),
+    ),
+  );
+  const prior = new Map(
+    previous.profiles.map((profile) => [profile.id, profile]),
+  );
+  const profiles = [];
+  for (const [index, profile] of state.profiles.entries()) {
+    const old = prior.get(profile.id);
+    const previousRdp = shareableValues(old?.values ?? {})[rdpPreferencesKey];
+    const latestRdp = profile.values[rdpPreferencesKey];
+    const values = { ...(index === 0 ? added : {}), ...profile.values };
+    if (previousRdp !== undefined)
+      values[rdpPreferencesKey] = mergeSetting(
+        rdpPreferencesKey,
+        previousRdp,
+        latestRdp ?? previousRdp,
+      );
+    if (
+      profile.shared &&
+      JSON.stringify(shareableValues(values)) !==
+        JSON.stringify(shareableValues(profile.values))
+    )
+      await publish({ ...profile, values }, storage);
+    profiles.push({ ...profile, values });
+  }
+  return { state: { ...state, profiles }, migrated: true };
 }
 
 function locked<T>(task: () => Promise<T>) {
@@ -349,16 +415,17 @@ function locked<T>(task: () => Promise<T>) {
 
 export async function readEditingProfile() {
   const state = await savedState();
-  if (state) return profileForEditor(state, editorProfile() ?? personalId);
+  if (state) return profileForEditor(state, editorProfile() ?? activeEditor);
 }
 
 export async function readProfiles() {
   return locked(async () => {
     const previous = await savedState();
-    const defaults = previous ?? (await legacy());
-    const state = await refreshShared(defaults);
-    if (!previous || JSON.stringify(previous) !== JSON.stringify(state))
-      await project(state, previous);
+    const { state, migrated } = previous
+      ? await refreshProfiles(previous)
+      : { state: await refreshShared(await legacy()), migrated: true };
+    if (migrated || JSON.stringify(previous) !== JSON.stringify(state))
+      await project(state, previous, chrome.storage, migrated);
     return state;
   });
 }
@@ -368,7 +435,9 @@ export async function changeProfiles(
 ) {
   return locked(async () => {
     const previous = await savedState();
-    const baseline = await refreshShared(previous ?? (await legacy()));
+    const { state: baseline, migrated } = previous
+      ? await refreshProfiles(previous)
+      : { state: await refreshShared(await legacy()), migrated: true };
     const state = change(baseline);
     for (const profile of state.profiles) {
       const before = baseline.profiles.find(({ id }) => id === profile.id);
@@ -378,7 +447,7 @@ export async function changeProfiles(
       )
         await publish(profile);
     }
-    await project(state, previous);
+    await project(state, previous, chrome.storage, migrated);
     return state;
   });
 }
@@ -407,16 +476,18 @@ export async function writeSettings(
     }
     if (keys.some((key) => !isProfileKey(area, key)))
       throw Error("Mixed profile and device settings.");
-    const id = edit ?? targetProfile(previous);
-    const index =
-      id === personalId
-        ? 0
-        : previous.profiles.findIndex((profile) => profile.id === id);
+    const target = profileForEditor(previous, edit ?? activeEditor);
+    const index = previous.profiles.findIndex(
+      (profile) => profile.id === target?.id,
+    );
     const original = previous.profiles[index];
     if (!original) throw Error("This settings profile is unavailable.");
-    const state = original.shared
-      ? await refreshShared(previous, storage)
-      : previous;
+    const migrationNeeded =
+      (await storage.local.get(coverageKey))[coverageKey] !== true;
+    const { state, migrated } =
+      original.shared || migrationNeeded
+        ? await refreshProfiles(previous, storage)
+        : { state: previous, migrated: false };
     const before = state.profiles[index] ?? original;
     const edits = Object.fromEntries(
       Object.entries(values).map(([key, value]) => [
@@ -440,25 +511,30 @@ export async function writeSettings(
       { ...state, profiles: state.profiles.with(index, profile) },
       previous,
       storage,
+      migrated,
     );
   });
 }
 
 export function registerSettingsProfiles() {
-  chrome.storage.sync.onChanged.addListener((changes) => {
-    if (
-      !Object.keys(changes).some((key) => key.startsWith(sharedProfilePrefix))
-    )
-      return;
+  function refresh() {
     void locked(async () => {
       const before = await savedState();
       if (!before) return;
-      const updated = await refreshShared(before);
-      if (JSON.stringify(updated) !== JSON.stringify(before))
-        await project(updated, before);
+      const { state, migrated } = await refreshProfiles(before);
+      if (migrated || JSON.stringify(state) !== JSON.stringify(before))
+        await project(state, before, chrome.storage, migrated);
     }).catch(() => {
       console.error("Browser Mods: Could not refresh shared profiles.");
     });
+  }
+  chrome.runtime.onStartup.addListener(refresh);
+  chrome.runtime.onInstalled.addListener(({ reason }) => {
+    if (reason === "update") refresh();
+  });
+  chrome.storage.sync.onChanged.addListener((changes) => {
+    if (Object.keys(changes).some((key) => key.startsWith(sharedProfilePrefix)))
+      refresh();
   });
 }
 

@@ -1,4 +1,4 @@
-export const preferenceKey = "mods.rdp.preferences";
+export { rdpPreferencesKey as preferenceKey } from "../../../core/settings-profiles/model";
 export const runPrefix = "mods.rdp.run.";
 export const downloadTimeout = 60_000;
 

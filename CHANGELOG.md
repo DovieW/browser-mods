@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.1 — 2026-12-08
+
+- Use the active override profile when editing Settings by default. Apply a synced profile on this browser in one action.
+- Sync additional portable preferences, including WebMCP, YouTube background autoplay, page performance alerts, screenshot destinations, and RDP download behavior.
+
 ## 0.12.0 — 2026-12-08
 
 - Add Settings Profiles for Personal, Work, and other configurations. Enable several profiles, choose a local override, and combine compatible rules.

@@ -12,14 +12,17 @@ export function PageObserverToggle({
   read: () => Promise<{ enabled: boolean; allowed: boolean }>;
   enable: (enabled: boolean) => Promise<void>;
 }) {
-  const [checked, setChecked] = useState<boolean>();
+  const [selection, setSelection] = useState<{
+    enabled: boolean;
+    allowed: boolean;
+  }>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
     let active = true;
     void read().then(
       ({ enabled, allowed }) => {
-        if (active) setChecked(enabled && allowed);
+        if (active) setSelection({ enabled, allowed });
       },
       () => {
         if (active) setMessage("Could not load the setting.");
@@ -30,40 +33,42 @@ export function PageObserverToggle({
     };
   }, [read]);
 
+  async function save(enabled: boolean) {
+    setBusy(true);
+    setMessage("");
+    try {
+      await enable(enabled);
+      setSelection(await read());
+      setMessage(enabled ? "Enabled for newly loaded pages." : "Disabled.");
+    } catch (reason) {
+      setMessage(
+        reason instanceof Error
+          ? reason.message
+          : "Could not update the setting.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <label className="check">
         <Checkbox
-          checked={checked ?? false}
-          disabled={busy || checked === undefined}
+          checked={selection?.enabled ?? false}
+          disabled={busy || selection === undefined}
           onCheckedChange={(value) => {
-            const enabled = value === true;
-            setBusy(true);
-            setMessage("");
-            void enable(enabled)
-              .then(
-                () => {
-                  setChecked(enabled);
-                  setMessage(
-                    enabled ? "Enabled for newly loaded pages." : "Disabled.",
-                  );
-                },
-                (reason: unknown) => {
-                  setMessage(
-                    reason instanceof Error
-                      ? reason.message
-                      : "Could not update the setting.",
-                  );
-                },
-              )
-              .finally(() => {
-                setBusy(false);
-              });
+            void save(value === true);
           }}
         />
         {label}
       </label>
       <p className="muted">{description}</p>
+      {selection?.enabled && !selection.allowed && (
+        <button type="button" disabled={busy} onClick={() => void save(true)}>
+          Allow site access
+        </button>
+      )}
       {message && <p role="status">{message}</p>}
     </>
   );

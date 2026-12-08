@@ -13,6 +13,7 @@ import { DomainWarningSettings } from "../../domain-warning/public-options";
 import {
   ProfileEditorNotice,
   ProfilesSettings,
+  useEditingProfile,
 } from "../../settings-profiles/public-options";
 import { Logs } from "./logs";
 import { PopupItems } from "./popup-items";
@@ -67,7 +68,6 @@ const devicePages = new Set<SettingsPage>([
   "Site access",
   "Logs",
   "Virtual desktops",
-  "WebMCP inspector",
 ]);
 
 const sectionIcons = {
@@ -86,6 +86,7 @@ export function Options({
   setNotice,
   actions: allActions,
 }: OptionsProps) {
+  const editing = useEditingProfile();
   const [route, setRoute] = useState(() =>
     optionsRoute(
       location.hash ||
@@ -358,7 +359,7 @@ export function Options({
             );
           })}
         </nav>
-        <main ref={content}>
+        <main key={editing?.id} ref={content}>
           {query.trim() ? (
             <section aria-label="Settings results">
               {matchingSettings.map((entry) => (
@@ -387,7 +388,9 @@ export function Options({
               {page === "Profiles" ? (
                 <ProfilesSettings />
               ) : (
-                !devicePages.has(page) && <ProfileEditorNotice />
+                !devicePages.has(page) && (
+                  <ProfileEditorNotice profile={editing} />
+                )
               )}
               {page === "Toolbar popup" && (
                 <PopupItems

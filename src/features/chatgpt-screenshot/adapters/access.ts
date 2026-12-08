@@ -43,7 +43,10 @@ export async function allowBrowserKeyboard() {
 }
 
 export async function desktopSelected() {
-  return (await chrome.storage.local.get(desktopKey))[desktopKey] === true;
+  return (
+    (await readSettings("local", desktopKey, editorProfile()))[desktopKey] ===
+    true
+  );
 }
 
 export async function selectDesktop(enabled: boolean) {
@@ -63,13 +66,16 @@ export async function selectDesktop(enabled: boolean) {
     }
     if (!status.canCompare) throw Error("Update the desktop helper to 0.4.1.");
   }
-  await chrome.storage.local.set({ [desktopKey]: enabled });
+  await writeSettings("local", { [desktopKey]: enabled });
 }
 
 export const terminalKey = "mods.chatgptScreenshot.terminal";
 
 export async function terminalSelected() {
-  return (await chrome.storage.local.get(terminalKey))[terminalKey] === true;
+  return (
+    (await readSettings("local", terminalKey, editorProfile()))[terminalKey] ===
+    true
+  );
 }
 
 export async function selectTerminal(enabled: boolean) {
@@ -83,5 +89,5 @@ export async function selectTerminal(enabled: boolean) {
         "Terminal paste requires desktop helper 0.4.5 and the keyboard input service on Kubuntu.",
       );
   }
-  await chrome.storage.local.set({ [terminalKey]: enabled });
+  await writeSettings("local", { [terminalKey]: enabled });
 }

@@ -7,7 +7,7 @@ import { Input } from "../../../ui/input";
 import { Checkbox } from "../../../ui/checkbox";
 import { profileOptions, profileSources } from "../adapters/options";
 
-export function ProfileEditorNotice() {
+export function useEditingProfile() {
   const [profile, setProfile] = useState<Profile>();
   useEffect(() => {
     let active = true;
@@ -28,10 +28,19 @@ export function ProfileEditorNotice() {
       dispose();
     };
   }, []);
+  return profile;
+}
+
+export function ProfileEditorNotice({
+  profile,
+}: {
+  profile: Profile | undefined;
+}) {
   if (!profile) return null;
   return (
     <p className="muted profile-context">
       Editing <strong>{profile.name}</strong> ·{" "}
+      {profile.shared ? "Chrome Sync" : "Device only"} ·{" "}
       <a href="#Profiles">Manage profiles</a>
     </p>
   );
@@ -98,7 +107,8 @@ export function ProfilesSettings() {
       <p>
         Choose which profiles apply in this browser. The override wins
         conflicts, then the remaining enabled profiles apply in the order shown.
-        Use Edit to set what belongs to each profile.
+        Use Edit to change a specific profile. Use Apply on this browser to
+        enable a synced profile and give it priority here.
       </p>
       <form
         aria-labelledby="create-profile"
@@ -193,6 +203,16 @@ export function ProfilesSettings() {
                     </label>
                   </div>
                   <div className="settings-actions">
+                    {profile.shared && state.override !== profile.id && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void act(() => profileOptions.applyHere(profile.id))
+                        }
+                      >
+                        Apply {profile.name} on this browser
+                      </button>
+                    )}
                     <a href={profileOptions.url(profile.id)}>
                       Edit {profile.name}
                     </a>

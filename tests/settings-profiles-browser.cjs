@@ -11,6 +11,10 @@ const pinKey = "mods.pinRules.v1";
 const syncedPrefix = "mods.sharedProfile.v1.";
 const preferenceKey = "tabSwitchingV1-pauseMs";
 const privateKey = "mods.rdp.preferences";
+const observerKey = "mods.pageObserver.youtube-autoplay";
+const coverageKey = "mods.settingsProfiles.portableSettings.v2";
+const popupItems = "mods.ui.v1.popupItems";
+const popupModes = "mods.ui.v1.popupModes";
 const legacyRuleId = "11111111-1111-4111-8111-111111111111";
 
 async function until(read, expected) {
@@ -232,7 +236,38 @@ async function until(read, expected) {
       "base64",
     ).toString("utf8");
     assert.equal(snapshot.includes("private@example.test"), false);
-    assert.equal(Object.hasOwn(JSON.parse(snapshot).values, privateKey), false);
+    assert.deepEqual(JSON.parse(snapshot).values[privateKey], {
+      enabled: false,
+    });
+
+    // Upgrade a browser where the observer preferences had not been collected.
+    await options.evaluate(
+      async ({ coverageKey, observerKey }) => {
+        await chrome.storage.local.remove(coverageKey);
+        await chrome.storage.local.set({
+          [observerKey]: true,
+          "mods.webmcp.muted.example.test": true,
+        });
+      },
+      { coverageKey, observerKey },
+    );
+    await options.reload();
+    await until(
+      getState,
+      ({ profiles }) => profiles[0].values[observerKey] === true,
+    );
+    const migrated = await getShared();
+    const migratedSnapshot = JSON.parse(
+      Buffer.from(
+        migrated[syncedPrefix + personal + ".0"].chunk,
+        "base64",
+      ).toString("utf8"),
+    );
+    assert.equal(migratedSnapshot.values[observerKey], true);
+    assert.equal(
+      migratedSnapshot.values["mods.webmcp.muted.example.test"],
+      true,
+    );
 
     // Simulate a Chrome Sync delivery and a new receiver with an independent
     // device selection. Header-only delivery must leave a working state.
@@ -265,7 +300,13 @@ async function until(read, expected) {
             shared: true,
             values: {
               [preferenceKey]: 500,
-              [privateKey]: { portal: { account: "discard@example.test" } },
+              [privateKey]: {
+                portal: { account: "discard@example.test" },
+                autoDownload: false,
+              },
+              [popupItems]: ["screenshot-tools", "copy-url"],
+              [popupModes]: { "screenshot-tools": "expanded" },
+              "mods.pageObserver.webmcp": true,
             },
           }),
         ).toString("base64"),
@@ -276,12 +317,9 @@ async function until(read, expected) {
     );
     assert.deepEqual(state.enabled, [personal, work]);
     assert.equal(state.override, work);
-    assert.equal(
-      Object.hasOwn(
-        state.profiles.find(({ id }) => id === peer).values,
-        privateKey,
-      ),
-      false,
+    assert.deepEqual(
+      state.profiles.find(({ id }) => id === peer).values[privateKey],
+      { autoDownload: false },
     );
     await options.getByRole("checkbox", { name: "Enable Work" }).click();
     await until(getState, ({ enabled }) => !enabled.includes(work));
@@ -308,6 +346,54 @@ async function until(read, expected) {
     await options.getByLabel("Profile file").setInputFiles(file);
     await options.getByRole("link", { name: "Edit Personal (2)" }).waitFor();
     assert.equal((await getState()).enabled.length, 1);
+    await options
+      .getByRole("button", { name: "Apply Other browser on this browser" })
+      .click();
+    await until(getState, ({ override }) => override === peer);
+    const popup = await context.newPage();
+    await popup.goto(optionsUrl.replace("options.html", "popup.html"));
+    await popup
+      .locator('[data-popup-item="screenshot-tools"] .mini-screenshot')
+      .waitFor();
+    await options.goto(optionsUrl + "#Toolbar%20popup");
+    await options
+      .getByText("Editing")
+      .filter({ hasText: "Other browser" })
+      .last()
+      .waitFor();
+    await options
+      .getByRole("combobox", { name: "Screenshots presentation" })
+      .click();
+    await options.getByRole("option", { name: "Compact", exact: true }).click();
+    await until(
+      getState,
+      ({ profiles }) =>
+        profiles.find(({ id }) => id === peer).values[popupModes][
+          "screenshot-tools"
+        ] === "compact",
+    );
+    await popup
+      .locator('[data-popup-item="screenshot-tools"] .mini-screenshot')
+      .waitFor({ state: "detached" });
+    const peerSnapshot = JSON.parse(
+      Buffer.from(
+        (await getShared())[peerHeader + ".0"].chunk,
+        "base64",
+      ).toString("utf8"),
+    );
+    assert.deepEqual(peerSnapshot.values[popupItems], [
+      "screenshot-tools",
+      "copy-url",
+    ]);
+    assert.equal(
+      peerSnapshot.values[popupModes]["screenshot-tools"],
+      "compact",
+    );
+    await options.goto(optionsUrl + "#Profiles");
+    await options
+      .getByRole("checkbox", { name: "Enable Other browser" })
+      .click();
+    await until(getState, ({ enabled }) => !enabled.includes(peer));
     if (process.env.MODS_PROFILES_SCREENSHOT) {
       await options.setViewportSize({ width: 450, height: 860 });
       await options.screenshot({

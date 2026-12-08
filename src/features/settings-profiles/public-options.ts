@@ -1,1 +1,5 @@
-export { ProfileEditorNotice, ProfilesSettings } from "./ui/settings";
+export {
+  ProfileEditorNotice,
+  ProfilesSettings,
+  useEditingProfile,
+} from "./ui/settings";

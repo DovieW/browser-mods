@@ -1,3 +1,4 @@
+import { webmcpMutePrefix } from "../../../core/settings-profiles/model";
 import { succeeded } from "../../../contracts/action-messages";
 import { pageNotice } from "../../../ui/page-notice";
 import {
@@ -12,7 +13,7 @@ export function startWebmcpNotice() {
   if (chrome.extension.inIncognitoContext) return;
   const lifecycle = new AbortController();
   const { signal } = lifecycle;
-  const muteKey = `mods.webmcp.muted.${location.hostname}`;
+  const muteKey = webmcpMutePrefix + location.hostname;
   let tools: ToolMetadata = [];
   let muted = true;
   let dismissed = false;
@@ -46,7 +47,11 @@ export function startWebmcpNotice() {
           {
             label: "Never show again",
             run: async () => {
-              await chrome.storage.local.set({ [muteKey]: true });
+              const response: unknown = await chrome.runtime.sendMessage({
+                type: "mods.webmcp.muteSite",
+              });
+              if (!succeeded(response))
+                throw Error("Could not save this WebMCP exception.");
               muted = true;
               dismiss();
             },
@@ -103,16 +108,28 @@ export function startWebmcpNotice() {
       send(tools);
     return false;
   }
+  let muteChanged = false;
+  function changed(changes: Record<string, chrome.storage.StorageChange>) {
+    if (!(muteKey in changes)) return;
+    muteChanged = true;
+    muted = changes[muteKey]?.newValue === true;
+    if (muted) {
+      notice?.();
+      notice = undefined;
+    } else render();
+  }
   function dispose() {
     lifecycle.abort();
     clearTimeout(updateTimer);
     dismiss();
     chrome.runtime.onMessage.removeListener(read);
+    chrome.storage.local.onChanged.removeListener(changed);
     unwatch();
     window.postMessage(`${webmcpBridge}:close`, location.origin);
   }
   const unwatch = webmcp.onDisabled(dispose);
   chrome.runtime.onMessage.addListener(read);
+  chrome.storage.local.onChanged.addListener(changed);
   window.addEventListener("message", receive, { signal });
   window.addEventListener(
     "pagehide",
@@ -124,7 +141,7 @@ export function startWebmcpNotice() {
   document.addEventListener("visibilitychange", render, { signal });
   void chrome.storage.local.get(muteKey).then((data) => {
     if (signal.aborted) return;
-    muted = data[muteKey] === true;
+    if (!muteChanged) muted = data[muteKey] === true;
     request();
     render();
   }, dispose);

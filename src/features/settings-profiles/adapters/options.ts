@@ -96,6 +96,16 @@ export const profileOptions = {
       override: id && state.enabled.includes(id) ? id : null,
     }));
   },
+  applyHere(id: string) {
+    return changeProfiles((state) => {
+      if (!state.profiles.some((profile) => profile.id === id)) return state;
+      return {
+        ...state,
+        enabled: [...new Set([...state.enabled, id])],
+        override: id,
+      };
+    });
+  },
   move(id: string, offset: -1 | 1) {
     return changeProfiles((state) => {
       const place = state.enabled.indexOf(id);

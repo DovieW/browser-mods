@@ -1,3 +1,10 @@
+import {
+  isWebmcpMuteKey,
+  webmcpMutePrefix,
+} from "../../../core/settings-profiles/model";
+import { writeSettings } from "../../../platform/storage/settings-profiles";
+import { webmcp } from "./settings";
+
 export function registerWebmcpPanel() {
   chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
     if (
@@ -8,10 +15,32 @@ export function registerWebmcpPanel() {
       !/^https?:/.test(sender.url ?? "") ||
       !message ||
       typeof message !== "object" ||
-      !("type" in message) ||
-      message.type !== "mods.webmcp.openPanel"
+      !("type" in message)
     )
       return false;
+    if (message.type === "mods.webmcp.muteSite") {
+      const page = URL.parse(sender.url ?? "");
+      const key = webmcpMutePrefix + (page?.hostname ?? "");
+      if (!page || sender.origin !== page.origin || !isWebmcpMuteKey(key))
+        return false;
+      void webmcp
+        .read()
+        .then(async ({ enabled, allowed }) => {
+          if (!enabled || !allowed) return false;
+          await writeSettings("local", { [key]: true });
+          return true;
+        })
+        .then(
+          (ok) => {
+            respond({ ok });
+          },
+          () => {
+            respond({ ok: false });
+          },
+        );
+      return true;
+    }
+    if (message.type !== "mods.webmcp.openPanel") return false;
     // Submit both calls in order while the notice click's gesture is active.
     const tabId = sender.tab.id;
     void Promise.all([
