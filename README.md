@@ -197,7 +197,7 @@ The optional [desktop helper](native/shortcut-helper/README.md) checks for an ex
 
 ## Release packaging
 
-Run `npm run package` to create `/tmp/simple-shortcuts-release-<version>/simple-shortcuts-v<version>.zip`. It requires the `zip` command and includes only runtime files, icons, the license, README, and changelog. To choose another output directory, use `npm run package -- /path/to/output`.
+Run `npm run package` to create `/tmp/browser-mods-release-<version>/browser-mods-v<version>.zip`. It requires the `zip` command. The archive contains the built extension with `manifest.json` at its root and uses the signed Browser Mods ID. To choose another output directory, use `npm run package -- /path/to/output`.
 
 To verify the extracted ZIP instead of the source directory, run `SHORTCUTS_TEST_EXTENSION=/path/to/extracted npm run test:browser`. Test fixtures still use disposable profiles and local pages.
 

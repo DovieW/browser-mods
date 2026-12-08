@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.11.3 — 2026-12-08
+
+- Pin the GitHub release ZIP to the signed Browser Mods extension ID so ZIP installs use the same identity across machines.
+
 ## 0.11.2 — 2026-12-06
 
 - Copy or download the current ChatGPT conversation as Markdown from the command palette or an assigned shortcut. The export collects off-screen messages and preserves formatting, then restores the conversation’s scroll position.
