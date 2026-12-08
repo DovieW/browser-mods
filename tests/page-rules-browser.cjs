@@ -310,6 +310,8 @@ async function select(page, name, value) {
       1,
     );
     let openaiCalls = 0;
+    let finishCanceledRequest;
+    let waitForCancel = false;
     const mockOpenAI = "https://api.openai.com/v1/responses";
     await context.route(mockOpenAI, async (route) => {
       openaiCalls++;
@@ -322,7 +324,23 @@ async function select(page, name, value) {
       assert.equal(body.reasoning.effort, "low");
       assert.equal(body.service_tier, "default");
       assert.equal(body.store, false);
-      assert.match(body.input, /script.onload/);
+      if (body.input.startsWith("inline"))
+        assert.match(body.input, /script.onload/);
+      else assert.match(body.input, /^external JavaScript/);
+      if (body.input.includes("dataset.optional")) {
+        if (waitForCancel) {
+          await new Promise((resolve) => {
+            finishCanceledRequest = resolve;
+          });
+          await route.abort().catch(() => {});
+          return;
+        }
+        await route.fulfill({
+          status: 429,
+          json: { error: { message: "Fixture quota limit" } },
+        });
+        return;
+      }
       await route.fulfill({
         json: {
           status: "completed",
@@ -361,6 +379,53 @@ async function select(page, name, value) {
         throw error;
       });
     assert.equal(openaiCalls, 1);
+    const allCount =
+      1 +
+      (await scripts
+        .getByRole("list", { name: "External scripts" })
+        .getByRole("listitem")
+        .count());
+    await scripts
+      .getByRole("searchbox", { name: "Filter scripts" })
+      .fill("no matching fixture");
+    await scripts
+      .getByRole("button", { name: "Explain all", exact: true })
+      .click();
+    const review = inspector.getByRole("dialog", {
+      name: "Review script analysis",
+    });
+    await review
+      .getByText(`up to ${allCount} AI requests`, { exact: false })
+      .waitFor();
+    await review.getByRole("button", { name: "Explain with AI" }).click();
+    await scripts
+      .getByText(`${allCount} of ${allCount} scripts processed`, {
+        exact: true,
+      })
+      .waitFor();
+    await scripts
+      .getByRole("searchbox", { name: "Filter scripts" })
+      .fill("optional.js");
+    await scripts
+      .getByRole("alert")
+      .filter({ hasText: "reached its rate or quota limit" })
+      .waitFor();
+    assert.ok(openaiCalls > 1);
+    waitForCancel = true;
+    await scripts
+      .getByRole("list", { name: "External scripts" })
+      .getByRole("button", { name: "Explain with AI" })
+      .click();
+    const deadline = Date.now() + 5000;
+    while (!finishCanceledRequest && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.ok(finishCanceledRequest);
+    await scripts.getByRole("button", { name: "Cancel analysis" }).click();
+    finishCanceledRequest();
+    await scripts
+      .getByText("Script analysis stopped.", { exact: true })
+      .waitFor();
+    await scripts.getByRole("searchbox", { name: "Filter scripts" }).clear();
     await context.unroute(mockOpenAI);
     await prefs.locator("summary").click();
     assert.equal(
@@ -389,7 +454,9 @@ async function select(page, name, value) {
     await inspector.setViewportSize({ width: 390, height: 844 });
     await filter.fill("optional.js?build=5");
     const rows = scripts.getByRole("list", { name: "External scripts" });
-    assert.equal(await rows.getByRole("listitem").count(), 1);
+    assert.equal(await rows.locator(":scope > li").count(), 1);
+    const openDetails = rows.locator("details[open] summary");
+    if (await openDetails.count()) await openDetails.click();
     const block = scripts.getByRole("button", {
       name: `Block ${optionalUrl}`,
       exact: true,
@@ -433,6 +500,15 @@ async function select(page, name, value) {
     const reloaded = source.waitForEvent("load");
     await scripts.getByRole("button", { name: "Reload tab" }).click();
     await reloaded;
+    const staleRow = scripts
+      .getByRole("list", { name: "External scripts" })
+      .locator(":scope > li")
+      .first();
+    const staleDetails = staleRow.locator("details");
+    if ((await staleDetails.getAttribute("open")) === null)
+      await staleDetails.locator("summary").click();
+    await staleRow.getByRole("button", { name: "Analyze locally" }).click();
+    await staleRow.getByRole("alert").waitFor();
     assert.equal(
       hits.filter((url) => url === "/module-chunk").length,
       moduleHits,
