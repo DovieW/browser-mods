@@ -173,26 +173,8 @@ export function PageRulesSettings({
     }
   };
 
-  return (
-    <section
-      className="workflow-settings"
-      id="page-rules"
-      tabIndex={-1}
-      aria-label="Manage page rules"
-    >
-      {inspecting &&
-        (source && httpUrl(source.url) ? (
-          <ScriptInspector
-            key={`${source.id}:${source.url}`}
-            source={source}
-            cacheRevision={cacheRevision}
-            activeRules={settings?.active}
-          />
-        ) : (
-          <p className="muted" id="page-scripts" tabIndex={-1}>
-            Open Page scripts from the Browser Mods toolbar on a website.
-          </p>
-        ))}
+  const ruleEditor = (
+    <>
       <p>
         Control which sites open, which images load, and which scripts or
         elements appear.
@@ -507,6 +489,37 @@ export function PageRulesSettings({
             ))}
         </div>
       </fieldset>
+    </>
+  );
+
+  return (
+    <section
+      className="workflow-settings"
+      id="page-rules"
+      tabIndex={-1}
+      aria-label="Manage page rules"
+    >
+      {inspecting &&
+        (source && httpUrl(source.url) ? (
+          <ScriptInspector
+            key={`${source.id}:${source.url}`}
+            source={source}
+            cacheRevision={cacheRevision}
+            activeRules={settings?.active}
+          />
+        ) : (
+          <p className="muted" id="page-scripts" tabIndex={-1}>
+            Open Page scripts from the Browser Mods toolbar on a website.
+          </p>
+        ))}
+      {inspecting && source && httpUrl(source.url) ? (
+        <details className="settings-disclosure">
+          <summary>Manage page rules</summary>
+          {ruleEditor}
+        </details>
+      ) : (
+        ruleEditor
+      )}
     </section>
   );
 }

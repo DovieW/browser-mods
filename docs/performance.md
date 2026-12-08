@@ -252,3 +252,9 @@ In a mocked 500-tab workload with 50 matching tabs in the test browsing
 mode, 20 bulk runs used one tab query each. The median was 0.65 ms and p95
 was 1.84 ms, excluding Chrome’s IPC and tab-strip UI. Warm events with no
 rules enabled for the trigger perform no pin-specific Chrome calls.
+
+### Page scripts inspection, 0.12.8
+
+The inspector searches the bounded scan in memory, renders twelve results per page, and mounts one expanded analysis. It uses Redact, the shared search input, and local text formatting. Pagination bounds the rendered list without a virtualization or Markdown dependency. Opening a row and filtering the list perform no browser scan, network request, or storage write. The change adds no permission or background activity.
+
+In packaged Chromium 153.0.8010.12 on the Kubuntu IdeaPad at 1280 × 900, the same long fixture answer with its fingerprint visible used a 1,646 CSS-pixel row in 0.12.7. Its metadata column measured zero pixels wide. In 0.12.8 the row used 556 pixels and the fingerprint had 812 pixels of width. These are single layout measurements. The browser fixture also checks a 390-pixel viewport, batch results across pages, and keyboard access. AI responses in the fixture come from a local mock.

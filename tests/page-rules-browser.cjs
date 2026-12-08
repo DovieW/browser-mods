@@ -45,7 +45,12 @@ async function select(page, name, value) {
               {
                 finish_reason: "stop",
                 message: {
-                  content: "Loads an optional script and removes the element.",
+                  content:
+                    "**Purpose:** Loads an optional script and removes the element.\n\n**Evidence:** " +
+                    "Reads saved preferences and updates sidebar settings. ".repeat(
+                      12,
+                    ) +
+                    "\n\n**Uncertainty:** Source attribution is uncertain.",
                 },
               },
             ],
@@ -58,7 +63,11 @@ async function select(page, name, value) {
       response.setHeader("Content-Type", "text/javascript");
       return response.end('document.body.dataset.external = "loaded"');
     }
-    if (request.url === "/module-chunk" || request.url === "/preloaded.mjs") {
+    if (
+      request.url.startsWith("/library-") ||
+      request.url === "/module-chunk" ||
+      request.url === "/preloaded.mjs"
+    ) {
       response.setHeader("Content-Type", "text/javascript");
       return response.end("export const ready = true;");
     }
@@ -76,6 +85,7 @@ async function select(page, name, value) {
     const picker = request.url.startsWith("/script-picker")
       ? `<link rel="modulepreload" href="/module-chunk">
         <link rel="preload" as="script" href="/preloaded.mjs" onload="this.remove()">
+        ${Array.from({ length: 9 }, (_, i) => `<script src="/library-${i}.js"></script>`).join("")}
         <script src="${origin}/keep.js"></script>
         <script>
           const script = document.createElement("script");
@@ -279,8 +289,23 @@ async function select(page, name, value) {
       clickPopup("Page scripts"),
     ]);
     const scripts = inspector.getByRole("region", { name: "Page scripts" });
-    await scripts.getByText("Inline scripts (1)", { exact: true }).click();
-    const inline = scripts.getByRole("list", { name: "Inline scripts" });
+    const rows = scripts.getByRole("list", { name: "Scripts" });
+    const filter = scripts.getByRole("searchbox", { name: "Filter scripts" });
+    const inline = rows
+      .getByRole("listitem")
+      .filter({
+        has: inspector.getByRole("button", { name: /^Inline script/ }),
+      })
+      .first();
+    await scripts.getByRole("button", { name: "Next", exact: true }).click();
+    assert.ok((await rows.locator(":scope > li").count()) < 12);
+    await scripts
+      .getByRole("button", { name: "Previous", exact: true })
+      .click();
+    await scripts.getByRole("button", { name: /^Inline 1$/ }).click();
+    const toggle = inline.locator("button[aria-expanded]");
+    await toggle.press("Enter");
+    await inline.getByText("Source details", { exact: true }).click();
     await inline.getByText(/^SHA-256 [a-f0-9]{64}$/).waitFor();
     await options.goto(
       `chrome-extension://${new URL(worker.url()).host}/options.html#AI%20provider`,
@@ -322,19 +347,17 @@ async function select(page, name, value) {
         path: path.join(folder, "ai-provider-dropdown.png"),
       });
     await options.keyboard.press("Escape");
-    await tier.evaluate((element) => {
-      if (element !== document.activeElement)
-        throw new Error("Focus did not return to the tier dropdown");
-    });
+    await options.waitForFunction(
+      (el) => el === document.activeElement,
+      await tier.elementHandle(),
+    );
+    assert.ok(await tier.evaluate((el) => el === document.activeElement));
     await prefs.getByLabel("API base URL").fill(base + "/mock/v1");
     await prefs.getByLabel("Custom model ID").fill("fixture-model");
     await prefs.getByRole("button", { name: "Save provider" }).click();
     await prefs.getByText("Provider settings saved.").waitFor();
-    await scripts
-      .getByText(/AI explanations send the selected script code to 127.0.0.1/)
-      .waitFor();
+    await scripts.getByRole("link", { name: /^127\.0\.0\.1:\d+$/ }).waitFor();
     await inspector.bringToFront();
-    await inline.getByText("Details", { exact: true }).click();
     await inline.getByRole("button", { name: "Analyze locally" }).click();
     await inline
       .getByText(
@@ -344,6 +367,7 @@ async function select(page, name, value) {
     assert.ok(!hits.includes("/mock/v1/chat/completions"));
     await inline.getByRole("button", { name: "Explain with AI" }).click();
     await inline
+      .locator(".script-answer")
       .getByText("Loads an optional script and removes the element.", {
         exact: false,
       })
@@ -354,6 +378,32 @@ async function select(page, name, value) {
       hits.filter((hit) => hit === "/mock/v1/chat/completions").length,
       1,
     );
+    await inline.getByText("Purpose", { exact: true }).waitFor();
+    await inline.getByText("Evidence", { exact: true }).waitFor();
+    assert.ok(!(await inline.innerText()).includes("**"));
+    const layout = await inline.evaluate((row) => ({
+      fingerprintWidth: row.querySelector(".script-source p").clientWidth,
+      rowHeight: row.clientHeight,
+    }));
+    assert.ok(layout.fingerprintWidth > 220);
+    console.log("Expanded script layout", layout);
+    if (folder)
+      await scripts.screenshot({
+        path: path.join(folder, "script-answer.png"),
+      });
+    await inspector.setViewportSize({ width: 390, height: 844 });
+    assert.ok(
+      await inline.evaluate((row) => row.scrollWidth <= row.clientWidth),
+    );
+    if (folder)
+      await scripts.screenshot({
+        path: path.join(folder, "script-answer-narrow.png"),
+      });
+    await inspector.setViewportSize({ width: 1280, height: 900 });
+    await filter.fill("sidebar settings");
+    assert.equal(await rows.locator(":scope > li").count(), 1);
+    await filter.clear();
+    await scripts.getByRole("button", { name: /^All \d+$/ }).click();
     let openaiCalls = 0;
     let finishCanceledRequest;
     let waitForCancel = false;
@@ -414,16 +464,11 @@ async function select(page, name, value) {
       .fill("fixture-openai-key");
     await prefs.getByRole("button", { name: "Save API key" }).click();
     await prefs.getByText("API key saved.", { exact: true }).waitFor();
-    await scripts
-      .getByText(
-        /AI explanations send the selected script code to api.openai.com/,
-      )
-      .waitFor();
+    await scripts.getByText("api.openai.com").waitFor();
     await inspector.bringToFront();
-    if ((await inline.locator("details").getAttribute("open")) === null)
-      await inline.getByText("Details", { exact: true }).click();
     await inline.getByRole("button", { name: "Explain with AI" }).click();
     await inline
+      .locator(".script-answer")
       .getByText("Official-provider fixture explanation.", { exact: false })
       .waitFor()
       .catch(async (error) => {
@@ -431,12 +476,11 @@ async function select(page, name, value) {
         throw error;
       });
     assert.equal(openaiCalls, 1);
-    const allCount =
-      1 +
-      (await scripts
-        .getByRole("list", { name: "External scripts" })
-        .getByRole("listitem")
-        .count());
+    const allCount = Number(
+      (
+        await scripts.getByRole("button", { name: /^All \d+$/ }).innerText()
+      ).match(/\d+/)[0],
+    );
     await scripts
       .getByRole("searchbox", { name: "Filter scripts" })
       .fill("no matching fixture");
@@ -451,13 +495,17 @@ async function select(page, name, value) {
       .waitFor();
     await review.getByRole("button", { name: "Explain with AI" }).click();
     await scripts
-      .getByText(`${allCount} of ${allCount} scripts processed`, {
+      .getByText(`${allCount - 1} explained · 1 failed`, {
         exact: true,
       })
       .waitFor();
     await scripts
       .getByRole("searchbox", { name: "Filter scripts" })
       .fill("optional.js");
+    await rows
+      .locator("button[aria-expanded=false]")
+      .filter({ hasText: "optional.js" })
+      .click();
     await scripts
       .getByRole("alert")
       .filter({ hasText: "reached its rate or quota limit" })
@@ -465,7 +513,7 @@ async function select(page, name, value) {
     assert.ok(openaiCalls > 1);
     waitForCancel = true;
     await scripts
-      .getByRole("list", { name: "External scripts" })
+      .getByRole("list", { name: "Scripts" })
       .getByRole("button", { name: "Explain with AI" })
       .click();
     const deadline = Date.now() + 5000;
@@ -487,33 +535,34 @@ async function select(page, name, value) {
       await inline.screenshot({
         path: path.join(folder, "inline-scripts.png"),
       });
-    await scripts.getByText("Inline scripts (1)", { exact: true }).click();
-    for (const script of ["module-chunk", "preloaded.mjs"])
+    for (const script of ["module-chunk", "preloaded.mjs"]) {
+      await filter.fill(script);
+      await rows.locator("button[aria-expanded]").click();
       await scripts
         .getByRole("button", { name: `Block ${base}/${script}`, exact: true })
         .waitFor();
+    }
     const origin = `http://localhost:${server.address().port}`;
     const optionalUrl = origin + "/optional.js?build=5";
+    await filter.fill(origin + "/script.js");
+    await rows.locator("button[aria-expanded]").click();
     await scripts
       .getByRole("button", { name: `Blocked ${origin}/script.js` })
       .waitFor();
-    const filter = scripts.getByRole("searchbox", { name: "Filter scripts" });
+    await filter.clear();
     if (folder)
       await inspector.screenshot({
         path: path.join(folder, "page-scripts.png"),
       });
     await inspector.setViewportSize({ width: 390, height: 844 });
     await filter.fill("optional.js?build=5");
-    const rows = scripts.getByRole("list", { name: "External scripts" });
     assert.equal(await rows.locator(":scope > li").count(), 1);
-    const openDetails = rows.locator("details[open] summary");
-    if (await openDetails.count()) await openDetails.click();
+    await rows.locator("button[aria-expanded]").press("Enter");
     const block = scripts.getByRole("button", {
       name: `Block ${optionalUrl}`,
       exact: true,
     });
-    await filter.press("Tab");
-    await rows.getByText("Details", { exact: true }).press("Tab");
+    await rows.getByText("Source details", { exact: true }).press("Tab");
     assert(await block.evaluate((button) => button === document.activeElement));
     await block.press("Enter");
     await scripts
@@ -535,6 +584,7 @@ async function select(page, name, value) {
       });
 
     await filter.fill("module-chunk");
+    await rows.locator("button[aria-expanded]").click();
     await scripts
       .getByRole("button", { name: `Block ${base}/module-chunk`, exact: true })
       .click();
@@ -552,12 +602,10 @@ async function select(page, name, value) {
     await scripts.getByRole("button", { name: "Reload tab" }).click();
     await reloaded;
     const staleRow = scripts
-      .getByRole("list", { name: "External scripts" })
+      .getByRole("list", { name: "Scripts" })
       .locator(":scope > li")
       .first();
-    const staleDetails = staleRow.locator("details");
-    if ((await staleDetails.getAttribute("open")) === null)
-      await staleDetails.locator("summary").click();
+    await staleRow.locator("button[aria-expanded=false]").click();
     await staleRow.getByRole("button", { name: "Analyze locally" }).click();
     await staleRow.getByRole("alert").waitFor();
     assert.equal(
@@ -579,6 +627,7 @@ async function select(page, name, value) {
     await allowed.goto(origin + "/script-picker");
     await allowed.locator('body[data-optional="loaded"]').waitFor();
 
+    await inspector.getByText("Manage page rules", { exact: true }).click();
     const rule = inspector
       .locator(".custom-row")
       .filter({ hasText: "Block an external script · 127.0.0.1" })

@@ -1204,30 +1204,190 @@ button.workspace-icon-button {
   outline: none;
 }
 
-.script-inspector .field {
-  max-inline-size: 30rem;
+.script-heading,
+.script-tools,
+.script-batch,
+.script-block,
+.script-pages {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-
-.script-results {
-  max-block-size: min(45vh, 26rem);
-  overflow: auto;
-  padding: 3px 5px;
+.script-heading,
+.script-tools {
+  justify-content: space-between;
 }
-
-.workflow-settings .script-results .custom-row {
-  grid-template-columns: minmax(0, 1fr) auto;
+.script-heading {
+  margin-bottom: 14px;
 }
-
-.script-results small {
-  display: block;
-  margin-block-start: 2px;
+.script-heading h2 {
+  margin: 0;
 }
-
-.script-results button[aria-disabled="true"] {
+.script-heading .settings-actions,
+.script-body .settings-actions {
+  margin: 0;
+}
+.script-tools {
+  padding-block: 10px;
+  border-top: 1px solid var(--workspace-border);
+}
+.script-kinds {
+  display: inline-flex;
+  gap: 2px;
+}
+.script-kinds button {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 4px 7px;
+}
+.script-kinds button[aria-pressed="true"] {
+  background: var(--workspace-hover);
+  border-color: var(--workspace-border);
+  color: var(--workspace-accent);
+}
+.script-kinds span {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9em;
+}
+.script-search {
+  position: relative;
+  flex: 1 1 13rem;
+  max-width: 26rem;
+}
+.script-search svg {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
   color: var(--workspace-muted);
-  cursor: default;
+  pointer-events: none;
 }
-
+.script-search input[type="search"] {
+  width: 100%;
+  padding-inline-start: 30px;
+}
+.script-batch {
+  padding-bottom: 10px;
+}
+.script-batch [role="status"] {
+  margin-inline-start: auto;
+}
+.script-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--workspace-border);
+}
+.script-item {
+  border-bottom: 1px solid var(--workspace-border);
+  min-width: 0;
+}
+.script-toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  border: 0;
+  text-align: start;
+  padding: 6px 8px;
+  background: transparent;
+}
+.script-toggle:hover,
+.script-item.is-open > .script-toggle {
+  background: var(--workspace-hover);
+}
+.script-toggle svg,
+.script-state {
+  color: var(--workspace-muted);
+}
+.script-identity {
+  min-width: 0;
+}
+.script-identity > * {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.script-identity strong {
+  font-weight: 600;
+}
+.script-item.is-open .script-chevron {
+  transform: rotate(90deg);
+}
+.script-state {
+  font-size: 11px;
+}
+.script-item .script-state.error {
+  color: var(--mods-danger, #ff9492);
+}
+.script-body {
+  border-inline-start: 2px solid var(--workspace-accent);
+  margin: 5px 0 9px 14px;
+  padding: 3px 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.script-origin {
+  margin: 0 0 7px;
+  color: var(--workspace-muted);
+}
+.script-answer,
+.script-facts {
+  max-width: 78ch;
+  margin-block: 12px;
+}
+.script-answer h4,
+.script-facts h4 {
+  font-size: 13px;
+  margin: 0 0 5px;
+}
+.script-answer > div {
+  margin-block: 6px;
+}
+.script-answer strong {
+  color: var(--workspace-muted);
+  font-size: 12px;
+}
+.script-answer p {
+  white-space: pre-line;
+  margin: 1px 0;
+}
+.script-facts ul {
+  padding-inline-start: 18px;
+  margin: 3px 0;
+}
+.script-source {
+  color: var(--workspace-muted);
+  margin-top: 8px;
+}
+.script-source summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.script-source p {
+  font: 12px/1.55 monospace;
+  user-select: all;
+}
+.script-block,
+.script-pages {
+  margin-top: 8px;
+}
+.script-pages {
+  justify-content: flex-end;
+}
+@container (width < 450px) {
+  .script-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .script-body {
+    margin-inline-start: 4px;
+    padding-inline: 8px;
+  }
+}
 @container (width < 540px) {
   .workflow-settings .custom-row {
     grid-template-columns: minmax(0, 1fr);
@@ -1263,9 +1423,4 @@ button.workspace-icon-button {
   gap: 12px;
   padding-block: 6px;
   border-block-end: 1px solid var(--workspace-border);
-}
-
-.script-explanation-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.8 — 2026-12-08
+
+- Browse inline and external scripts together, search explanations, and expand a script for its evidence, source details, and actions. Batch analysis reports successes and failures.
+
 ## 0.12.7 — 2026-12-08
 
 - Move shared AI provider settings to Maintenance and use the extension’s shadcn Select controls. Page scripts uses the shared provider and keeps its script analysis and saved explanations in Page rules.

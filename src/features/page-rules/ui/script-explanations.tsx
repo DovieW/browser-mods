@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { explanationSections } from "./script-inventory";
 import type { ScriptPage, ScriptScan } from "../adapters/inspect";
 import { sha256 } from "../../../platform/crypto/sha256";
 import {
@@ -44,22 +45,6 @@ export function useScriptExplanations(
   const active = useRef<AbortController | undefined>(undefined);
   const dialog = useRef<HTMLDialogElement>(null);
   const destination = profile ? new URL(profile.settings.base).host : "";
-  const inlineRows: ScriptRow[] = (scan?.inline ?? []).map(
-    ({ index, fingerprint }) => ({
-      id: `inline-${index}`,
-      type: "inline",
-      index,
-      fingerprint,
-    }),
-  );
-  const externalRows: ScriptRow[] = (scan?.urls ?? []).map((url) => ({
-    id: url,
-    type: "external",
-    url,
-    fingerprint: "",
-  }));
-  const rows = [...inlineRows, ...externalRows];
-
   useEffect(() => {
     let live = true;
     let pending = 0;
@@ -100,7 +85,7 @@ export function useScriptExplanations(
       invalidate();
       stop();
     };
-  }, [source.id, scan?.documentId, profile, cacheRevision]);
+  }, [source.id, scan, profile, cacheRevision]);
 
   async function run(selected: ScriptRow[], ai: boolean) {
     if (!scan || !profile || active.current) return;
@@ -111,6 +96,7 @@ export function useScriptExplanations(
     setCompleted("");
     let done = 0;
     let next = 0;
+    let failed = 0;
     const fresh = new Map<string, Promise<{ text: string; cached: boolean }>>();
     const update = (row: ScriptRow, value: Result) => {
       if (!signal.aborted)
@@ -181,6 +167,7 @@ export function useScriptExplanations(
           }
           update(row, await pending);
         } catch (reason) {
+          failed++;
           update(row, {
             error:
               reason instanceof Error
@@ -191,7 +178,11 @@ export function useScriptExplanations(
           done++;
           update(row, { busy: false });
           if (!signal.aborted)
-            setCompleted(`${done} of ${selected.length} scripts processed`);
+            setCompleted(
+              done < selected.length
+                ? `Analyzing ${done} of ${selected.length}…`
+                : `${done - failed} ${ai ? "explained" : "analyzed locally"}${failed ? ` · ${failed} failed` : ""}`,
+            );
         }
       };
       const work = async () => {
@@ -255,62 +246,43 @@ export function useScriptExplanations(
     results,
     destination,
     start,
-    controls: (
-      <>
+    completed,
+    ready: Boolean(profile),
+    cancel: () => active.current?.abort(),
+    review: (
+      <dialog ref={dialog} aria-label="Review script analysis">
+        <p>
+          {request?.ai
+            ? `Send script code to ${destination}. This can make up to ${request.rows.length} AI requests.`
+            : "Retrieve the script source for local analysis."}
+        </p>
+        {request?.origins.length ? (
+          <p>Chrome will ask for access to {request.origins.join(", ")}.</p>
+        ) : null}
         <div className="settings-actions">
+          <button type="button" onClick={() => dialog.current?.close()}>
+            Cancel
+          </button>
           <button
             type="button"
-            disabled={running || !profile || !rows.length}
             onClick={() => {
-              start(rows, true);
+              if (!request) return;
+              const permission = request.origins.length
+                ? requestScriptAccess(request.origins)
+                : Promise.resolve(true);
+              dialog.current?.close();
+              void permission
+                .catch(() => false)
+                .then(async (granted) => {
+                  if (granted) await run(request.rows, request.ai);
+                  else setCompleted("Site access was declined.");
+                });
             }}
           >
-            Explain all
+            {request?.ai ? "Explain with AI" : "Get source"}
           </button>
-          {running && (
-            <button type="button" onClick={() => active.current?.abort()}>
-              Cancel analysis
-            </button>
-          )}
         </div>
-        {destination && (
-          <p className="muted">
-            AI explanations send the selected script code to {destination}.{" "}
-            <a href="#AI%20provider">AI provider settings</a>
-          </p>
-        )}
-        <p role="status">{completed}</p>
-        <dialog ref={dialog} aria-label="Review script analysis">
-          <p>
-            {request?.ai
-              ? `Send script code to ${destination}. This can make up to ${request.rows.length} AI requests.`
-              : "Retrieve the script source for local analysis."}
-          </p>
-          {request?.origins.length ? (
-            <p>Chrome will ask for access to {request.origins.join(", ")}.</p>
-          ) : null}
-          <div className="settings-actions">
-            <button type="button" onClick={() => dialog.current?.close()}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!request) return;
-                const permission = request.origins.length
-                  ? requestScriptAccess(request.origins)
-                  : Promise.resolve(true);
-                dialog.current?.close();
-                void permission
-                  .catch(() => false)
-                  .then(() => run(request.rows, request.ai));
-              }}
-            >
-              {request?.ai ? "Explain with AI" : "Get source"}
-            </button>
-          </div>
-        </dialog>
-      </>
+      </dialog>
     ),
   };
 }
@@ -318,43 +290,19 @@ export function useScriptExplanations(
 export function ScriptDetails({
   row,
   result,
-  description,
+
   start,
   disabled,
 }: {
   row: ScriptRow;
   result: Result | undefined;
-  description: string;
+
   start: (rows: ScriptRow[], ai: boolean) => void;
   disabled: boolean;
 }) {
   return (
-    <details className="settings-disclosure" open={result ? true : undefined}>
-      <summary>Details</summary>
-      <small>{description}</small>
-      {row.type === "external" && result?.facts && (
-        <small>
-          Fetched copy · {result.length?.toLocaleString()} characters · SHA-256{" "}
-          {result.fingerprint}
-        </small>
-      )}
-      {result?.facts && (
-        <ul>
-          {result.facts.map((fact) => (
-            <li key={fact}>{fact}</li>
-          ))}
-        </ul>
-      )}
-      <div className="settings-actions">
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => {
-            start([row], false);
-          }}
-        >
-          Analyze locally
-        </button>
+    <>
+      <div className="settings-actions script-item-actions">
         <button
           type="button"
           disabled={disabled}
@@ -364,19 +312,42 @@ export function ScriptDetails({
         >
           Explain with AI
         </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            start([row], false);
+          }}
+        >
+          Analyze locally
+        </button>
       </div>
-      {result?.busy && <small>Analyzing…</small>}
       {result?.error && (
         <p className="error" role="alert">
           {result.error}
         </p>
       )}
       {result?.text && (
-        <p className="script-explanation-text">
-          {result.cached ? "Saved AI explanation\n\n" : "AI explanation\n\n"}
-          {result.text}
-        </p>
+        <section className="script-answer">
+          <h4>{result.cached ? "Saved AI explanation" : "AI explanation"}</h4>
+          {explanationSections(result.text).map(({ label, text }, index) => (
+            <div key={index}>
+              {label && <strong>{label}</strong>}
+              <p>{text}</p>
+            </div>
+          ))}
+        </section>
       )}
-    </details>
+      {result?.facts && (
+        <section className="script-facts">
+          <h4>Local findings</h4>
+          <ul>
+            {result.facts.map((fact) => (
+              <li key={fact}>{fact}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }
