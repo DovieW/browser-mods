@@ -19,6 +19,7 @@ async function synchronize(
   previous: Awaited<ReturnType<typeof activityOptions.read>>,
   enabled: boolean,
   injectExisting: boolean,
+  persistDesired = false,
 ) {
   const [active, [script]] = await Promise.all([
     enabled && chrome.permissions.contains(siteAccess),
@@ -51,8 +52,14 @@ async function synchronize(
     else await chrome.scripting.registerContentScripts([desired]);
   } else if (!active && script)
     await chrome.scripting.unregisterContentScripts({ ids: [id] });
-  if (previous.active !== active)
-    await chrome.storage.local.set({ [activeKey]: active });
+  if (
+    previous.active !== active ||
+    (persistDesired && previous.enabled !== enabled)
+  )
+    await chrome.storage.local.set({
+      [activeKey]: active,
+      ...(persistDesired ? { [activityKey]: enabled } : {}),
+    });
   if (!active || (!injectExisting && !changed && previous.active)) return;
   const candidate = (
     await chrome.tabs.query({ url: siteAccess.origins })
@@ -86,6 +93,7 @@ export function registerChatgptActivity() {
   chrome.storage.local.onChanged.addListener((changes) => {
     if (activityKey in changes)
       void queue(async () => {
+        if (!(await hasProfiles())) return;
         const current = await activityOptions.read();
         await synchronize(current, current.enabled, false);
       }).catch(() => {});
@@ -110,12 +118,16 @@ export function registerChatgptActivity() {
           { [activityKey]: enabled },
           editorProfile(sender.url),
         );
+        const current = await activityOptions.read();
+        await synchronize(
+          current,
+          current.enabled,
+          current.enabled && !current.active,
+        );
         return;
       }
       const before = await activityOptions.read();
-      await synchronize(before, enabled, enabled);
-      if (before.enabled !== enabled)
-        await chrome.storage.local.set({ [activityKey]: enabled });
+      await synchronize(before, enabled, enabled, true);
     }).then(
       () => {
         send({ ok: true });

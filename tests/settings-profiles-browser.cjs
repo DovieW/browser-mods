@@ -46,6 +46,7 @@ async function until(read, expected) {
     manifest.host_permissions = [
       ...(manifest.host_permissions ?? []),
       "*://127.0.0.1/*",
+      "https://chatgpt.com/*",
     ];
     await fs.writeFile(manifestPath, JSON.stringify(manifest));
 
@@ -316,8 +317,34 @@ async function until(read, expected) {
         ),
       });
     }
+    await context.route("https://chatgpt.com/**", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: '<title>Active profile fixture</title><form id="composer-background"><textarea id="prompt-textarea"></textarea><button type="button" data-testid="stop-button">Stop</button></form>',
+      }),
+    );
+    const chat = await context.newPage();
+    await chat.goto("https://chatgpt.com/c/settings-profile-test");
+    await options.goto(
+      optionsUrl + `?settingsProfile=${personal}#ChatGPT%20tabs`,
+    );
+    const indicator = { name: "Show when ChatGPT is responding" };
+    await options.getByRole("checkbox", indicator).click();
+    await options
+      .getByRole("checkbox", { ...indicator, checked: true })
+      .waitFor();
+    await chat.waitForFunction(
+      () => document.title === "◌ Active profile fixture",
+    );
+    await options.goto(optionsUrl + "#Profiles");
+    await options
+      .getByRole("checkbox", { name: "Enable Personal", exact: true })
+      .click();
+    await chat.waitForFunction(
+      () => document.title === "Active profile fixture",
+    );
     console.log(
-      "Settings profiles: migration, private settings, Chrome Sync delivery, rule union and override passed",
+      "Settings profiles: migration, private settings, Chrome Sync delivery, rule union, override, and feature registration passed",
     );
   } finally {
     await context?.close();
