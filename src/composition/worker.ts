@@ -1,3 +1,4 @@
+import { openPageScripts } from "../platform/chrome/page-scripts";
 import {
   createInstantBookmark,
   performBookmark,
@@ -47,6 +48,7 @@ import { chatgptMarkdownCommands } from "../contracts/chatgpt-markdown";
 import { createChatgptMarkdown } from "../features/chatgpt-markdown/public";
 
 const sourceSensitiveCommands = [
+  "page-scripts",
   "discard-domain-tabs",
   "discard-domain-and-subdomain-tabs",
   CHATGPT_ATTACHMENT_COMMAND,
@@ -141,6 +143,8 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
   }
   const handlers: Record<CommandId, CommandHandler> = {
     "open-palette": () => openPalette(chrome),
+    "page-scripts": ({ active }, _granted, source) =>
+      openPageScripts(chrome, active, source),
     "open-performance": ({ window }) =>
       performance.open(window.id, window.incognito),
     "profile-current-tab": ({ active }, _granted, source) => {
@@ -326,7 +330,8 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
         message.type === "run-command" &&
         (message.command === chatgptMarkdownCommands.copy ||
           message.command === chatgptMarkdownCommands.download ||
-          message.command === COPY_PAGE_MARKDOWN) &&
+          message.command === COPY_PAGE_MARKDOWN ||
+          message.command === "page-scripts") &&
         !isLauncher &&
         sender.url !== chrome.runtime.getURL("popup.html")
       )

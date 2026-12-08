@@ -3,12 +3,22 @@ import type { OptionsSourceTab } from "../../../contracts/options-source";
 
 export type ScriptPage = OptionsSourceTab;
 
-function externalUrls(expectedUrl: string) {
+async function collectScripts(expectedUrl: string) {
   if (location.href !== expectedUrl) return null;
   const limit = 128;
   const urls = new Set<string>();
+  const inline: {
+    index: number;
+    type: string;
+    length: number;
+    fingerprint: string;
+  }[] = [];
+  const hashes: Promise<void>[] = [];
+  let inlineCount = 0;
+  let remaining = 1_000_000;
+  const encoder = new TextEncoder();
   function add(value: string) {
-    if (!/^https?:\/\//i.test(value)) return;
+    if (urls.size > limit || !/^https?:\/\//i.test(value)) return;
     try {
       const url = new URL(value);
       url.hash = "";
@@ -18,18 +28,53 @@ function externalUrls(expectedUrl: string) {
       // A script element can contain an invalid URL.
     }
   }
-  for (const script of document.scripts) {
-    add(script.src);
-    if (urls.size >= limit) return [...urls];
+  for (const [index, script] of Array.from(document.scripts).entries()) {
+    if (script.hasAttribute("src")) {
+      add(script.src);
+      continue;
+    }
+    const type = script.type.trim().toLowerCase().split(";", 1)[0] ?? "";
+    if (
+      type &&
+      type !== "module" &&
+      !/^(?:application|text)\/(?:x-)?(?:java|ecma)script(?:1\.[0-5])?$/.test(
+        type,
+      )
+    )
+      continue;
+    if (!(script.text.length > 0)) continue;
+    if (++inlineCount > limit) continue;
+    const source = script.text;
+    const entry = {
+      index: index + 1,
+      type: type || "classic",
+      length: source.length,
+      fingerprint: "",
+    };
+    inline.push(entry);
+    // Secure contexts supply Web Crypto. Keep source text in the tab.
+    if (globalThis.isSecureContext && source.length <= remaining) {
+      remaining -= source.length;
+      hashes.push(
+        crypto.subtle.digest("SHA-256", encoder.encode(source)).then(
+          (hash) => {
+            entry.fingerprint = Array.from(new Uint8Array(hash), (byte) =>
+              byte.toString(16).padStart(2, "0"),
+            ).join("");
+          },
+          () => {},
+        ),
+      );
+    }
   }
   for (const link of document.querySelectorAll<HTMLLinkElement>(
     'link[rel~="preload" i][as="script" i], link[rel~="modulepreload" i]:not([as]), link[rel~="modulepreload" i][as="script" i]',
   )) {
     add(link.href);
-    if (urls.size >= limit) return [...urls];
+    if (urls.size > limit) break;
   }
   for (const resource of performance.getEntriesByType("resource")) {
-    if (urls.size >= limit) break;
+    if (urls.size > limit) break;
     if (!(resource instanceof PerformanceResourceTiming)) continue;
     if (resource.initiatorType === "script") {
       add(resource.name);
@@ -41,8 +86,19 @@ function externalUrls(expectedUrl: string) {
       add(resource.name);
     }
   }
-  return [...urls];
+  await Promise.all(hashes);
+  if (location.href !== expectedUrl) return null;
+  return {
+    urls: [...urls].slice(0, limit),
+    externalTruncated: urls.size > limit,
+    inline,
+    inlineCount,
+  };
 }
+
+export type ScriptScan = NonNullable<
+  Awaited<ReturnType<typeof collectScripts>>
+>;
 
 export async function verifyScriptPage(source: ScriptPage) {
   const [tab, options] = await Promise.all([
@@ -75,7 +131,7 @@ export async function inspectScripts(
   const result = await chrome.scripting
     .executeScript({
       target: { tabId: source.id },
-      func: externalUrls,
+      func: collectScripts,
       args: [source.url],
     })
     .catch(() => undefined);

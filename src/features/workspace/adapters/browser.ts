@@ -232,31 +232,11 @@ export function workspaceBrowser() {
     requestBookmarks: () =>
       chrome.permissions.request({ permissions: ["bookmarks"] }),
     open: (url: string) => chrome.tabs.create({ url }),
-    openOptions(hash: string, sourceTabId?: number, websiteOnly = false) {
-      return openNearSource(async (source) => {
+    openOptions(hash: string, sourceTabId?: number) {
+      return openNearSource((source) => {
         const url = new URL(chrome.runtime.getURL("options.html"));
         if (source?.id !== undefined)
           url.searchParams.set("sourceTab", String(source.id));
-        if (websiteOnly) {
-          if (
-            source?.id === undefined ||
-            !source.url ||
-            !/^https?:\/\//.test(source.url) ||
-            source.pendingUrl
-          )
-            throw Error("Open Page scripts from a loaded website tab.");
-          const nonce = crypto.randomUUID();
-          await chrome.storage.session.set({
-            [pageScriptsHandoffKey(source.id)]: {
-              nonce,
-              url: source.url,
-              windowId: source.windowId,
-              incognito: source.incognito,
-              expiresAt: Date.now() + 120_000,
-            },
-          });
-          url.searchParams.set("pageSource", nonce);
-        }
         url.hash = hash;
         return url.href;
       }, sourceTabId);

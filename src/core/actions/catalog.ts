@@ -116,6 +116,11 @@ export const commands = {
     shortcutGroup: "CLIPBOARD",
     description: "Copy highlighted tab URLs to clipboard (one per line)",
   },
+  "page-scripts": {
+    shortcutGroup: "MODS",
+    description: "Page scripts",
+    paletteOnly: true,
+  },
   [COPY_PAGE_MARKDOWN]: {
     shortcutGroup: "CLIPBOARD",
     description: "Copy page as Markdown",

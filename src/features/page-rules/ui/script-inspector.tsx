@@ -5,13 +5,14 @@ import {
   inspectScripts,
   reloadScriptPage,
   type ScriptPage,
+  type ScriptScan,
 } from "../adapters/inspect";
 import { pageRulesOptions } from "../adapters/options";
 import type { PageRule } from "../domain/rules";
 
 type Inspection =
   | { state: "access-needed" }
-  | { state: "ready"; urls: string[] }
+  | { state: "ready"; scan: ScriptScan }
   | { state: "failed"; message: string };
 
 async function readScripts(
@@ -19,8 +20,8 @@ async function readScripts(
   grant = false,
 ): Promise<Inspection> {
   try {
-    const urls = await inspectScripts(source, grant);
-    return urls ? { state: "ready", urls } : { state: "access-needed" };
+    const scan = await inspectScripts(source, grant);
+    return scan ? { state: "ready", scan } : { state: "access-needed" };
   } catch (error) {
     return {
       state: "failed",
@@ -52,7 +53,8 @@ export function ScriptInspector({
       .map((rule) => rule.detail),
   );
   const filter = query.trim().toLowerCase();
-  const scripts = inspection?.state === "ready" ? inspection.urls : [];
+  const scan = inspection?.state === "ready" ? inspection.scan : undefined;
+  const scripts = scan?.urls ?? [];
   const results = scripts.filter((url) => url.toLowerCase().includes(filter));
   const needsAccess = inspection?.state === "access-needed";
   let summary = "";
@@ -136,6 +138,42 @@ export function ScriptInspector({
           )}
         </div>
       )}
+      {scan && (
+        <details className="settings-disclosure">
+          <summary>Inline scripts ({scan.inlineCount})</summary>
+          <p className="muted">
+            Positions are counted among script tags in the live document.
+            Fingerprints identify identical script text.
+          </p>
+          {scan.inlineCount > scan.inline.length && (
+            <p className="muted">
+              Showing the first {scan.inline.length} inline scripts.
+            </p>
+          )}
+          {scan.inline.length > 0 && (
+            <ul
+              className="custom-list script-results"
+              aria-label="Inline scripts"
+            >
+              {scan.inline.map(({ index, type, length, fingerprint }) => (
+                <li className="custom-row" key={index}>
+                  <div>
+                    <strong>Script {index}</strong>
+                    <small>
+                      {type} · {length.toLocaleString()} characters
+                    </small>
+                    <small>
+                      {fingerprint
+                        ? `SHA-256 ${fingerprint}`
+                        : "Fingerprint unavailable"}
+                    </small>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
+      )}
       {scripts.length > 0 && (
         <search>
           <label className="field">
@@ -154,6 +192,11 @@ export function ScriptInspector({
       <p className="muted" role="status">
         {summary}
       </p>
+      {scan?.externalTruncated && (
+        <p className="muted">
+          Showing the first {scripts.length} external script URLs.
+        </p>
+      )}
       <div role="status">{notice}</div>
       {(error || inspection?.state === "failed") && (
         <p className="error" role="alert">

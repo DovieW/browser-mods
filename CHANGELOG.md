@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.5 — 2026-12-08
+
+- Inspect inline script metadata and local fingerprints. Page scripts now reports when the external URL list reaches its display limit.
+- Find Page scripts in the command palette or add it to the toolbar popup. The palette indexes every settings page alongside individual settings and actions.
+
 ## 0.12.4 — 2026-12-08
 
 - Show script preloads and JavaScript module assets in Page scripts, including supported assets loaded without a script tag.

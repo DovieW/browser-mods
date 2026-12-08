@@ -365,7 +365,7 @@ export function Options({
               {matchingSettings.map((entry) => (
                 <button
                   className="feature-link"
-                  key={entry.control}
+                  key={`${entry.page}-${entry.control}`}
                   onClick={() => {
                     navigate(entry.page, entry.control);
                   }}

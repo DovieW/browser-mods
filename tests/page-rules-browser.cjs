@@ -231,6 +231,20 @@ async function select(page, name, value) {
     await source.locator('body[data-optional="loaded"]').waitFor();
     assert.equal(await source.locator('script[src*="optional.js"]').count(), 0);
 
+    await options.goto(
+      `chrome-extension://${new URL(worker.url()).host}/options.html#Toolbar%20popup`,
+    );
+    await options.getByRole("button", { name: "Add an item" }).click();
+    await options
+      .getByRole("combobox", { name: "Search popup items" })
+      .fill("page scripts");
+    await options
+      .getByRole("option", { name: "Page scripts", exact: true })
+      .click();
+    await options
+      .getByRole("button", { name: "Remove Page scripts" })
+      .waitFor();
+
     const clickPopup = await actionPopup(source, worker);
     await source.bringToFront();
     const [inspector] = await Promise.all([
@@ -238,6 +252,19 @@ async function select(page, name, value) {
       clickPopup("Page scripts"),
     ]);
     const scripts = inspector.getByRole("region", { name: "Page scripts" });
+    await scripts.getByText("Inline scripts (1)", { exact: true }).click();
+    const inline = scripts.getByRole("list", { name: "Inline scripts" });
+    await inline.getByText(/^SHA-256 [a-f0-9]{64}$/).waitFor();
+    assert.equal(await inline.getByRole("button").count(), 0);
+    assert.equal(
+      await inline.getByText("script.onload", { exact: false }).count(),
+      0,
+    );
+    if (folder)
+      await inspector.screenshot({
+        path: path.join(folder, "inline-scripts.png"),
+      });
+    await scripts.getByText("Inline scripts (1)", { exact: true }).click();
     for (const script of ["module-chunk", "preloaded.mjs"])
       await scripts
         .getByRole("button", { name: `Block ${base}/${script}`, exact: true })

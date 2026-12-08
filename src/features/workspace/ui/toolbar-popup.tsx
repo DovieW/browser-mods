@@ -231,23 +231,6 @@ export function ToolbarPopup({
     <div className="popup-workspace">
       <header className="workspace-toolbar popup-toolbar">
         <WorkspaceBrand />
-        <button
-          type="button"
-          onClick={() => {
-            void port
-              .openOptions(
-                optionsHash("Page rules", "page-scripts"),
-                undefined,
-                true,
-              )
-              .then(() => {
-                window.close();
-              })
-              .catch(help);
-          }}
-        >
-          Page scripts
-        </button>
         <div className="popup-header-actions">
           <button
             onClick={() => {

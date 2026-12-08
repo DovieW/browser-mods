@@ -315,7 +315,10 @@ function App({
     label: shortCommandLabel({ name: id, description: c.description }),
     description: c.description,
     group: actionSection(id),
-    setting: featureRoutes[actionSection(id)][1],
+    setting:
+      id === "page-scripts"
+        ? "Page rules"
+        : featureRoutes[actionSection(id)][1],
     key: keys[id] ?? "",
     stay: [
       "pin-tab",
@@ -364,7 +367,7 @@ function App({
   if (!scope && prefs.searchMode !== "commands")
     results.push(
       ...settings.map((s) => ({
-        id: `setting-${s.control}`,
+        id: `setting-${s.page}-${s.control}`,
         label: s.label,
         detail: `Options → ${s.page}`,
         group: "Settings",
@@ -435,6 +438,8 @@ function App({
     "copy-screenshot": "screenshot capture image clipboard with url",
     "copy-screenshot-plain": "screenshot capture image clipboard plain no url",
     "copy-url": "link address clipboard",
+    "page-scripts":
+      "inspect inline external javascript block scripts fingerprint",
     "pause-all-tabs": "audio video sound media",
     "open-bookmark": "find bookmark quick bookmark",
     "save-bookmark": "add bookmark folder quick bookmark",
@@ -443,7 +448,7 @@ function App({
   if (!bookmarkScope && scope !== "groups")
     results = results.filter((r) =>
       terms.every((t) =>
-        `${r.label} ${r.description ?? ""} ${r.id} ${workflow(r)} ${aliases[r.id] ?? ""}`
+        `${r.label} ${r.description ?? ""} ${r.detail ?? ""} ${r.id} ${workflow(r)} ${aliases[r.id] ?? ""}`
           .toLocaleLowerCase()
           .includes(t),
       ),

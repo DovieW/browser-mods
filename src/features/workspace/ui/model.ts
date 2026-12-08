@@ -354,20 +354,24 @@ export const optionsSections = sections.map(
     ] as const,
 );
 
-export const settings = pages.flatMap((page) =>
-  settingsPage(page).search.map(([control, label]) => ({
+export const settings = pages.flatMap((page) => {
+  const entries = settingsPage(page).search.map(([control, label]) => ({
     page,
     control,
     label,
-  })),
-);
+  }));
+  if (!entries.some(({ label }) => label === page))
+    entries.unshift({ page, control: "", label: page });
+  return entries;
+});
 
 export function optionsHash(page: string, control = "") {
   return "#" + encodeURIComponent(page + (control ? "|" + control : ""));
 }
 
 export function workflow(action: Result) {
-  if (action.id === "go-home") return "Web tools";
+  if (action.id === "go-home" || action.id === "page-scripts")
+    return "Web tools";
   if (action.group === "Bookmarks") return "Bookmarks & reading";
   if (action.group === "Clipboard") return "Clipboard & capture";
   if (action.group === "Media") return "Media";

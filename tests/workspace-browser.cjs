@@ -113,6 +113,12 @@ const { execFileSync } = require("node:child_process");
     await popup
       .getByRole("option", { name: /Scroll and stitch full page/ })
       .waitFor();
+    await fullPageSearch.fill("page scripts");
+    await popup
+      .getByRole("option", { name: "Page scripts", exact: true })
+      .waitFor();
+    await fullPageSearch.fill("page rules");
+    await popup.getByRole("option", { name: /^Page rules/ }).waitFor();
     await popup.close();
 
     const options = await page(base + "options.html");

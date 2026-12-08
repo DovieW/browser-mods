@@ -322,31 +322,36 @@ test("Page scripts verifies the original page across the Options handoff", async
   let source = original;
   let opened;
   const session = {};
-  const { workspaceBrowser } = load(
-    "src/features/workspace/adapters/browser.ts",
-    {
-      crypto: require("node:crypto").webcrypto,
-      chrome: {
-        runtime: { getURL: (page) => `chrome-extension://fixture/${page}` },
-        tabs: {
-          query: async () => [source],
-          get: async () => source,
-          getCurrent: async () => ({ windowId: 1, incognito: false }),
-          create: async (options) => {
-            opened = new URL(options.url);
-          },
+  const globals = {
+    crypto: require("node:crypto").webcrypto,
+    chrome: {
+      runtime: { getURL: (page) => `chrome-extension://fixture/${page}` },
+      tabs: {
+        query: async () => [source],
+        get: async () => source,
+        getCurrent: async () => ({ windowId: 1, incognito: false }),
+        create: async (options) => {
+          opened = new URL(options.url);
         },
-        storage: {
-          session: {
-            get: async () => session,
-            set: async (record) => Object.assign(session, record),
-          },
+      },
+      storage: {
+        session: {
+          get: async () => session,
+          set: async (record) => Object.assign(session, record),
         },
       },
     },
+  };
+  const { workspaceBrowser } = load(
+    "src/features/workspace/adapters/browser.ts",
+    globals,
+  );
+  const { openPageScripts } = load(
+    "src/platform/chrome/page-scripts.ts",
+    globals,
   );
   const port = workspaceBrowser();
-  await port.openOptions("Page rules|page-scripts", undefined, true);
+  await openPageScripts(globals.chrome, original, original);
   const token = opened.searchParams.get("pageSource");
   assert(token);
   assert(!opened.href.includes("example.test"));
