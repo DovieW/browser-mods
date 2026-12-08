@@ -6,31 +6,35 @@ export type ScriptPage = OptionsSourceTab;
 async function collectScripts(expectedUrl: string) {
   if (location.href !== expectedUrl) return null;
   const limit = 128;
-  const urls = new Set<string>();
+  const urls = new Map<string, string[]>();
   const inline: {
     index: number;
     type: string;
     length: number;
     fingerprint: string;
+    location: string;
   }[] = [];
   const hashes: Promise<void>[] = [];
   let inlineCount = 0;
   let remaining = 1_000_000;
   const encoder = new TextEncoder();
-  function add(value: string) {
+  function add(value: string, discovered: string) {
     if (urls.size > limit || !/^https?:\/\//i.test(value)) return;
     try {
       const url = new URL(value);
       url.hash = "";
-      if (!url.username && !url.password && url.href.length <= 1024)
-        urls.add(url.href);
+      if (!url.username && !url.password && url.href.length <= 1024) {
+        const labels = urls.get(url.href) ?? [];
+        if (!labels.includes(discovered)) labels.push(discovered);
+        urls.set(url.href, labels);
+      }
     } catch {
       // A script element can contain an invalid URL.
     }
   }
   for (const [index, script] of Array.from(document.scripts).entries()) {
     if (script.hasAttribute("src")) {
-      add(script.src);
+      add(script.src, "Script tag");
       continue;
     }
     const type = script.type.trim().toLowerCase().split(";", 1)[0] ?? "";
@@ -50,6 +54,7 @@ async function collectScripts(expectedUrl: string) {
       type: type || "classic",
       length: source.length,
       fingerprint: "",
+      location: script.closest("head") ? "Document head" : "Document body",
     };
     inline.push(entry);
     // Secure contexts supply Web Crypto. Keep source text in the tab.
@@ -70,26 +75,27 @@ async function collectScripts(expectedUrl: string) {
   for (const link of document.querySelectorAll<HTMLLinkElement>(
     'link[rel~="preload" i][as="script" i], link[rel~="modulepreload" i]:not([as]), link[rel~="modulepreload" i][as="script" i]',
   )) {
-    add(link.href);
+    add(link.href, "Script preload");
     if (urls.size > limit) break;
   }
   for (const resource of performance.getEntriesByType("resource")) {
     if (urls.size > limit) break;
     if (!(resource instanceof PerformanceResourceTiming)) continue;
     if (resource.initiatorType === "script") {
-      add(resource.name);
+      add(resource.name, "Resource timing");
     } else if (
       (resource.initiatorType === "link" ||
         resource.initiatorType === "early-hint") &&
       /\.(?:mjs|js)$/i.test(URL.parse(resource.name)?.pathname ?? "")
     ) {
-      add(resource.name);
+      add(resource.name, "Resource timing");
     }
   }
   await Promise.all(hashes);
   if (location.href !== expectedUrl) return null;
   return {
-    urls: [...urls].slice(0, limit),
+    urls: [...urls.keys()].slice(0, limit),
+    discovery: Object.fromEntries([...urls].slice(0, limit)),
     externalTruncated: urls.size > limit,
     inline,
     inlineCount,
@@ -98,7 +104,7 @@ async function collectScripts(expectedUrl: string) {
 
 export type ScriptScan = NonNullable<
   Awaited<ReturnType<typeof collectScripts>>
->;
+> & { documentId: string };
 
 export async function verifyScriptPage(source: ScriptPage) {
   const [tab, options] = await Promise.all([
@@ -136,7 +142,8 @@ export async function inspectScripts(
     })
     .catch(() => undefined);
   await verifyScriptPage(source);
-  if (result?.[0]?.result) return result[0].result;
+  if (result?.[0]?.result && result[0].documentId)
+    return { ...result[0].result, documentId: result[0].documentId };
   if (!requestAccess && !(await chrome.permissions.contains(access))) return;
   throw Error(
     "Chrome could not scan this page. Try again after it finishes loading.",

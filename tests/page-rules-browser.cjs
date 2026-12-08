@@ -27,6 +27,33 @@ async function select(page, name, value) {
         '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><rect width="12" height="12"/></svg>',
       );
     }
+    if (request.url === "/mock/v1/chat/completions") {
+      let body = "";
+      request.on("data", (chunk) => {
+        body += chunk;
+      });
+      request.on("end", () => {
+        const payload = JSON.parse(body);
+        assert.equal(payload.model, "fixture-model");
+        assert.equal(payload.service_tier, undefined);
+        assert.equal(payload.reasoning_effort, undefined);
+        assert.match(payload.messages[1].content, /script.onload/);
+        response.setHeader("Content-Type", "application/json");
+        response.end(
+          JSON.stringify({
+            choices: [
+              {
+                finish_reason: "stop",
+                message: {
+                  content: "Loads an optional script and removes the element.",
+                },
+              },
+            ],
+          }),
+        );
+      });
+      return;
+    }
     if (request.url === "/script.js") {
       response.setHeader("Content-Type", "text/javascript");
       return response.end('document.body.dataset.external = "loaded"');
@@ -255,13 +282,93 @@ async function select(page, name, value) {
     await scripts.getByText("Inline scripts (1)", { exact: true }).click();
     const inline = scripts.getByRole("list", { name: "Inline scripts" });
     await inline.getByText(/^SHA-256 [a-f0-9]{64}$/).waitFor();
-    assert.equal(await inline.getByRole("button").count(), 0);
+    const prefs = inspector.locator("#script-explanations");
+    await prefs.locator("summary").click();
+    await prefs.getByLabel("Provider", { exact: true }).selectOption("custom");
+    await prefs.getByLabel("API base URL").fill(base + "/mock/v1");
+    await prefs.getByLabel("Custom model ID").fill("fixture-model");
+    await prefs.getByRole("button", { name: "Save provider" }).click();
+    await prefs.getByText("Provider settings saved.").waitFor();
+    await inline.getByText("Details", { exact: true }).click();
+    await inline.getByRole("button", { name: "Analyze locally" }).click();
+    await inline
+      .getByText(
+        "No recognized API calls or overrides found by the syntax checks.",
+      )
+      .waitFor();
+    assert.ok(!hits.includes("/mock/v1/chat/completions"));
+    await inline.getByRole("button", { name: "Explain with AI" }).click();
+    await inline
+      .getByText("Loads an optional script and removes the element.", {
+        exact: false,
+      })
+      .waitFor();
+    await inline.getByRole("button", { name: "Explain with AI" }).click();
+    await inline.getByText("Saved AI explanation", { exact: false }).waitFor();
+    assert.equal(
+      hits.filter((hit) => hit === "/mock/v1/chat/completions").length,
+      1,
+    );
+    let openaiCalls = 0;
+    const mockOpenAI = "https://api.openai.com/v1/responses";
+    await context.route(mockOpenAI, async (route) => {
+      openaiCalls++;
+      assert.equal(
+        route.request().headers().authorization,
+        "Bearer fixture-openai-key",
+      );
+      const body = route.request().postDataJSON();
+      assert.equal(body.model, "gpt-6.2-sol");
+      assert.equal(body.reasoning.effort, "low");
+      assert.equal(body.service_tier, "default");
+      assert.equal(body.store, false);
+      assert.match(body.input, /script.onload/);
+      await route.fulfill({
+        json: {
+          status: "completed",
+          object: "response",
+          output: [
+            {
+              type: "message",
+              content: [
+                {
+                  type: "output_text",
+                  text: "Official-provider fixture explanation.",
+                },
+              ],
+            },
+          ],
+        },
+      });
+    });
+    await prefs.getByLabel("Provider", { exact: true }).selectOption("openai");
+    await prefs.getByRole("button", { name: "Save provider" }).click();
+    await prefs
+      .getByText("No key saved for api.openai.com.", { exact: true })
+      .waitFor();
+    await prefs
+      .getByLabel("API key", { exact: true })
+      .fill("fixture-openai-key");
+    await prefs.getByRole("button", { name: "Save API key" }).click();
+    await prefs.getByText("API key saved.", { exact: true }).waitFor();
+    await inline.getByText("Details", { exact: true }).click();
+    await inline.getByRole("button", { name: "Explain with AI" }).click();
+    await inline
+      .getByText("Official-provider fixture explanation.", { exact: false })
+      .waitFor()
+      .catch(async (error) => {
+        console.error({ openaiCalls, row: await inline.innerText() });
+        throw error;
+      });
+    assert.equal(openaiCalls, 1);
+    await context.unroute(mockOpenAI);
+    await prefs.locator("summary").click();
     assert.equal(
       await inline.getByText("script.onload", { exact: false }).count(),
       0,
     );
     if (folder)
-      await inspector.screenshot({
+      await inline.screenshot({
         path: path.join(folder, "inline-scripts.png"),
       });
     await scripts.getByText("Inline scripts (1)", { exact: true }).click();
@@ -288,6 +395,7 @@ async function select(page, name, value) {
       exact: true,
     });
     await filter.press("Tab");
+    await rows.getByText("Details", { exact: true }).press("Tab");
     assert(await block.evaluate((button) => button === document.activeElement));
     await block.press("Enter");
     await scripts

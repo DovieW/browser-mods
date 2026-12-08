@@ -1,3 +1,4 @@
+import { ExplanationPreferences } from "./explanation-settings";
 import { useEffect, useState } from "react";
 import { httpUrl } from "../../../core/rules/scope";
 import { Checkbox } from "../../../ui/checkbox";
@@ -65,12 +66,15 @@ function normalize(draft: Draft) {
 export function PageRulesSettings({
   source,
   inspecting,
+  explaining,
   openInspector,
 }: {
   source: ScriptPage | undefined;
   inspecting: boolean;
+  explaining: boolean;
   openInspector: () => void;
 }) {
+  const [explanationRevision, setExplanationRevision] = useState(0);
   const [settings, setSettings] =
     useState<Awaited<ReturnType<typeof port.read>>>();
   const [editor, setEditor] = useState<{ id: string | null; value: Draft }>();
@@ -181,6 +185,7 @@ export function PageRulesSettings({
       {inspecting &&
         (source && httpUrl(source.url) ? (
           <ScriptInspector
+            revision={explanationRevision}
             key={`${source.id}:${source.url}`}
             source={source}
             activeRules={settings?.active}
@@ -190,6 +195,12 @@ export function PageRulesSettings({
             Open Page scripts from the Browser Mods toolbar on a website.
           </p>
         ))}
+      <ExplanationPreferences
+        initiallyOpen={explaining}
+        onChange={() => {
+          setExplanationRevision((value) => value + 1);
+        }}
+      />
       <p>
         Control which sites open, which images load, and which scripts or
         elements appear.

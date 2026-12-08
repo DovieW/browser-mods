@@ -189,6 +189,10 @@ const settingsCatalog = {
         "page-rules",
         "Site blocker, block images, external scripts and element rules",
       ],
+      [
+        "script-explanations",
+        "Script explanation settings, AI provider, API key, model, service tier, reasoning effort and key sync",
+      ],
     ],
   },
   "Copy root domain": {

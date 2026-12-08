@@ -542,6 +542,60 @@ async function until(read, expected) {
     await chat.waitForFunction(
       () => document.title === "Active profile fixture",
     );
+    await options.goto(
+      optionsUrl + `?settingsProfile=${personal}#Page%20rules`,
+    );
+    const explanations = options.locator("#script-explanations");
+    await explanations.locator("summary").click();
+    const fixtureKey = "fixture-key-only";
+    const fixturePassphrase = "fixture passphrase for test";
+    await explanations.getByLabel("API key", { exact: true }).fill(fixtureKey);
+    await explanations.getByLabel("Sync this key with a passphrase").check();
+    await explanations.getByLabel("Sync passphrase").fill(fixturePassphrase);
+    await explanations.getByRole("button", { name: "Save API key" }).click();
+    await explanations
+      .getByText("Synced key unlocked for api.openai.com.", { exact: true })
+      .waitFor();
+    const syncedKeys = await options.evaluate(() =>
+      chrome.storage.sync.get(null),
+    );
+    const keySlot = Object.keys(syncedKeys).find((key) =>
+      key.startsWith("mods.scriptExplanationKey."),
+    );
+    assert.ok(syncedKeys[keySlot].cipher);
+    assert.ok(!JSON.stringify(syncedKeys).includes(fixtureKey));
+    assert.ok(!JSON.stringify(syncedKeys).includes(fixturePassphrase));
+    await options.evaluate(
+      (slot) => chrome.storage.session.remove(slot),
+      keySlot,
+    );
+    await options.reload();
+    await explanations.locator("summary").click();
+    await explanations
+      .getByText("Synced key locked for api.openai.com.", { exact: true })
+      .waitFor();
+    await explanations
+      .getByLabel("Sync passphrase")
+      .fill("incorrect passphrase");
+    await explanations
+      .getByRole("button", { name: "Unlock synced key" })
+      .click();
+    await explanations
+      .getByRole("alert")
+      .filter({ hasText: "couldn’t unlock" })
+      .waitFor();
+    await explanations.getByLabel("Sync passphrase").fill(fixturePassphrase);
+    await explanations
+      .getByRole("button", { name: "Unlock synced key" })
+      .click();
+    await explanations
+      .getByText("Synced key unlocked for api.openai.com.", { exact: true })
+      .waitFor();
+    await explanations.getByRole("button", { name: "Remove key" }).click();
+    await explanations
+      .getByText("No key saved for api.openai.com.", { exact: true })
+      .waitFor();
+    assert.equal((await getShared())[keySlot], undefined);
     console.log(
       "Settings profiles: migration, private settings, Chrome Sync delivery, rule union, override, and feature registration passed",
     );

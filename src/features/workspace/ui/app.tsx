@@ -439,7 +439,7 @@ function App({
     "copy-screenshot-plain": "screenshot capture image clipboard plain no url",
     "copy-url": "link address clipboard",
     "page-scripts":
-      "inspect inline external javascript block scripts fingerprint",
+      "inspect inline external javascript block explain scripts fingerprint",
     "pause-all-tabs": "audio video sound media",
     "open-bookmark": "find bookmark quick bookmark",
     "save-bookmark": "add bookmark folder quick bookmark",

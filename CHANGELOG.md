@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.6 — 2026-12-08
+
+- Inspect local script evidence and request individual or batch AI explanations from OpenAI or a compatible provider. Explanations are saved by script fingerprint. Provider keys support optional passphrase-encrypted Chrome Sync.
+
 ## 0.12.5 — 2026-12-08
 
 - Inspect inline script metadata and local fingerprints. Page scripts now reports when the external URL list reaches its display limit.

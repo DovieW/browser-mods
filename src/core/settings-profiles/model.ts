@@ -89,6 +89,7 @@ const localKeys = new Set([
   "mods.pinRules.v1",
   "mods.pageRules.v1",
   "mods.pageRules.markLinks.v1",
+  "mods.scriptExplanations.v1",
   "mods.linkRules.v1",
   "mods.linkRules.background.v1",
   "mods.middleClickSearch.v1",

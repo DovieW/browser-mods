@@ -171,6 +171,7 @@ const panels: Partial<
     <PageRulesSettings
       source={source}
       inspecting={control === "page-scripts"}
+      explaining={control === "script-explanations"}
       openInspector={openInspector}
     />
   ),

@@ -95,3 +95,18 @@ test("the native OpenAI companion stays out of Chrome bundles", async () => {
     );
   }
 });
+
+test("the script explanation SDK is reachable only from Options", async () => {
+  const { checkBundles } = await import("../scripts/checks/bundles.mjs");
+  const chunk = "dist/chunks/explanation.js";
+  const outputs = {
+    "dist/options.js": { inputs: {}, imports: [chunk] },
+    [chunk]: { inputs: { "node_modules/openai/client.mjs": {} } },
+  };
+  assert.deepEqual(checkBundles({ outputs }, {}), []);
+  outputs["dist/popup.js"] = { inputs: {}, imports: [chunk] };
+  assert.match(
+    checkBundles({ outputs }, {}).join("\n"),
+    /dist\/popup\.js.*OpenAI/,
+  );
+});

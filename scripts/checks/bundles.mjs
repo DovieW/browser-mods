@@ -10,7 +10,27 @@ export function checkBundles(metadata, scripts) {
       ...(output.imports ?? []).flatMap((file) => filesFor(file, visited)),
     ];
   }
-  for (const name of Object.keys(metadata.outputs)) {
+  const outputs = Object.keys(metadata.outputs);
+  function reachable(name, visited = new Set()) {
+    if (visited.has(name)) return visited;
+    visited.add(name);
+    for (const imported of metadata.outputs[name]?.imports ?? [])
+      reachable(imported, visited);
+    return visited;
+  }
+  const options = new Set(
+    outputs
+      .filter((name) => name.endsWith("/options.js"))
+      .flatMap((name) => [...reachable(name)]),
+  );
+  const other = new Set(
+    outputs
+      .filter(
+        (name) => !name.includes("/chunks/") && !name.endsWith("/options.js"),
+      )
+      .flatMap((name) => [...reachable(name)]),
+  );
+  for (const name of outputs) {
     if (!name.endsWith(".js")) continue;
     const inputs = filesFor(name);
     if (inputs.some((file) => /node_modules\/(react|react-dom)\//.test(file)))
@@ -23,8 +43,11 @@ export function checkBundles(metadata, scripts) {
     if (inputs.some((file) => /^(tests|experiments)\//.test(file)))
       errors.push(`${name}: test or experiment code was bundled`);
     if (
-      inputs.some((file) =>
-        /^(src\/native-ai|node_modules\/openai)\//.test(file),
+      inputs.some(
+        (file) =>
+          file.startsWith("src/native-ai/") ||
+          (file.startsWith("node_modules/openai/") &&
+            (!options.has(name) || other.has(name))),
       )
     )
       errors.push(`${name}: native OpenAI companion code was bundled`);

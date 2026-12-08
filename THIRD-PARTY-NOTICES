@@ -982,3 +982,11 @@ Copyright and license are included in third-party/turndown-LICENSE.
 
 Turndown Plugin GFM 1.0.2, MIT License.
 Copyright and license are included in third-party/turndown-plugin-gfm-LICENSE.
+
+Script explanations
+
+Acorn 8.19.0 and Acorn Walk 8.3.5 are MIT-licensed. Copyright and license
+are included in third-party/acorn-LICENSE and third-party/acorn-walk-LICENSE.
+
+OpenAI TypeScript SDK 7.68.0 is Apache 2.0-licensed. The license is
+included in third-party/openai-LICENSE.

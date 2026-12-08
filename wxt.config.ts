@@ -125,6 +125,9 @@ export default defineConfig({
         "darkreader",
         "turndown",
         "turndown-plugin-gfm",
+        "acorn",
+        "acorn-walk",
+        "openai",
       ])
         files.push({
           absoluteSrc: resolve("node_modules", library, "LICENSE"),

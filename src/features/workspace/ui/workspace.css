@@ -1264,3 +1264,8 @@ button.workspace-icon-button {
   padding-block: 6px;
   border-block-end: 1px solid var(--workspace-border);
 }
+
+.script-explanation-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

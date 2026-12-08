@@ -10,6 +10,8 @@ import {
 import { pageRulesOptions } from "../adapters/options";
 import type { PageRule } from "../domain/rules";
 
+import { ScriptDetails, useScriptExplanations } from "./script-explanations";
+
 type Inspection =
   | { state: "access-needed" }
   | { state: "ready"; scan: ScriptScan }
@@ -34,9 +36,11 @@ async function readScripts(
 export function ScriptInspector({
   source,
   activeRules,
+  revision,
 }: {
   source: ScriptPage;
   activeRules: PageRule[] | undefined;
+  revision: number;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [inspection, setInspection] = useState<Inspection>();
@@ -55,6 +59,7 @@ export function ScriptInspector({
   const filter = query.trim().toLowerCase();
   const scan = inspection?.state === "ready" ? inspection.scan : undefined;
   const scripts = scan?.urls ?? [];
+  const explanations = useScriptExplanations(source, scan, revision);
   const results = scripts.filter((url) => url.toLowerCase().includes(filter));
   const needsAccess = inspection?.state === "access-needed";
   let summary = "";
@@ -138,6 +143,7 @@ export function ScriptInspector({
           )}
         </div>
       )}
+      {scan && explanations.controls}
       {scan && (
         <details className="settings-disclosure">
           <summary>Inline scripts ({scan.inlineCount})</summary>
@@ -155,21 +161,35 @@ export function ScriptInspector({
               className="custom-list script-results"
               aria-label="Inline scripts"
             >
-              {scan.inline.map(({ index, type, length, fingerprint }) => (
-                <li className="custom-row" key={index}>
-                  <div>
-                    <strong>Script {index}</strong>
-                    <small>
-                      {type} · {length.toLocaleString()} characters
-                    </small>
-                    <small>
-                      {fingerprint
-                        ? `SHA-256 ${fingerprint}`
-                        : "Fingerprint unavailable"}
-                    </small>
-                  </div>
-                </li>
-              ))}
+              {scan.inline.map(
+                ({ index, type, length, fingerprint, location }) => (
+                  <li className="custom-row" key={index}>
+                    <div>
+                      <strong>Script {index}</strong>
+                      <small>
+                        {type} · {length.toLocaleString()} characters
+                      </small>
+                      <small>
+                        {fingerprint
+                          ? `SHA-256 ${fingerprint}`
+                          : "Fingerprint unavailable"}
+                      </small>
+                    </div>
+                    <ScriptDetails
+                      row={{
+                        id: `inline-${index}`,
+                        type: "inline",
+                        index,
+                        fingerprint,
+                      }}
+                      result={explanations.results[`inline-${index}`]}
+                      description={location}
+                      start={explanations.start}
+                      disabled={explanations.running}
+                    />
+                  </li>
+                ),
+              )}
             </ul>
           )}
         </details>
@@ -219,6 +239,13 @@ export function ScriptInspector({
                 <div>
                   <strong>{name}</strong>
                   <small>{url}</small>
+                  <ScriptDetails
+                    row={{ id: url, type: "external", url, fingerprint: "" }}
+                    result={explanations.results[url]}
+                    description={`${new URL(url).origin === page.origin ? "Same origin" : "Cross origin"} · ${scan?.discovery[url]?.join(", ") ?? ""}`}
+                    start={explanations.start}
+                    disabled={explanations.running}
+                  />
                 </div>
                 <button
                   type="button"
