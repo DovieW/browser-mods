@@ -1,5 +1,6 @@
 import {
   editorParameter,
+  newProfileName,
   profileStateKey,
   readProfile,
   shareableValues,
@@ -7,10 +8,13 @@ import {
   resolveProfiles,
   type ProfileState,
 } from "../../../core/settings-profiles/model";
+import { profileRecoveryKey } from "../../../core/settings-profiles/recovery";
+import { readProfileRecovery } from "../../../platform/storage/settings-profile-recovery";
 import {
   changeProfiles,
   readEditingProfile,
   readProfiles,
+  recoverProfile,
 } from "../../../platform/storage/settings-profiles";
 
 function updateProfile(
@@ -31,22 +35,22 @@ function updateProfile(
 const profileFile = "browser-mods-settings-profile";
 const maxProfileFileBytes = 2 * 1024 * 1024;
 
-function newProfileName(state: ProfileState, requested: string) {
-  const active = new Set(
-    state.profiles.map((profile) => profile.name.toLowerCase()),
-  );
-  if (!active.has(requested.toLowerCase())) return requested;
-  for (let index = 2; index <= state.profiles.length + 1; index++) {
-    const suffix = ` (${index})`;
-    const name = requested.slice(0, 60 - suffix.length) + suffix;
-    if (!active.has(name.toLowerCase())) return name;
-  }
-  throw Error("A unique profile name could not be found.");
-}
-
 export const profileOptions = {
   read: readProfiles,
   context: readEditingProfile,
+  snapshots: readProfileRecovery,
+  recover: recoverProfile,
+  watchSnapshots(refresh: () => void) {
+    const listener = (
+      changes: Record<string, chrome.storage.StorageChange>,
+    ) => {
+      if (profileRecoveryKey in changes) refresh();
+    };
+    chrome.storage.local.onChanged.addListener(listener);
+    return () => {
+      chrome.storage.local.onChanged.removeListener(listener);
+    };
+  },
   watch(refresh: () => void) {
     const listener = (
       changes: Record<string, chrome.storage.StorageChange>,

@@ -30,6 +30,8 @@ Tab switching uses the existing synced settings and shows its controls directly.
 
 Profiles are device-only until explicitly shared through Chrome Sync. Incoming profiles start disabled. **Apply on this browser** enables the chosen synced profile and gives it override priority on this browser. Ordinary Options edits target the override or first enabled profile. **Export** and **Import profile** move portable settings when Sync is unavailable. RDP portal configuration and instant bookmark folder IDs stay on the device. Chrome site grants, actual shortcut assignments, shortcut backups, and extension-manager presets keep their existing owners and access paths.
 
+**Profile snapshots** shows local recovery history by profile. Browser Mods saves populated profiles once per day while the browser is running and saves the previous settings before applying a changed shared revision. A fully empty shared revision leaves an existing populated profile intact. **Recover a copy** creates a new device-only, disabled profile without modifying the original or changing which profiles apply. Export a profile to retain a portable copy outside the browser.
+
 The toolbar error and badge clear 10 seconds after a command fails. If the
 popup is open when the error expires, it stays visible until the popup closes.
 Maintenance logs keep their normal retention.

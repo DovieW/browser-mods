@@ -6,6 +6,7 @@ import type {
 import { Input } from "../../../ui/input";
 import { Checkbox } from "../../../ui/checkbox";
 import { profileOptions, profileSources } from "../adapters/options";
+import { ProfileRecovery } from "./recovery";
 
 export function useEditingProfile() {
   const [profile, setProfile] = useState<Profile>();
@@ -51,6 +52,7 @@ export function ProfilesSettings() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
   const [confirm, setConfirm] = useState<string>();
   const importInput = useRef<HTMLInputElement>(null);
   function failure(reason: unknown) {
@@ -79,6 +81,7 @@ export function ProfilesSettings() {
   async function act(task: () => Promise<ProfileState>) {
     setBusy(true);
     setError("");
+    setStatus("");
     try {
       setState(await task());
     } catch (reason) {
@@ -315,6 +318,19 @@ export function ProfilesSettings() {
           </dl>
         </details>
       )}
+      <ProfileRecovery
+        busy={busy}
+        recover={(id) => {
+          void act(async () => {
+            const next = await profileOptions.recover(id);
+            setStatus(
+              `Recovered ${next.profiles.at(-1)?.name} as a disabled profile.`,
+            );
+            return next;
+          });
+        }}
+      />
+      {status && <p role="status">{status}</p>}
       {error && (
         <p role="alert" className="error">
           {error}

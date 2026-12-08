@@ -308,3 +308,45 @@ export function initialProfiles(
     override: id,
   };
 }
+
+export function newProfileName(state: ProfileState, requested: string) {
+  const active = new Set(
+    state.profiles.map((profile) => profile.name.toLowerCase()),
+  );
+  if (!active.has(requested.toLowerCase())) return requested;
+  for (let index = 2; index <= state.profiles.length + 1; index++) {
+    const suffix = ` (${index})`;
+    const name = requested.slice(0, 60 - suffix.length) + suffix;
+    if (!active.has(name.toLowerCase())) return name;
+  }
+  throw Error("A unique profile name could not be found.");
+}
+
+export function equalProfileSettings(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (Array.isArray(left))
+    return (
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value: unknown, index) =>
+        equalProfileSettings(value, right[index]),
+      )
+    );
+  if (
+    !left ||
+    !right ||
+    typeof left !== "object" ||
+    typeof right !== "object" ||
+    Array.isArray(right)
+  )
+    return false;
+  const entries = Object.entries(left);
+  const other = right as SettingValues;
+  return (
+    entries.length === Object.keys(other).length &&
+    entries.every(
+      ([key, value]) =>
+        Object.hasOwn(other, key) && equalProfileSettings(value, other[key]),
+    )
+  );
+}

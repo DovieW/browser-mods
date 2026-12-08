@@ -13,6 +13,8 @@ const preferenceKey = "tabSwitchingV1-pauseMs";
 const privateKey = "mods.rdp.preferences";
 const observerKey = "mods.pageObserver.youtube-autoplay";
 const coverageKey = "mods.settingsProfiles.portableSettings.v2";
+const recoveryKey = "mods.settingsProfiles.recovery.v1";
+const dailyAlarm = "browser-mods-profile-snapshot";
 const popupItems = "mods.ui.v1.popupItems";
 const popupModes = "mods.ui.v1.popupModes";
 const legacyRuleId = "11111111-1111-4111-8111-111111111111";
@@ -75,6 +77,8 @@ async function until(read, expected) {
     const readStorage = (keys) =>
       options.evaluate((names) => chrome.storage.local.get(names), keys);
     const getState = async () => (await readStorage(profileKey))[profileKey];
+    const getSnapshots = async () =>
+      (await readStorage(recoveryKey))[recoveryKey] ?? [];
     const getShared = () =>
       options.evaluate(() => chrome.storage.sync.get(null));
     await options.goto(optionsUrl);
@@ -130,6 +134,15 @@ async function until(read, expected) {
     await options.getByRole("link", { name: "Edit Personal" }).waitFor();
     let state = await getState();
     const personal = state.profiles[0].id;
+    const daily = await until(getSnapshots, (entries) => entries.length === 1);
+    assert.equal(daily[0].reason, "daily");
+    assert.equal(daily[0].profile.id, personal);
+    assert.equal(daily[0].profile.values[preferenceKey], 450);
+    const alarm = await options.evaluate(
+      (name) => chrome.alarms.get(name),
+      dailyAlarm,
+    );
+    assert.equal(alarm.periodInMinutes, 1440);
     assert.deepEqual(state.enabled, [personal]);
     assert.equal(state.override, personal);
     assert.equal(state.profiles[0].values[preferenceKey], 450);
@@ -394,8 +407,108 @@ async function until(read, expected) {
       .getByRole("checkbox", { name: "Enable Other browser" })
       .click();
     await until(getState, ({ enabled }) => !enabled.includes(peer));
+    const deliverPeer = async (values, revision) => {
+      const chunk = Buffer.from(
+        JSON.stringify({ ...peerSnapshot, values }),
+      ).toString("base64");
+      await options.evaluate(
+        ({ peerHeader, revision, chunk }) =>
+          chrome.storage.sync.set({
+            [peerHeader]: { revision, count: 1 },
+            [peerHeader + ".0"]: { revision, chunk },
+          }),
+        { peerHeader, revision, chunk },
+      );
+    };
+    const beforeBlank = await getSnapshots();
+    assert.equal(
+      beforeBlank.some(
+        ({ profile, reason }) => profile.id === peer && reason === "incoming",
+      ),
+      false,
+    );
+    await deliverPeer({}, "fixture-empty-revision");
+    await options.reload();
+    await options.getByRole("link", { name: "Edit Other browser" }).waitFor();
+    assert.deepEqual(
+      (await getState()).profiles.find(({ id }) => id === peer).values,
+      peerSnapshot.values,
+    );
+    assert.deepEqual(await getSnapshots(), beforeBlank);
+    await deliverPeer(
+      { ...peerSnapshot.values, [popupItems]: ["copy-url"] },
+      "fixture-new-revision",
+    );
+    const beforeRecovery = await until(
+      getState,
+      ({ profiles }) =>
+        profiles.find(({ id }) => id === peer).values[popupItems].length === 1,
+    );
+    const currentSync = await getShared();
+    const history = await getSnapshots();
+    assert.equal(history[0].reason, "incoming");
+    assert.deepEqual(history[0].profile.values, peerSnapshot.values);
+    await options
+      .getByText("Profile snapshots", { exact: true })
+      .press("Enter");
+    await options
+      .locator("summary")
+      .filter({ hasText: /^Other browser$/ })
+      .click();
+    if (process.env.MODS_PROFILES_SCREENSHOT)
+      await options.screenshot({
+        path: process.env.MODS_PROFILES_SCREENSHOT.replace(
+          /\.png$/,
+          "-recovery.png",
+        ),
+        fullPage: true,
+      });
+    await options
+      .getByRole("button", { name: /Recover a copy of Other browser/ })
+      .click();
+    await options
+      .getByText("Recovered Other browser (recovered) as a disabled profile.")
+      .waitFor();
+    state = await getState();
+    const recovered = state.profiles.find(
+      ({ name }) => name === "Other browser (recovered)",
+    );
+    assert.notEqual(recovered.id, peer);
+    assert.equal(recovered.shared, false);
+    assert.deepEqual(recovered.values, peerSnapshot.values);
+    assert.deepEqual(state.enabled, beforeRecovery.enabled);
+    assert.equal(state.override, beforeRecovery.override);
+    assert.deepEqual(await getShared(), currentSync);
+    await options.evaluate(
+      async ({ recoveryKey, dailyAlarm }) => {
+        const entries = (await chrome.storage.local.get(recoveryKey))[
+          recoveryKey
+        ];
+        for (const entry of entries)
+          if (entry.reason === "daily") entry.time -= 48 * 60 * 60 * 1000;
+        await chrome.storage.local.set({ [recoveryKey]: entries });
+        await chrome.alarms.create(dailyAlarm, { when: Date.now() });
+      },
+      { recoveryKey, dailyAlarm },
+    );
+    const nextDay = await until(getSnapshots, (entries) =>
+      entries.some(
+        (entry) => entry.reason === "daily" && entry.profile.id === peer,
+      ),
+    );
+    assert.equal(
+      nextDay.filter(
+        (entry) => entry.reason === "daily" && entry.profile.id === personal,
+      ).length,
+      2,
+    );
+    assert.deepEqual(await getShared(), currentSync);
     if (process.env.MODS_PROFILES_SCREENSHOT) {
       await options.setViewportSize({ width: 450, height: 860 });
+      await options
+        .getByRole("button", { name: /Recover a copy of Other browser/ })
+        .first()
+        .scrollIntoViewIfNeeded();
       await options.screenshot({
         path: process.env.MODS_PROFILES_SCREENSHOT.replace(
           /\.png$/,

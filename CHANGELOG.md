@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.2 — 2026-12-08
+
+- Save daily, device-only snapshots per settings profile. Recover a snapshot as a separate disabled profile from Settings → Maintenance → Profiles.
+- Preserve populated profiles when Chrome Sync delivers an empty update and save a recovery copy before applying valid settings changes from another browser.
+
 ## 0.12.1 — 2026-12-08
 
 - Use the active override profile when editing Settings by default. Apply a synced profile on this browser in one action.

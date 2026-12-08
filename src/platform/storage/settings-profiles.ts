@@ -4,6 +4,7 @@ import {
   editorParameter,
   extraPortableKeys,
   effectiveSyncPrefix,
+  equalProfileSettings,
   initialProfiles,
   isDeviceSetting,
   isProfileKey,
@@ -12,6 +13,7 @@ import {
   maxEffectiveRules,
   newTabBackgroundKey,
   newTabLegacyKey,
+  newProfileName,
   mergeSetting,
   mergeDeviceValues,
   rdpPreferencesKey,
@@ -28,6 +30,14 @@ import {
   type ProfileState,
   type SettingValues,
 } from "../../core/settings-profiles/model";
+import {
+  dailyProfileAlarm,
+  dailyProfileMinutes,
+} from "../../core/settings-profiles/recovery";
+import {
+  captureProfileRecovery,
+  readProfileRecovery,
+} from "./settings-profile-recovery";
 
 type Area = "local" | "sync";
 const lock = "browser-mods-settings-profiles";
@@ -348,12 +358,24 @@ async function refreshShared(state: ProfileState, storage = chrome.storage) {
   const profiles = new Map(
     state.profiles.map((profile) => [profile.id, profile]),
   );
+  const replaced: Profile[] = [];
   for (const { header, profile } of remote) {
     const saved = profiles.get(header);
     if (profile) {
       // Each installation starts with its own Personal data. Receiving a shared
       // snapshot must never replace a local profile that has not opted in.
       if (!saved || saved.shared) {
+        if (saved) {
+          const portable = shareableValues(saved.values);
+          if (
+            Object.keys(portable).length &&
+            !Object.keys(profile.values).length
+          )
+            continue;
+          const unchanged = equalProfileSettings(portable, profile.values);
+          if (unchanged && saved.name === profile.name) continue;
+          replaced.push(saved);
+        }
         profiles.set(header, {
           ...profile,
           values: mergeDeviceValues(
@@ -364,6 +386,8 @@ async function refreshShared(state: ProfileState, storage = chrome.storage) {
       }
     } else if (saved?.shared) profiles.set(header, { ...saved, shared: false });
   }
+  if (replaced.length)
+    await captureProfileRecovery(replaced, "incoming", storage);
   return { ...state, profiles: [...profiles.values()] };
 }
 
@@ -427,6 +451,33 @@ export async function readProfiles() {
     if (migrated || JSON.stringify(previous) !== JSON.stringify(state))
       await project(state, previous, chrome.storage, migrated);
     return state;
+  });
+}
+
+export async function recoverProfile(snapshotId: string) {
+  return locked(async () => {
+    const [state, snapshots] = await Promise.all([
+      savedState(),
+      readProfileRecovery(),
+    ]);
+    const entry = snapshots.find(({ id }) => id === snapshotId);
+    if (!state || !entry) throw Error("This profile snapshot is unavailable.");
+    const suffix = " (recovered)";
+    const name = entry.profile.name.slice(0, 60 - suffix.length) + suffix;
+    const next = {
+      ...state,
+      profiles: [
+        ...state.profiles,
+        {
+          ...entry.profile,
+          id: crypto.randomUUID(),
+          name: newProfileName(state, name),
+          shared: false,
+        },
+      ],
+    };
+    await chrome.storage.local.set({ [profileStateKey]: next });
+    return next;
   });
 }
 
@@ -517,10 +568,24 @@ export async function writeSettings(
 }
 
 export function registerSettingsProfiles() {
-  function refresh() {
+  function refresh({ daily = false, sync = true } = {}) {
     void locked(async () => {
       const before = await savedState();
       if (!before) return;
+      if (daily) {
+        try {
+          if (!(await chrome.alarms.get(dailyProfileAlarm)))
+            await chrome.alarms.create(dailyProfileAlarm, {
+              periodInMinutes: dailyProfileMinutes,
+            });
+          await captureProfileRecovery(before.profiles, "daily");
+        } catch {
+          console.error(
+            "Browser Mods: Could not save daily profile snapshots.",
+          );
+        }
+      }
+      if (!sync) return;
       const { state, migrated } = await refreshProfiles(before);
       if (migrated || JSON.stringify(state) !== JSON.stringify(before))
         await project(state, before, chrome.storage, migrated);
@@ -528,9 +593,19 @@ export function registerSettingsProfiles() {
       console.error("Browser Mods: Could not refresh shared profiles.");
     });
   }
-  chrome.runtime.onStartup.addListener(refresh);
+  chrome.runtime.onStartup.addListener(() => {
+    refresh({ daily: true });
+  });
   chrome.runtime.onInstalled.addListener(({ reason }) => {
-    if (reason === "update") refresh();
+    if (reason === "update" || reason === "install") refresh({ daily: true });
+  });
+  chrome.alarms.onAlarm.addListener(({ name }) => {
+    if (name === dailyProfileAlarm) refresh({ daily: true, sync: false });
+  });
+  chrome.storage.local.onChanged.addListener((changes) => {
+    const activation = changes[profilesActiveKey];
+    if (activation?.newValue === true && activation.oldValue !== true)
+      refresh({ daily: true, sync: false });
   });
   chrome.storage.sync.onChanged.addListener((changes) => {
     if (Object.keys(changes).some((key) => key.startsWith(sharedProfilePrefix)))
