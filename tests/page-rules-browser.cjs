@@ -282,13 +282,58 @@ async function select(page, name, value) {
     await scripts.getByText("Inline scripts (1)", { exact: true }).click();
     const inline = scripts.getByRole("list", { name: "Inline scripts" });
     await inline.getByText(/^SHA-256 [a-f0-9]{64}$/).waitFor();
-    const prefs = inspector.locator("#script-explanations");
-    await prefs.locator("summary").click();
-    await prefs.getByLabel("Provider", { exact: true }).selectOption("custom");
+    await options.goto(
+      `chrome-extension://${new URL(worker.url()).host}/options.html#AI%20provider`,
+    );
+    const prefs = options.getByRole("region", { name: "AI provider settings" });
+    async function chooseProvider(name) {
+      const provider = prefs.getByRole("combobox", {
+        name: "Provider",
+        exact: true,
+      });
+      assert.equal(await provider.getAttribute("data-slot"), "select-trigger");
+      await provider.click();
+      await options.getByRole("option", { name, exact: true }).click();
+    }
+    await chooseProvider("OpenAI-compatible provider");
+    for (const name of [
+      "API format",
+      "Model",
+      "Service tier",
+      "Reasoning effort",
+    ]) {
+      assert.equal(
+        await prefs
+          .getByRole("combobox", { name, exact: true })
+          .getAttribute("data-slot"),
+        "select-trigger",
+      );
+    }
+    const tier = prefs.getByRole("combobox", {
+      name: "Service tier",
+      exact: true,
+    });
+    await tier.press("Enter");
+    await options
+      .getByRole("option", { name: "Provider default", exact: true })
+      .waitFor();
+    if (folder)
+      await options.screenshot({
+        path: path.join(folder, "ai-provider-dropdown.png"),
+      });
+    await options.keyboard.press("Escape");
+    await tier.evaluate((element) => {
+      if (element !== document.activeElement)
+        throw new Error("Focus did not return to the tier dropdown");
+    });
     await prefs.getByLabel("API base URL").fill(base + "/mock/v1");
     await prefs.getByLabel("Custom model ID").fill("fixture-model");
     await prefs.getByRole("button", { name: "Save provider" }).click();
     await prefs.getByText("Provider settings saved.").waitFor();
+    await scripts
+      .getByText(/AI explanations send the selected script code to 127.0.0.1/)
+      .waitFor();
+    await inspector.bringToFront();
     await inline.getByText("Details", { exact: true }).click();
     await inline.getByRole("button", { name: "Analyze locally" }).click();
     await inline
@@ -359,7 +404,7 @@ async function select(page, name, value) {
         },
       });
     });
-    await prefs.getByLabel("Provider", { exact: true }).selectOption("openai");
+    await chooseProvider("OpenAI");
     await prefs.getByRole("button", { name: "Save provider" }).click();
     await prefs
       .getByText("No key saved for api.openai.com.", { exact: true })
@@ -369,7 +414,14 @@ async function select(page, name, value) {
       .fill("fixture-openai-key");
     await prefs.getByRole("button", { name: "Save API key" }).click();
     await prefs.getByText("API key saved.", { exact: true }).waitFor();
-    await inline.getByText("Details", { exact: true }).click();
+    await scripts
+      .getByText(
+        /AI explanations send the selected script code to api.openai.com/,
+      )
+      .waitFor();
+    await inspector.bringToFront();
+    if ((await inline.locator("details").getAttribute("open")) === null)
+      await inline.getByText("Details", { exact: true }).click();
     await inline.getByRole("button", { name: "Explain with AI" }).click();
     await inline
       .getByText("Official-provider fixture explanation.", { exact: false })
@@ -427,7 +479,6 @@ async function select(page, name, value) {
       .waitFor();
     await scripts.getByRole("searchbox", { name: "Filter scripts" }).clear();
     await context.unroute(mockOpenAI);
-    await prefs.locator("summary").click();
     assert.equal(
       await inline.getByText("script.onload", { exact: false }).count(),
       0,

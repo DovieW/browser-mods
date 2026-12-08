@@ -36,11 +36,11 @@ async function readScripts(
 export function ScriptInspector({
   source,
   activeRules,
-  revision,
+  cacheRevision,
 }: {
   source: ScriptPage;
   activeRules: PageRule[] | undefined;
-  revision: number;
+  cacheRevision: number;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [inspection, setInspection] = useState<Inspection>();
@@ -59,7 +59,7 @@ export function ScriptInspector({
   const filter = query.trim().toLowerCase();
   const scan = inspection?.state === "ready" ? inspection.scan : undefined;
   const scripts = scan?.urls ?? [];
-  const explanations = useScriptExplanations(source, scan, revision);
+  const explanations = useScriptExplanations(source, scan, cacheRevision);
   const results = scripts.filter((url) => url.toLowerCase().includes(filter));
   const needsAccess = inspection?.state === "access-needed";
   let summary = "";

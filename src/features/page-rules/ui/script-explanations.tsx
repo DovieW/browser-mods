@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { ScriptPage, ScriptScan } from "../adapters/inspect";
+import { sha256 } from "../../../platform/crypto/sha256";
 import {
-  digest,
-  explanationProfile,
+  aiProviderOrigin,
+  readAiProviderProfile,
+  watchAiProviderProfile,
+  type AiProviderProfile,
+} from "../../ai-provider/public";
+import {
   readExplanation,
-  readProviderKey,
   recordExplanation,
-} from "../adapters/explanation-vault";
+} from "../adapters/explanation-cache";
 import {
   readScriptSource,
   hasScriptAccess,
@@ -25,15 +29,14 @@ type Result = {
   error?: string;
   busy?: boolean;
 };
-type Profile = Awaited<ReturnType<typeof explanationProfile>>;
 type Request = { rows: ScriptRow[]; ai: boolean; origins: string[] };
 
 export function useScriptExplanations(
   source: ScriptPage,
   scan: ScriptScan | undefined,
-  revision: number,
+  cacheRevision: number,
 ) {
-  const [profile, setProfile] = useState<Profile>();
+  const [profile, setProfile] = useState<AiProviderProfile>();
   const [results, setResults] = useState<Record<string, Result>>({});
   const [request, setRequest] = useState<Request>();
   const [running, setRunning] = useState(false);
@@ -59,23 +62,36 @@ export function useScriptExplanations(
 
   useEffect(() => {
     let live = true;
-    void explanationProfile()
-      .then((value) => {
-        if (live) setProfile(value);
-      })
-      .catch(() => {
-        if (live)
-          setCompleted("Could not load the script explanation settings.");
-      });
+    let pending = 0;
+    function refresh() {
+      const generation = ++pending;
+      void readAiProviderProfile()
+        .then((value) => {
+          if (!live || generation !== pending) return;
+          setProfile((previous) =>
+            JSON.stringify(previous) === JSON.stringify(value)
+              ? previous
+              : value,
+          );
+        })
+        .catch(() => {
+          if (live && generation === pending)
+            setCompleted("Could not load AI provider settings.");
+        });
+    }
+    refresh();
+    const stop = watchAiProviderProfile(refresh);
     return () => {
       live = false;
+      stop();
     };
-  }, [revision]);
+  }, []);
 
   useEffect(() => {
     setResults({});
     setCompleted("");
     setRequest(undefined);
+    dialog.current?.close();
     const invalidate = () => {
       active.current?.abort();
     };
@@ -84,7 +100,7 @@ export function useScriptExplanations(
       invalidate();
       stop();
     };
-  }, [source.id, scan?.documentId, revision]);
+  }, [source.id, scan?.documentId, profile, cacheRevision]);
 
   async function run(selected: ScriptRow[], ai: boolean) {
     if (!scan || !profile || active.current) return;
@@ -120,7 +136,7 @@ export function useScriptExplanations(
           );
           const facts = scriptEvidence(text);
           update(row, { facts, fingerprint, length: text.length });
-          const key = await digest(
+          const key = await sha256(
             JSON.stringify([id, settings, row.type, fingerprint, 1]),
           );
           const saved = source.incognito
@@ -138,30 +154,13 @@ export function useScriptExplanations(
               : await readExplanation(key);
             if (recent) return { text: recent.text, cached: true };
             signal.throwIfAborted();
-            const credential = await readProviderKey(id, settings);
-            if (
-              (settings.provider === "openai" || credential.synced) &&
-              !credential.key
-            )
-              throw Error(
-                credential.synced
-                  ? "Unlock the synced key in Script explanation settings."
-                  : "Save an OpenAI API key in Script explanation settings.",
-              );
-            if (!(await hasScriptAccess(scriptOrigin(settings.base))))
-              throw Error("Allow access to the configured provider.");
-            const explanation = await provider.explainScript(
-              settings,
-              credential.key,
+            const result = await provider.explainScript(
+              profile,
               text,
               row.type,
               signal,
             );
             signal.throwIfAborted();
-            const result =
-              new TextEncoder().encode(text).length > provider.sourceBudget
-                ? "Based on a sample of the source.\n\n" + explanation
-                : explanation;
             if (!source.incognito)
               await recordExplanation({
                 id: key,
@@ -230,7 +229,7 @@ export function useScriptExplanations(
         row.type === "external" ? [scriptOrigin(row.url)] : [],
       ),
     );
-    if (ai) targets.add(scriptOrigin(profile.settings.base));
+    if (ai) targets.add(aiProviderOrigin(profile.settings));
     const origins = (
       await Promise.all(
         [...targets].map(async (origin) =>
@@ -276,7 +275,8 @@ export function useScriptExplanations(
         </div>
         {destination && (
           <p className="muted">
-            AI explanations send the selected script code to {destination}.
+            AI explanations send the selected script code to {destination}.{" "}
+            <a href="#AI%20provider">AI provider settings</a>
           </p>
         )}
         <p role="status">{completed}</p>

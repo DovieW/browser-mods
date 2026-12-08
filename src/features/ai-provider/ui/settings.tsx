@@ -1,32 +1,27 @@
 import { useEffect, useState } from "react";
+import { Checkbox } from "../../../ui/checkbox";
+import { Select } from "../../../ui/select";
 import { Input } from "../../../ui/input";
 import {
-  clearExplanations,
-  explanationProfile,
+  readAiProviderProfile,
   readProviderKey,
   removeProviderKey,
-  saveExplanationSettings,
+  saveAiProviderSettings,
   saveProviderKey,
   unlockProviderKey,
-} from "../adapters/explanation-vault";
+} from "../adapters/settings";
 import {
   defaults,
   efforts,
   tiers,
-  type ExplanationSettings,
-} from "../domain/explanation";
+  type AiProviderSettings,
+} from "../domain/settings";
 
 const modelPresets = ["gpt-6.2-sol", "gpt-6.2-astra"];
 
-export function ExplanationPreferences({
-  onChange,
-  initiallyOpen,
-}: {
-  onChange?: () => void;
-  initiallyOpen: boolean;
-}) {
+export function AiProviderPreferences() {
   const [profile, setProfile] =
-    useState<Awaited<ReturnType<typeof explanationProfile>>>();
+    useState<Awaited<ReturnType<typeof readAiProviderProfile>>>();
   const [settings, setSettings] = useState(defaults);
   const [secret, setSecret] = useState("");
   const [passphrase, setPassphrase] = useState("");
@@ -37,7 +32,7 @@ export function ExplanationPreferences({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  async function status(id: string, configured: ExplanationSettings) {
+  async function status(id: string, configured: AiProviderSettings) {
     const key = await readProviderKey(id, configured);
     setKeyStatus(
       key.synced
@@ -53,7 +48,7 @@ export function ExplanationPreferences({
 
   useEffect(() => {
     let live = true;
-    void explanationProfile()
+    void readAiProviderProfile()
       .then((result) => {
         if (!live) return;
         setProfile(result);
@@ -62,25 +57,20 @@ export function ExplanationPreferences({
         return status(result.id, result.settings);
       })
       .catch(() => {
-        if (live) setError("Could not load script explanation settings.");
+        if (live) setError("Could not load AI provider settings.");
       });
     return () => {
       live = false;
     };
   }, []);
 
-  async function act(
-    task: () => Promise<void>,
-    success: string,
-    changed = true,
-  ) {
+  async function act(task: () => Promise<void>, success: string) {
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await task();
       setNotice(success);
-      if (changed) onChange?.();
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -93,20 +83,23 @@ export function ExplanationPreferences({
   }
 
   return (
-    <details
-      className="settings-disclosure script-inspector"
-      id="script-explanations"
-      open={initiallyOpen || undefined}
+    <section
+      className="workflow-settings"
+      id="ai-provider"
       tabIndex={-1}
+      aria-label="AI provider settings"
     >
-      <summary>Script explanation settings</summary>
+      <p>
+        Choose the AI provider and model that Browser Mods features can use in
+        this profile.
+      </p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           if (!profile) return;
           void act(async () => {
-            await saveExplanationSettings(profile.id, settings);
-            const saved = await explanationProfile();
+            await saveAiProviderSettings(profile.id, settings);
+            const saved = await readAiProviderProfile();
             setSettings(saved.settings);
             setProfile(saved);
             await status(saved.id, saved.settings);
@@ -115,12 +108,11 @@ export function ExplanationPreferences({
       >
         <label className="field">
           Provider
-          <select
+          <Select
             aria-label="Provider"
             value={settings.provider}
-            onChange={(event) => {
-              const provider =
-                event.currentTarget.value === "custom" ? "custom" : "openai";
+            onValueChange={(value) => {
+              const provider = value === "custom" ? "custom" : "openai";
               setSettings(
                 provider === "custom"
                   ? {
@@ -135,10 +127,13 @@ export function ExplanationPreferences({
               );
               setCustomModel(provider === "custom");
             }}
-          >
-            <option value="openai">OpenAI</option>
-            <option value="custom">OpenAI-compatible provider</option>
-          </select>
+
+            options={[
+              ["openai", "OpenAI"],
+              ["custom", "OpenAI-compatible provider"],
+            ]}
+            disabled={busy}
+          />
         </label>
         {settings.provider === "custom" && (
           <>
@@ -154,32 +149,33 @@ export function ExplanationPreferences({
             </label>
             <label className="field">
               API format
-              <select
+              <Select
                 aria-label="API format"
                 value={settings.api}
-                onChange={(event) => {
+                onValueChange={(value) => {
                   setSettings({
                     ...settings,
-                    api:
-                      event.currentTarget.value === "chat"
-                        ? "chat"
-                        : "responses",
+                    api: value === "chat" ? "chat" : "responses",
                   });
                 }}
-              >
-                <option value="chat">Chat Completions</option>
-                <option value="responses">Responses</option>
-              </select>
+
+                options={[
+                  ["chat", "Chat Completions"],
+                  ["responses", "Responses"],
+                ]}
+                disabled={busy}
+              />
             </label>
           </>
         )}
         <label className="field">
           Model
-          <select
+          <Select
             aria-label="Model"
+            id="ai-provider-model"
             value={customModel ? "custom" : settings.model}
-            onChange={(event) => {
-              const selected = event.currentTarget.value;
+            onValueChange={(value) => {
+              const selected = value;
               setCustomModel(selected === "custom");
               if (selected !== "custom")
                 setSettings({
@@ -189,12 +185,13 @@ export function ExplanationPreferences({
                     settings.provider === "openai" ? "low" : settings.effort,
                 });
             }}
-          >
-            {modelPresets.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-            <option value="custom">Custom model ID</option>
-          </select>
+
+            options={[
+              ...modelPresets.map((name) => [name, name] as const),
+              ["custom", "Custom model ID"],
+            ]}
+            disabled={busy}
+          />
         </label>
         {customModel && (
           <label className="field">
@@ -209,58 +206,56 @@ export function ExplanationPreferences({
         )}
         <label className="field">
           Service tier
-          <select
+          <Select
             aria-label="Service tier"
+            id="ai-provider-tier"
             value={settings.tier}
-            onChange={(event) => {
+            onValueChange={(value) => {
               setSettings({
                 ...settings,
-                tier:
-                  tiers.find((item) => item === event.currentTarget.value) ??
-                  "provider",
+                tier: tiers.find((item) => item === value) ?? "provider",
               });
             }}
-          >
-            {tiers.map((tier) => (
-              <option key={tier} value={tier}>
-                {tier === "provider"
-                  ? "Provider default"
-                  : tier === "default"
-                    ? "Standard"
-                    : tier === "priority"
-                      ? "Fast"
-                      : tier}
-              </option>
-            ))}
-          </select>
+
+            options={tiers.map((tier) => [
+              tier,
+              tier === "provider"
+                ? "Provider default"
+                : tier === "default"
+                  ? "Standard"
+                  : tier === "priority"
+                    ? "Fast"
+                    : tier,
+            ])}
+            disabled={busy}
+          />
         </label>
         <label className="field">
           Reasoning effort
-          <select
+          <Select
             aria-label="Reasoning effort"
+            id="ai-provider-effort"
             value={settings.effort}
-            onChange={(event) => {
+            onValueChange={(value) => {
               setSettings({
                 ...settings,
-                effort:
-                  efforts.find((item) => item === event.currentTarget.value) ??
-                  "provider",
+                effort: efforts.find((item) => item === value) ?? "provider",
               });
             }}
-          >
-            {efforts
+
+            options={efforts
               .filter(
                 (effort) =>
                   settings.provider !== "openai" ||
                   customModel ||
                   (effort !== "none" && effort !== "minimal"),
               )
-              .map((effort) => (
-                <option key={effort} value={effort}>
-                  {effort === "provider" ? "Provider default" : effort}
-                </option>
-              ))}
-          </select>
+              .map((effort) => [
+                effort,
+                effort === "provider" ? "Provider default" : effort,
+              ])}
+            disabled={busy}
+          />
         </label>
         <button type="submit" disabled={busy || !profile}>
           Save provider
@@ -300,6 +295,7 @@ export function ExplanationPreferences({
           <label className="field">
             API key
             <Input
+              id="ai-provider-key"
               type="password"
               autoComplete="new-password"
               value={secret}
@@ -309,12 +305,12 @@ export function ExplanationPreferences({
             />
           </label>
           <label className="check">
-            <input
-              type="checkbox"
+            <Checkbox
+              aria-label="Sync this key with a passphrase"
               checked={sync}
               disabled={!profile.shared && !sync}
-              onChange={(event) => {
-                setSync(event.currentTarget.checked);
+              onCheckedChange={(checked) => {
+                setSync(checked === true);
               }}
             />
             Sync this key with a passphrase
@@ -358,18 +354,6 @@ export function ExplanationPreferences({
             >
               Remove key
             </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void act(
-                  () => clearExplanations(profile.id),
-                  "Saved explanations cleared.",
-                )
-              }
-            >
-              Clear saved explanations
-            </button>
           </div>
         </form>
       )}
@@ -379,6 +363,6 @@ export function ExplanationPreferences({
           {error}
         </p>
       )}
-    </details>
+    </section>
   );
 }

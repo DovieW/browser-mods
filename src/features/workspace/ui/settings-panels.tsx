@@ -83,6 +83,11 @@ const NativeDarkSettings = lazy(async () => {
     await import("../../native-dark/public-options");
   return { default: NativeDarkSettings };
 });
+const AiProviderPreferences = lazy(async () => {
+  const { AiProviderPreferences } =
+    await import("../../ai-provider/public-options");
+  return { default: AiProviderPreferences };
+});
 const PageRulesSettings = lazy(async () => {
   const { PageRulesSettings } = await import("../../page-rules/public-options");
   return { default: PageRulesSettings };
@@ -171,12 +176,12 @@ const panels: Partial<
     <PageRulesSettings
       source={source}
       inspecting={control === "page-scripts"}
-      explaining={control === "script-explanations"}
       openInspector={openInspector}
     />
   ),
   "Selection highlighting": () => <SelectionHighlightSettings />,
   "ChatGPT tabs": () => <ChatgptActivitySettings />,
+  "AI provider": () => <AiProviderPreferences />,
   "Extension manager": () => <ExtensionManagerSettings />,
   "Extension ZIP export": () => <ExtensionArchiveSettings />,
   "Site access": ({ disabled }) => (

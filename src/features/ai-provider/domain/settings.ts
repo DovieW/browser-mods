@@ -1,4 +1,5 @@
-export const explanationSettingsKey = "mods.scriptExplanations.v1";
+// Preserve the storage key used by 0.12.6, including shared profiles.
+export const aiProviderSettingsKey = "mods.scriptExplanations.v1";
 export const efforts = [
   "provider",
   "low",
@@ -25,11 +26,11 @@ export const defaults = {
   effort: "low" as (typeof efforts)[number],
   tier: "default" as (typeof tiers)[number],
 };
-export type ExplanationSettings = typeof defaults;
+export type AiProviderSettings = typeof defaults;
 
-export function parseExplanationSettings(value: unknown): ExplanationSettings {
+export function parseAiProviderSettings(value: unknown): AiProviderSettings {
   if (!value || typeof value !== "object") return defaults;
-  const raw = value as Partial<ExplanationSettings>;
+  const raw = value as Partial<AiProviderSettings>;
   const custom = raw.provider === "custom";
   const base = typeof raw.base === "string" ? URL.parse(raw.base.trim()) : null;
   if (

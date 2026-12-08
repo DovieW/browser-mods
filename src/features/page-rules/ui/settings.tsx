@@ -1,4 +1,4 @@
-import { ExplanationPreferences } from "./explanation-settings";
+import { clearExplanations } from "../adapters/explanation-cache";
 import { useEffect, useState } from "react";
 import { httpUrl } from "../../../core/rules/scope";
 import { Checkbox } from "../../../ui/checkbox";
@@ -66,15 +66,13 @@ function normalize(draft: Draft) {
 export function PageRulesSettings({
   source,
   inspecting,
-  explaining,
   openInspector,
 }: {
   source: ScriptPage | undefined;
   inspecting: boolean;
-  explaining: boolean;
   openInspector: () => void;
 }) {
-  const [explanationRevision, setExplanationRevision] = useState(0);
+  const [cacheRevision, setCacheRevision] = useState(0);
   const [settings, setSettings] =
     useState<Awaited<ReturnType<typeof port.read>>>();
   const [editor, setEditor] = useState<{ id: string | null; value: Draft }>();
@@ -185,9 +183,9 @@ export function PageRulesSettings({
       {inspecting &&
         (source && httpUrl(source.url) ? (
           <ScriptInspector
-            revision={explanationRevision}
             key={`${source.id}:${source.url}`}
             source={source}
+            cacheRevision={cacheRevision}
             activeRules={settings?.active}
           />
         ) : (
@@ -195,17 +193,29 @@ export function PageRulesSettings({
             Open Page scripts from the Browser Mods toolbar on a website.
           </p>
         ))}
-      <ExplanationPreferences
-        initiallyOpen={explaining}
-        onChange={() => {
-          setExplanationRevision((value) => value + 1);
-        }}
-      />
       <p>
         Control which sites open, which images load, and which scripts or
         elements appear.
       </p>
       <div className="settings-actions">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setError("");
+            setMessage("");
+            void clearExplanations()
+              .then(() => {
+                setCacheRevision((revision) => revision + 1);
+                setMessage("Saved script explanations cleared.");
+              })
+              .catch(() => {
+                setError("Could not clear saved script explanations.");
+              });
+          }}
+        >
+          Clear saved script explanations
+        </button>
         <button
           type="button"
           disabled={!settings || busy}

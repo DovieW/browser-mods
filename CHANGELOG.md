@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.7 — 2026-12-08
+
+- Move shared AI provider settings to Maintenance and use the extension’s shadcn Select controls. Page scripts uses the shared provider and keeps its script analysis and saved explanations in Page rules.
+
 ## 0.12.6 — 2026-12-08
 
 - Inspect local script evidence and request individual or batch AI explanations from OpenAI or a compatible provider. Explanations are saved by script fingerprint. Provider keys support optional passphrase-encrypted Chrome Sync.

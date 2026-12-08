@@ -1,9 +1,12 @@
+import { profileStateKey } from "../../../core/settings-profiles/model";
+import { sha256 } from "../../../platform/crypto/sha256";
+import { aiDataTransaction } from "../../../platform/storage/ai-data";
 import {
   defaults,
-  explanationSettingsKey,
-  parseExplanationSettings,
-  type ExplanationSettings,
-} from "../domain/explanation";
+  aiProviderSettingsKey,
+  parseAiProviderSettings,
+  type AiProviderSettings,
+} from "../domain/settings";
 import {
   readEditingProfile,
   readSettings,
@@ -12,25 +15,15 @@ import {
 
 const encoder = new TextEncoder();
 const prefix = "mods.scriptExplanationKey.";
-const bytesToHex = (bytes: ArrayBuffer) =>
-  Array.from(new Uint8Array(bytes), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-export async function digest(text: string) {
-  return bytesToHex(
-    await crypto.subtle.digest("SHA-256", encoder.encode(text)),
-  );
-}
-
-export async function explanationProfile() {
+export async function readAiProviderProfile() {
   const profile = await readEditingProfile();
   let settings = defaults;
   try {
-    settings = parseExplanationSettings(
+    settings = parseAiProviderSettings(
       profile
-        ? profile.values[explanationSettingsKey]
-        : (await readSettings("local", explanationSettingsKey))[
-            explanationSettingsKey
+        ? profile.values[aiProviderSettingsKey]
+        : (await readSettings("local", aiProviderSettingsKey))[
+            aiProviderSettingsKey
           ],
     );
   } catch {
@@ -43,100 +36,21 @@ export async function explanationProfile() {
   };
 }
 
-export async function saveExplanationSettings(
+export async function saveAiProviderSettings(
   id: string,
-  settings: ExplanationSettings,
+  settings: AiProviderSettings,
 ) {
   await writeSettings(
     "local",
-    { [explanationSettingsKey]: parseExplanationSettings(settings) },
+    { [aiProviderSettingsKey]: parseAiProviderSettings(settings) },
     id,
   );
 }
 
-function db() {
-  return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("mods-script-explanations", 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore("keys");
-      request.result
-        .createObjectStore("results", { keyPath: "id" })
-        .createIndex("time", "time");
-    };
-    request.onsuccess = () => {
-      resolve(request.result);
-    };
-    request.onerror = () => {
-      reject(Error("Script explanation storage is unavailable."));
-    };
-  });
-}
-
-async function transaction<T>(
-  store: string,
-  mode: IDBTransactionMode,
-  run: (table: IDBObjectStore) => IDBRequest<T>,
-) {
-  const connection = await db();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = connection.transaction(store, mode);
-      const request = run(tx.objectStore(store));
-      tx.oncomplete = () => {
-        resolve(request.result);
-      };
-      tx.onabort = () => {
-        reject(Error("Script explanation storage could not be updated."));
-      };
-    });
-  } finally {
-    connection.close();
-  }
-}
-
-export type SavedExplanation = {
-  id: string;
-  profile: string;
-  text: string;
-  time: number;
-};
-export async function readExplanation(id: string) {
-  return await transaction(
-    "results",
-    "readonly",
-    (table): IDBRequest<SavedExplanation | undefined> =>
-      table.get(id) as IDBRequest<SavedExplanation | undefined>,
-  );
-}
-export async function recordExplanation(entry: SavedExplanation) {
-  await navigator.locks.request("mods-script-explanations", async () => {
-    await transaction("results", "readwrite", (table) => table.put(entry));
-    const keys = await transaction("results", "readonly", (table) =>
-      table.index("time").getAllKeys(),
-    );
-    for (const key of keys.slice(0, Math.max(0, keys.length - 500))) {
-      await transaction("results", "readwrite", (table) => table.delete(key));
-    }
-  });
-}
-export async function clearExplanations(profile: string) {
-  await navigator.locks.request("mods-script-explanations", async () => {
-    const rows = await transaction(
-      "results",
-      "readonly",
-      (table): IDBRequest<SavedExplanation[]> =>
-        table.getAll() as IDBRequest<SavedExplanation[]>,
-    );
-    for (const { id } of rows.filter((row) => row.profile === profile)) {
-      await transaction("results", "readwrite", (table) => table.delete(id));
-    }
-  });
-}
-
-async function slot(profile: string, settings: ExplanationSettings) {
+async function slot(profile: string, settings: AiProviderSettings) {
   return (
     prefix +
-    (await digest(JSON.stringify([profile, settings.provider, settings.base])))
+    (await sha256(JSON.stringify([profile, settings.provider, settings.base])))
   );
 }
 
@@ -176,7 +90,7 @@ async function derive(passphrase: string, salt: Uint8Array<ArrayBuffer>) {
 
 export async function readProviderKey(
   profile: string,
-  settings: ExplanationSettings,
+  settings: AiProviderSettings,
 ) {
   const id = await slot(profile, settings);
   const remote = envelope((await chrome.storage.sync.get(id))[id]);
@@ -189,7 +103,7 @@ export async function readProviderKey(
         : "";
     return { key, synced: true };
   }
-  const value: unknown = await transaction("keys", "readonly", (table) =>
+  const value: unknown = await aiDataTransaction("keys", "readonly", (table) =>
     table.get(id),
   );
   return { key: typeof value === "string" ? value : "", synced: false };
@@ -197,7 +111,7 @@ export async function readProviderKey(
 
 export async function saveProviderKey(
   profile: string,
-  settings: ExplanationSettings,
+  settings: AiProviderSettings,
   key: string,
   passphrase?: string,
 ) {
@@ -220,9 +134,11 @@ export async function saveProviderKey(
         [id]: { cipher, salt: encode(salt), iv: encode(iv) },
       });
       await chrome.storage.session.set({ [id]: { version: cipher, key } });
-      await transaction("keys", "readwrite", (table) => table.delete(id));
+      await aiDataTransaction("keys", "readwrite", (table) => table.delete(id));
     } else {
-      await transaction("keys", "readwrite", (table) => table.put(key, id));
+      await aiDataTransaction("keys", "readwrite", (table) =>
+        table.put(key, id),
+      );
       await chrome.storage.sync.remove(id);
       await chrome.storage.session.remove(id);
     }
@@ -231,7 +147,7 @@ export async function saveProviderKey(
 
 export async function unlockProviderKey(
   profile: string,
-  settings: ExplanationSettings,
+  settings: AiProviderSettings,
   passphrase: string,
 ) {
   const id = await slot(profile, settings);
@@ -253,12 +169,23 @@ export async function unlockProviderKey(
 }
 export async function removeProviderKey(
   profile: string,
-  settings: ExplanationSettings,
+  settings: AiProviderSettings,
 ) {
   const id = await slot(profile, settings);
   await navigator.locks.request(id, async () => {
-    await transaction("keys", "readwrite", (table) => table.delete(id));
+    await aiDataTransaction("keys", "readwrite", (table) => table.delete(id));
     await chrome.storage.sync.remove(id);
     await chrome.storage.session.remove(id);
   });
+}
+
+export function watchAiProviderProfile(refresh: () => void) {
+  const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
+    if (aiProviderSettingsKey in changes || profileStateKey in changes)
+      refresh();
+  };
+  chrome.storage.local.onChanged.addListener(changed);
+  return () => {
+    chrome.storage.local.onChanged.removeListener(changed);
+  };
 }

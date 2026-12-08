@@ -543,14 +543,18 @@ async function until(read, expected) {
       () => document.title === "Active profile fixture",
     );
     await options.goto(
-      optionsUrl + `?settingsProfile=${personal}#Page%20rules`,
+      optionsUrl +
+        `?settingsProfile=${personal}#Page%20rules%7Cscript-explanations`,
     );
-    const explanations = options.locator("#script-explanations");
-    await explanations.locator("summary").click();
+    const explanations = options.getByRole("region", {
+      name: "AI provider settings",
+    });
     const fixtureKey = "fixture-key-only";
     const fixturePassphrase = "fixture passphrase for test";
     await explanations.getByLabel("API key", { exact: true }).fill(fixtureKey);
-    await explanations.getByLabel("Sync this key with a passphrase").check();
+    await explanations
+      .getByRole("checkbox", { name: "Sync this key with a passphrase" })
+      .click();
     await explanations.getByLabel("Sync passphrase").fill(fixturePassphrase);
     await explanations.getByRole("button", { name: "Save API key" }).click();
     await explanations
@@ -570,7 +574,6 @@ async function until(read, expected) {
       keySlot,
     );
     await options.reload();
-    await explanations.locator("summary").click();
     await explanations
       .getByText("Synced key locked for api.openai.com.", { exact: true })
       .waitFor();

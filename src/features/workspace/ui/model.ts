@@ -189,10 +189,6 @@ const settingsCatalog = {
         "page-rules",
         "Site blocker, block images, external scripts and element rules",
       ],
-      [
-        "script-explanations",
-        "Script explanation settings, AI provider, API key, model, service tier, reasoning effort and key sync",
-      ],
     ],
   },
   "Copy root domain": {
@@ -290,6 +286,16 @@ const settingsCatalog = {
     heading: "chrome-theme",
     search: [
       ["chrome-theme", "Dovie’s Theme — GitHub Dark Default Chrome theme"],
+    ],
+  },
+  "AI provider": {
+    section: "Maintenance",
+    search: [
+      ["ai-provider", "AI provider setup for OpenAI and compatible providers"],
+      ["ai-provider-key", "AI provider API key and encrypted key sync"],
+      ["ai-provider-model", "AI model"],
+      ["ai-provider-tier", "AI service tier"],
+      ["ai-provider-effort", "AI reasoning effort"],
     ],
   },
   "Extension manager": {
@@ -414,6 +420,8 @@ export function optionsRoute(hash: string): {
     target = "Backups";
     control ||= "backup-settings";
   }
+  if (target === "Page rules" && control === "script-explanations")
+    return { page: "AI provider", control: "ai-provider" };
   if (target === "Features") target = defaultOptionsPage;
   return isSettingsPage(target)
     ? { page: target, control }

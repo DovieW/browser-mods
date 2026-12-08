@@ -1,5 +1,5 @@
 import { verifyScriptPage, type ScriptPage } from "./inspect";
-import { digest } from "./explanation-vault";
+import { sha256 } from "../../../platform/crypto/sha256";
 
 export type ScriptRow =
   | { id: string; type: "inline"; index: number; fingerprint: string }
@@ -80,7 +80,7 @@ export async function readScriptSource(
       throw Error("The script host did not return JavaScript.");
   }
   if (!text.trim()) throw Error("The script has no readable source.");
-  const fingerprint = await digest(text);
+  const fingerprint = await sha256(text);
   if (row.fingerprint && row.fingerprint !== fingerprint)
     throw Error("The inline script changed. Scan again before explaining it.");
   await verifyScriptPage(page);
