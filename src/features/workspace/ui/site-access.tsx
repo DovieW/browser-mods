@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PAGE_MARKDOWN_ORIGINS } from "../../../contracts/page-markdown";
 import {
   hostPermissionCovered,
   hostPermissionsOverlap,
@@ -97,8 +98,38 @@ export function SiteAccess({
     }
   }
 
+  async function allowPageMarkdown() {
+    setPending("page-markdown");
+    setError("");
+    setNotice("");
+    try {
+      if (await siteAccess.allowPageMarkdown())
+        setNotice("Multi-tab Markdown copy can now read web pages you select.");
+      else setError("Chrome site access was declined.");
+    } catch {
+      setError("Could not grant site access in Chrome.");
+    } finally {
+      setPending("");
+    }
+  }
+
   return (
     <>
+      {snapshot && !supports(snapshot.origins, PAGE_MARKDOWN_ORIGINS) && (
+        <div id="page-markdown-access" tabIndex={-1}>
+          <p>
+            Chrome grants access to all websites. This command reads highlighted
+            tabs when you copy them as Markdown.
+          </p>
+          <button
+            type="button"
+            disabled={!!pending}
+            onClick={() => void allowPageMarkdown()}
+          >
+            Allow multi-tab Markdown copy
+          </button>
+        </div>
+      )}
       <p>Revoking a grant can pause the listed features.</p>
       {snapshot ? (
         snapshot.origins.length ? (

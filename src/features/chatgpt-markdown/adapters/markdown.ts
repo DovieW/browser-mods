@@ -1,25 +1,11 @@
-import TurndownService from "turndown";
-import { strikethrough, tables, taskListItems } from "turndown-plugin-gfm";
 import type { ChatgptSnapshot } from "../../../contracts/chatgpt-markdown";
 import { CHATGPT_ORIGIN } from "../../../contracts/chatgpt-screenshot";
+import {
+  convertTables,
+  createMarkdownConverter,
+} from "../../../platform/chrome/markdown-converter";
 
-const converter = new TurndownService({
-  headingStyle: "atx",
-  codeBlockStyle: "fenced",
-  bulletListMarker: "-",
-});
-converter.use([tables, strikethrough, taskListItems]);
-converter.addRule("tableCell", {
-  filter: ["th", "td"],
-  replacement(content, node) {
-    const prefix = node.parentElement?.firstElementChild === node ? "| " : " ";
-    return (
-      prefix +
-      content.replaceAll("|", "\\|").replace(/\s*\n\s*/g, "<br>") +
-      " |"
-    );
-  },
-});
+const converter = createMarkdownConverter();
 converter.addRule("equations", {
   filter: (node) => node.hasAttribute("data-export-equation"),
   replacement(_content, node) {
@@ -95,13 +81,7 @@ function convertMessage(html: string, user: boolean) {
     const code = pre.querySelector("code");
     if (code && pre.firstChild !== code) pre.replaceChildren(code);
   }
-  // Give headerless tables a header row so the GFM plugin converts them as text.
-  for (const table of fragment.querySelectorAll("table")) {
-    const first = table.rows.item(0);
-    if (!first) table.replaceWith(table.caption?.textContent ?? "");
-    else if (first.parentElement?.tagName !== "THEAD")
-      table.createTHead().append(first);
-  }
+  convertTables(fragment);
   if (user) preserveUserLineBreaks(fragment);
   return converter.turndown(fragment);
 }

@@ -224,7 +224,7 @@ async function release() {
       if (error.code !== "ENOENT") throw error;
     }
   }
-  if (process.env.BROWSER_MODS_SHORTCUT_LABELS === undefined) {
+  if (!process.env.BROWSER_MODS_SHORTCUT_LABELS) {
     const labels = join(directory, "shortcut-labels.json");
     try {
       await fs.access(labels, constants.R_OK);

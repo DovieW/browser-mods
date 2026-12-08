@@ -322,7 +322,10 @@ const settingsCatalog = {
   "Site access": {
     section: "Maintenance",
     heading: "site-settings",
-    search: [["site-settings", "Site permissions and access"]],
+    search: [
+      ["site-settings", "Site permissions and access"],
+      ["page-markdown-access", "Allow multi-tab Markdown copy"],
+    ],
   },
   Logs: {
     section: "Maintenance",

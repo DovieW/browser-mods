@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.3 — 2026-12-08
+
+- Copy the current page or highlighted web tabs as Markdown from the command palette or a keyboard shortcut. Each page includes a title, source URL, available metadata, and opening and closing markers for pasting multiple pages into a chat.
+- Include the configured shortcut hints in Chrome’s shortcut editor on the signed release builds.
+
 ## 0.12.2 — 2026-12-08
 
 - Save daily, device-only snapshots per settings profile. Recover a snapshot as a separate disabled profile from Settings → Maintenance → Profiles.

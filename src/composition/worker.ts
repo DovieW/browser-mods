@@ -30,7 +30,12 @@ import {
   createTabs,
   matchesPopupDiscardScope,
 } from "../features/tabs/public";
-import { createFullPage, createClipboard } from "../features/clipboard/public";
+import {
+  createFullPage,
+  createClipboard,
+  createPageMarkdown,
+} from "../features/clipboard/public";
+import { COPY_PAGE_MARKDOWN } from "../contracts/page-markdown";
 import { moveTabToDesktop } from "../features/virtual-desktop/public";
 import { createOffscreenClient } from "../platform/chrome/offscreen";
 import { registerRootDomain } from "../features/domain-copy/public";
@@ -45,6 +50,7 @@ const sourceSensitiveCommands = [
   "discard-domain-tabs",
   "discard-domain-and-subdomain-tabs",
   CHATGPT_ATTACHMENT_COMMAND,
+  COPY_PAGE_MARKDOWN,
   chatgptMarkdownCommands.copy,
   chatgptMarkdownCommands.download,
   "profile-current-tab",
@@ -194,6 +200,7 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
     "copy-full-page-fast": fullPageHandler("fast"),
     "copy-full-page-scroll": fullPageHandler("scroll"),
     "copy-url": clipboard.copyUrls,
+    [COPY_PAGE_MARKDOWN]: createPageMarkdown(chrome, offscreen),
     "copy-screenshot": clipboard.copyScreenshot,
     "copy-screenshot-plain": clipboard.copyPlainScreenshot,
     [CHATGPT_ATTACHMENT_COMMAND]: chatgptScreenshot.screenshot,
@@ -235,7 +242,9 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
     )
       throw commandError("action_failed");
     const mute = command === "mute-all-tabs";
-    const context = await commandContext(!mute);
+    const context = await commandContext(
+      !mute && command !== COPY_PAGE_MARKDOWN,
+    );
     try {
       if (
         mute &&
@@ -316,7 +325,8 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
       if (
         message.type === "run-command" &&
         (message.command === chatgptMarkdownCommands.copy ||
-          message.command === chatgptMarkdownCommands.download) &&
+          message.command === chatgptMarkdownCommands.download ||
+          message.command === COPY_PAGE_MARKDOWN) &&
         !isLauncher &&
         sender.url !== chrome.runtime.getURL("popup.html")
       )

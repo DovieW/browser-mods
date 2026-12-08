@@ -87,6 +87,12 @@ The clipboard helper stays hidden and copies an actual image, not an image URL. 
 
 On the ChatGPT tab, open **Browser Mods → Command palette** and search for **ChatGPT conversation**. Choose **Copy ChatGPT conversation as Markdown** or **Download ChatGPT conversation as Markdown**. Both actions are available as assignable shortcuts. The export includes both sides of the current conversation branch. Wait for the response to finish before exporting. Attached images appear as descriptions in the Markdown.
 
+## Copy web pages as Markdown
+
+Run **Copy page as Markdown** from the command palette, or assign it a key in `chrome://extensions/shortcuts`. Highlight multiple tabs to copy a batch in tab order. Each page starts with its title and source URL and carries its own opening and closing markers, so you can paste successive copies into the same chat draft. The command captures the loaded top-level document, including below-the-fold text, headings, links, lists, tables, and code. Images contribute their descriptions when available.
+
+The active page uses the temporary access granted by Chrome’s toolbar gesture or shortcut. Background tabs need site access. **Settings → Maintenance → Site access → Allow multi-tab Markdown copy** lets you grant access across web sites. If Chrome cannot read one of the selected tabs, you can retry with a smaller selection while keeping the current clipboard.
+
 ## Remember shortcuts across browsers
 
 After setting your preferred shortcuts, open the popup and click **Save** to remember the current assignments. The extension saves a snapshot of actual keys, including intentionally unassigned commands, in Chrome's sync storage.

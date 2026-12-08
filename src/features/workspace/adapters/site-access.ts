@@ -1,6 +1,7 @@
 import { CHATGPT_ORIGINS } from "../../../contracts/chatgpt-screenshot";
 import { SPLIT_SCREENSHOT_ORIGINS } from "../../../contracts/clipboard";
 import { MEDIA_ORIGINS } from "../../../contracts/media";
+import { PAGE_MARKDOWN_ORIGINS } from "../../../contracts/page-markdown";
 import { activitySiteRequirements } from "../../chatgpt-activity/public-options";
 import { chatgptAttachmentEnabled } from "../../chatgpt-screenshot/public-options";
 import { domainWarningSiteRequirements } from "../../domain-warning/public-options";
@@ -59,7 +60,14 @@ export const siteAccess = {
         name: "Split screenshots",
         requirements: [SPLIT_SCREENSHOT_ORIGINS],
       });
+    uses.push({
+      name: "Multi-tab Markdown copy",
+      requirements: [PAGE_MARKDOWN_ORIGINS],
+    });
     return { origins: (permissions.origins ?? []).sort(), uses };
+  },
+  allowPageMarkdown() {
+    return chrome.permissions.request({ origins: PAGE_MARKDOWN_ORIGINS });
   },
   async revoke(origin: string) {
     const access = { origins: [origin] };

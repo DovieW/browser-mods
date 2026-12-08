@@ -56,7 +56,7 @@ Use a permanent install directory for everyday Chrome. For a first local install
 
 ## Publish signed updates for personal Linux installs
 
-Chrome’s shortcut editor reads description text from the packaged manifest. A local build with `--shortcut-labels` appends hints from the chosen snapshot. For signed releases, save the chosen snapshot as `shortcut-labels.json` in the local release configuration directory. The release build includes those hints in its public package. Options also shows the saved desired shortcuts.
+Chrome’s shortcut editor reads description text from the packaged manifest. A local build with `--shortcut-labels` appends hints from the chosen snapshot. For signed releases, save the chosen snapshot as `shortcut-labels.json` in the local release configuration directory. The release builder uses it when `BROWSER_MODS_SHORTCUT_LABELS` is unset or blank. The release build includes those hints in its public package. Options also shows the saved desired shortcuts.
 
 Release ZIPs use the signed build's ID starting in 0.11.3. Development builds loaded from this checkout use path-based IDs. Export settings before switching from an older path-based install if you need to carry its settings over.
 Keep using `vp run dev` for immediate build and reload in the development

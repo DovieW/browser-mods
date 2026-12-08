@@ -1,5 +1,6 @@
 import { CHATGPT_ATTACHMENT_COMMAND } from "../../contracts/chatgpt-screenshot";
 import { chatgptMarkdownCommands } from "../../contracts/chatgpt-markdown";
+import { COPY_PAGE_MARKDOWN } from "../../contracts/page-markdown";
 
 export const commands = {
   "open-palette": {
@@ -114,6 +115,10 @@ export const commands = {
   "copy-url": {
     shortcutGroup: "CLIPBOARD",
     description: "Copy highlighted tab URLs to clipboard (one per line)",
+  },
+  [COPY_PAGE_MARKDOWN]: {
+    shortcutGroup: "CLIPBOARD",
+    description: "Copy page as Markdown",
   },
   "copy-screenshot": {
     shortcutGroup: "CLIPBOARD",

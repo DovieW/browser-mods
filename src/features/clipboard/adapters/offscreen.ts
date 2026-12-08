@@ -7,6 +7,12 @@ import {
 import { stampScreenshot, stitchScreenshots } from "./screenshot-stamp";
 import { present } from "../../../core/present";
 import {
+  pageMarkdownLimits,
+  pageMarkdownMessage,
+  pageMetadataFields,
+  type PageMarkdownSnapshot,
+} from "../../../contracts/page-markdown";
+import {
   MAX_SCREENSHOT_MESSAGE,
   PNG_DATA_PREFIX,
 } from "../../../contracts/clipboard";
@@ -40,6 +46,29 @@ export function copyText(text: string) {
   }
 }
 
+function validPageSnapshots(raw: unknown): raw is PageMarkdownSnapshot[] {
+  if (
+    !Array.isArray(raw) ||
+    !raw.length ||
+    raw.length > pageMarkdownLimits.tabs
+  )
+    return false;
+  let characters = 0;
+  return raw.every((entry: unknown) => {
+    if (!entry || typeof entry !== "object") return false;
+    const page = entry as Record<string, unknown>;
+    if (typeof page.html !== "string") return false;
+    characters += page.html.length;
+    return (
+      characters <= pageMarkdownLimits.characters &&
+      ["title", "url", "base", ...pageMetadataFields].every((field) => {
+        const value = page[field];
+        return typeof value === "string" && value.length <= 8_192;
+      })
+    );
+  });
+}
+
 export function registerOffscreen() {
   chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
     if (!raw || typeof raw !== "object" || sender.tab) return false;
@@ -53,9 +82,24 @@ export function registerOffscreen() {
       text?: unknown;
       url?: unknown;
       labelStyle?: unknown;
+      snapshots?: unknown;
     };
     if (message.target !== "offscreen" || sender.id !== chrome.runtime.id)
       return;
+    if (message.type === pageMarkdownMessage) {
+      if (sender.url !== chrome.runtime.getURL("background.js")) return false;
+      const snapshots = message.snapshots;
+      if (!validPageSnapshots(snapshots)) {
+        respond({ ok: false });
+        return false;
+      }
+      void import("./page-markdown-converter")
+        .then(({ convertPages }) => ({ ok: copyText(convertPages(snapshots)) }))
+        .then(respond, () => {
+          respond({ ok: false });
+        });
+      return true;
+    }
     if (
       typeof message.type === "string" &&
       [

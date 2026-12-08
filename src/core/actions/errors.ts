@@ -67,6 +67,16 @@ const COMMAND_ERROR_MESSAGES = {
   discard_source_changed:
     "The current tab changed. Return to the domain you want to unload and try again.",
   clipboard_failed: "Could not copy to the clipboard. Try the shortcut again.",
+  page_markdown_web:
+    "Select loaded HTTP or HTTPS pages to copy them as Markdown.",
+  page_markdown_changed:
+    "A selected page closed, changed, or is still loading. Check the highlighted tabs and try again.",
+  page_markdown_access:
+    "Chrome could not read this page. Try the assigned shortcut or open Browser Mods from the toolbar on the page.",
+  page_markdown_multiple_access:
+    "Chrome could not read every selected page. Allow multi-tab Markdown copy in Settings → Maintenance → Site access, then retry with loaded web pages.",
+  page_markdown_limit:
+    "The selection is too large. Copy up to 50 tabs or four million HTML characters at a time.",
   screenshot_permission:
     "Chrome has not granted capture access to this tab. Focus the page and press the screenshot shortcut again.",
   screenshot_split_permission:
