@@ -1,3 +1,9 @@
+import {
+  editorProfile,
+  readSettings,
+  settingChanges,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
 import { isOptionsSender } from "../../../platform/chrome/options-sender";
 
 export const autoDarkKey = "mods.autoDark.enabled";
@@ -6,7 +12,10 @@ export const autoDarkPermissionKey = "mods.autoDark.permissionRevision";
 const autoDarkOrigins = ["http://*/*", "https://*/*"];
 
 export async function automaticDarkReaderEnabled() {
-  return (await chrome.storage.local.get(autoDarkKey))[autoDarkKey] === true;
+  return (
+    (await readSettings("local", autoDarkKey, editorProfile()))[autoDarkKey] ===
+    true
+  );
 }
 
 export async function setAutomaticDarkReader(enabled: boolean) {
@@ -15,7 +24,7 @@ export async function setAutomaticDarkReader(enabled: boolean) {
     !(await chrome.permissions.request({ origins: autoDarkOrigins }))
   )
     throw Error("Allow website access to darken bright pages.");
-  await chrome.storage.local.set({ [autoDarkKey]: enabled });
+  await writeSettings("local", { [autoDarkKey]: enabled });
 }
 
 export function automaticDarkSite(url: string) {
@@ -43,15 +52,18 @@ export function readExcludedSites(value: unknown): string[] {
   ];
 }
 
-export async function automaticDarkExclusions() {
+export async function automaticDarkExclusions(edit = editorProfile()) {
   return readExcludedSites(
-    (await chrome.storage.local.get(autoDarkExcludedKey))[autoDarkExcludedKey],
+    (await readSettings("local", autoDarkExcludedKey, edit))[
+      autoDarkExcludedKey
+    ],
   );
 }
 
 export function watchDarkExclusions(refresh: () => void) {
   function changed(changes: Record<string, chrome.storage.StorageChange>) {
-    if (autoDarkExcludedKey in changes) refresh();
+    if (autoDarkExcludedKey in settingChanges(changes, "local", "local", true))
+      refresh();
   }
   chrome.storage.local.onChanged.addListener(changed);
   return () => {

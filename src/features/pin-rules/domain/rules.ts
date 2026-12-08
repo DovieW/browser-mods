@@ -1,3 +1,4 @@
+import { ruleListLimit } from "../../../core/settings-profiles/model";
 import * as z from "zod/mini";
 import {
   httpUrl,
@@ -37,10 +38,13 @@ export const pinRuleRequest = z.discriminatedUnion("type", [
 export function readPinRules(value: unknown) {
   const rules = new Map<string, PinRule>();
   if (Array.isArray(value)) {
-    for (const item of value.slice(0, maxPinRules) as unknown[]) {
+    for (const item of value.slice(
+      0,
+      ruleListLimit(value as unknown[], maxPinRules),
+    ) as unknown[]) {
       const parsed = storedRule.safeParse(item);
       const rule = parsed.success && normalizeScope(parsed.data);
-      if (rule) rules.set(rule.id, rule);
+      if (rule && !rules.has(rule.id)) rules.set(rule.id, rule);
     }
   }
   return [...rules.values()];

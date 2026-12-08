@@ -1,4 +1,11 @@
 import {
+  editorProfile,
+  readEditingProfile,
+  readSettings,
+  settingChanges,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
+import {
   parseScreenshotLabel,
   screenshotLabelDefaults,
 } from "../../../core/clipboard/screenshot-label";
@@ -9,9 +16,11 @@ import {
   type Preferences,
 } from "../domain/preferences";
 const prefix = "mods.ui.v1.";
-export async function readPreferences(): Promise<Preferences> {
-  const all = await chrome.storage.sync.get(
+export async function readPreferences(edit?: string): Promise<Preferences> {
+  const all = await readSettings(
+    "sync",
     Object.keys(preferenceDefaults).map((k) => prefix + k),
+    edit,
   );
   return parsePreferences(
     Object.fromEntries(
@@ -25,7 +34,7 @@ export async function savePreference<K extends keyof Preferences>(
   key: K,
   value: Preferences[K],
 ): Promise<void> {
-  await chrome.storage.sync.set({
+  await writeSettings("sync", {
     [prefix + key]: parsePreferences({ [key]: value })[key],
   });
 }
@@ -34,7 +43,7 @@ export async function savePopupLayout(
   modes: Preferences["popupModes"],
 ) {
   const next = parsePreferences({ popupItems: items, popupModes: modes });
-  await chrome.storage.sync.set({
+  await writeSettings("sync", {
     [prefix + "popupItems"]: next.popupItems,
     [prefix + "popupModes"]: next.popupModes,
   });
@@ -47,10 +56,15 @@ export function watchPreferences(
     changes: Record<string, chrome.storage.StorageChange>,
     area: string,
   ) => {
-    if (area !== "sync") return;
+    const mapped = settingChanges(
+      changes,
+      area,
+      "sync",
+      Boolean(editorProfile()),
+    );
     const changed = field
-      ? prefix + field in changes
-      : Object.keys(changes).some((key) => key.startsWith(prefix));
+      ? prefix + field in mapped
+      : Object.keys(mapped).some((key) => key.startsWith(prefix));
     if (changed) callback();
   };
   chrome.storage.onChanged.addListener(listener);
@@ -59,28 +73,37 @@ export function watchPreferences(
   };
 }
 async function savePreferences(value: Preferences): Promise<void> {
-  await chrome.storage.sync.set(
+  await writeSettings(
+    "sync",
     Object.fromEntries(Object.entries(value).map(([k, v]) => [prefix + k, v])),
   );
 }
 export async function readScreenshotLabelStyle() {
   const keys = Object.keys(screenshotLabelDefaults);
-  const stored = await chrome.storage.sync.get(keys.map((key) => prefix + key));
+  const stored = await readSettings(
+    "sync",
+    keys.map((key) => prefix + key),
+  );
   return parseScreenshotLabel(
     Object.fromEntries(keys.map((key) => [key, stored[prefix + key]])),
   );
 }
+async function importBackupKey() {
+  const profile = await readEditingProfile();
+  return profile
+    ? "mods.ui.importBackup." + profile.id
+    : "mods.ui.importBackup";
+}
 export async function importPreferences(value: unknown): Promise<void> {
   if (!validatePreferences(value)) throw Error("Invalid settings backup.");
   await chrome.storage.local.set({
-    "mods.ui.importBackup": await readPreferences(),
+    [await importBackupKey()]: await readPreferences(editorProfile()),
   });
   await savePreferences(parsePreferences(value));
 }
 export async function restorePreferences(): Promise<void> {
-  const value: unknown = (
-    await chrome.storage.local.get("mods.ui.importBackup")
-  )["mods.ui.importBackup"];
+  const key = await importBackupKey();
+  const value: unknown = (await chrome.storage.local.get(key))[key];
   if (!validatePreferences(value))
     throw Error("No previous import to restore.");
   await savePreferences(parsePreferences(value));

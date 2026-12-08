@@ -1241,3 +1241,26 @@ button.workspace-icon-button {
     justify-self: start;
   }
 }
+
+.profile-context {
+  margin-block-start: -4px;
+}
+
+#settings-profiles .profile-sharing {
+  display: block;
+  margin-block: 2px 7px;
+  color: var(--workspace-muted);
+}
+
+#settings-profiles dd {
+  margin-inline-start: 0;
+  color: var(--workspace-muted);
+}
+
+#settings-profiles dl > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-block: 6px;
+  border-block-end: 1px solid var(--workspace-border);
+}

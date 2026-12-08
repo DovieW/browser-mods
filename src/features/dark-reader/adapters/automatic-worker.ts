@@ -1,4 +1,8 @@
 import {
+  editorProfile,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
+import {
   autoDarkKey,
   autoDarkExcludedKey,
   autoDarkPermissionKey,
@@ -44,10 +48,15 @@ export function registerAutomaticDarkReader() {
         return;
       const site = request.site;
       const update = pending.then(async () => {
-        const sites = await automaticDarkExclusions();
-        await chrome.storage.local.set({
-          [autoDarkExcludedKey]: sites.filter((entry) => entry !== site),
-        });
+        const edit = editorProfile(sender.url);
+        const sites = await automaticDarkExclusions(edit);
+        await writeSettings(
+          "local",
+          {
+            [autoDarkExcludedKey]: sites.filter((entry) => entry !== site),
+          },
+          edit,
+        );
         return true;
       });
       pending = update.catch(() => {});
@@ -93,7 +102,7 @@ export function registerAutomaticDarkReader() {
       if (type === "mods.auto-dark.exclude") {
         const exclusions = await automaticDarkExclusions();
         if (exclusions.length >= 512) return false;
-        await chrome.storage.local.set({
+        await writeSettings("local", {
           [autoDarkExcludedKey]: [...exclusions, site],
         });
         return true;

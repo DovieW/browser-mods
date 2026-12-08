@@ -1,4 +1,8 @@
 import {
+  editorProfile,
+  settingChanges,
+} from "../../../platform/storage/settings-profiles";
+import {
   gmailProtectedDestination,
   groupModes,
   modes,
@@ -38,12 +42,13 @@ async function change(message: Record<string, unknown>) {
 }
 
 export const linkRulesOptions = {
-  read: readRouting,
+  read: () => readRouting(editorProfile()),
   watch(update: () => void) {
     const listener = (
-      changes: Record<string, chrome.storage.StorageChange>,
+      raw: Record<string, chrome.storage.StorageChange>,
       area: string,
     ) => {
+      const changes = settingChanges(raw, area, "local", true);
       if (
         area === "local" &&
         (rulesKey in changes ||

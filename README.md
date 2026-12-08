@@ -14,6 +14,8 @@ See [architecture](docs/architecture.md), [feature admission and performance pol
 
 ## Setup
 
+Open **Options → Maintenance → Profiles** to group your settings into Personal, Work, and other profiles. On first visit, Browser Mods copies the current settings into Personal. Enable the profiles you want on this browser and pick which one wins conflicts. Use **Sync profile** to share it through Chrome Sync, or **Export** and **Import profile** to move it between installations.
+
 Open **Options → Shortcuts → Keyboard shortcuts → Edit in Chrome**, or visit `chrome://extensions/shortcuts`, to assign keys. **Assignment history** shows differences from your saved setup. Assign **Open Browser Mods command palette** separately, then choose its placement in **Options → Appearance & controls → Command palette**.
 
 Choose **Save bookmark** or **Open bookmark** from the command palette to use your existing Chrome bookmarks. Allow bookmark access on first use. In Open bookmark, press Enter for the current tab, Ctrl+Enter for a nearby tab, or Ctrl+Shift+Enter for the end of the window. Turn on URL and domain matching under **Options → Features → Quick Bookmark**.

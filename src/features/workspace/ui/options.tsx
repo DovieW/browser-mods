@@ -10,6 +10,10 @@ import { isAssignableCommand } from "../../../core/actions/catalog";
 import { TabSettingsPanel } from "../../tabs/public-ui";
 import { MiddleClickSearchSettings } from "../../middle-click-search/public-options";
 import { DomainWarningSettings } from "../../domain-warning/public-options";
+import {
+  ProfileEditorNotice,
+  ProfilesSettings,
+} from "../../settings-profiles/public-options";
 import { Logs } from "./logs";
 import { PopupItems } from "./popup-items";
 import { WorkspaceBrand } from "./workspace-brand";
@@ -53,6 +57,19 @@ import {
   workflows,
   type Result,
 } from "./model";
+const devicePages = new Set<SettingsPage>([
+  "Rules",
+  "Keyboard shortcuts",
+  "Assignment history",
+  "Extension manager",
+  "Extension ZIP export",
+  "Chrome theme",
+  "Site access",
+  "Logs",
+  "Virtual desktops",
+  "WebMCP inspector",
+]);
+
 const sectionIcons = {
   Features: Blocks,
   Shortcuts: Keyboard,
@@ -367,6 +384,11 @@ export function Options({
               <h2 ref={pageHeading} id={details.heading} tabIndex={-1}>
                 {page}
               </h2>
+              {page === "Profiles" ? (
+                <ProfilesSettings />
+              ) : (
+                !devicePages.has(page) && <ProfileEditorNotice />
+              )}
               {page === "Toolbar popup" && (
                 <PopupItems
                   actions={allActions}
@@ -733,8 +755,8 @@ export function Options({
                     Interface settings
                   </h3>
                   <p className="muted">
-                    Export or import your Browser Mods preferences. Chrome also
-                    syncs these preferences across your signed-in browsers.
+                    Export or import the interface preferences shown here.
+                    Manage profile sync in Profiles.
                   </p>
                   <button
                     onClick={() => {

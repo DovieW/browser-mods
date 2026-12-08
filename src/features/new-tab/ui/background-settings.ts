@@ -1,25 +1,8 @@
-import {
-  defaultBackground,
-  parseBackground,
-  type BackgroundSettings,
-} from "../domain/background";
+import { backgroundPreferences } from "../adapters/background";
+import { parseBackground, type BackgroundSettings } from "../domain/background";
 import { localDayNumber } from "../domain/quote";
 import { animateLogos, drawLogos, type LogoAtlas } from "./color-wave";
 import { mountLogoCaption } from "./logo-caption";
-
-const preferenceKey = "new-tab-background";
-function readSettings(): BackgroundSettings {
-  try {
-    const saved: unknown = JSON.parse(
-      localStorage.getItem(preferenceKey) ?? "null",
-    );
-    if (saved && typeof saved === "object")
-      return parseBackground(Object.fromEntries(Object.entries(saved)));
-  } catch {
-    // The controls still work for this tab if local preferences are unavailable.
-  }
-  return defaultBackground;
-}
 
 export function mountBackground(
   sheet: HTMLElement,
@@ -33,7 +16,15 @@ export function mountBackground(
   const hideLogoCaption = mountLogoCaption(sheet);
   const motion = matchMedia("(prefers-reduced-motion: no-preference)");
   const tabSeed = Math.floor(Math.random() * 0x100000000);
-  let settings = readSettings();
+  const preferences = backgroundPreferences();
+  let settings = preferences.initial;
+  let edits = 0;
+  function render(value: BackgroundSettings) {
+    if (JSON.stringify(settings) === JSON.stringify(value)) return;
+    settings = value;
+    renderPanel?.(settings);
+    syncArtwork();
+  }
   let displayedDay: number | undefined;
   let expandedAtlas: LogoAtlas | undefined;
   let requestedExpandedAtlas = false;
@@ -104,6 +95,9 @@ export function mountBackground(
       settingsButton.click();
   }
 
+  const ready = preferences.watch((value) => {
+    render(value);
+  });
   settingsButton.addEventListener("click", (event) => {
     if (panelReady) return;
     event.preventDefault();
@@ -121,14 +115,16 @@ export function mountBackground(
             panel,
             showPreparedPanel,
             (patch) => {
-              settings = parseBackground({ ...settings, ...patch });
-              try {
-                localStorage.setItem(preferenceKey, JSON.stringify(settings));
-              } catch {
-                // The panel can still apply preferences to this tab.
-              }
-              renderPanel?.(settings);
-              syncArtwork();
+              const edit = ++edits;
+              const next = parseBackground({ ...settings, ...patch });
+              render(next);
+              void Promise.resolve(ready)
+                .then(async () => {
+                  if (edit === edits) await preferences.save(next);
+                })
+                .catch(() => {
+                  container.classList.add("background-load-error");
+                });
             },
           );
           renderPanel(settings);
@@ -163,12 +159,6 @@ export function mountBackground(
   window.addEventListener("resize", () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(syncArtwork);
-  });
-  window.addEventListener("storage", (event) => {
-    if (event.key !== preferenceKey) return;
-    settings = readSettings();
-    renderPanel?.(settings);
-    syncArtwork();
   });
   syncArtwork();
   return (now: Date) => {

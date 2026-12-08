@@ -1,4 +1,9 @@
 import {
+  editorProfile,
+  readSettings,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
+import {
   preferenceKey,
   microsoftAccountOrigin,
   isMicrosoftSignIn,
@@ -12,7 +17,9 @@ import { nativeHost, requestDesktopAccess } from "./native";
 
 export async function loadRdpPreferences() {
   return readPreferences(
-    (await chrome.storage.local.get(preferenceKey))[preferenceKey],
+    (await readSettings("local", preferenceKey, editorProfile()))[
+      preferenceKey
+    ],
   );
 }
 
@@ -43,12 +50,12 @@ export async function configurePortal(portal: Portal) {
   )
     throw Error("Portal access was declined.");
   const current = await loadRdpPreferences();
-  await chrome.storage.local.set({ [preferenceKey]: { ...current, portal } });
+  await writeSettings("local", { [preferenceKey]: { ...current, portal } });
 }
 
 export async function enableRdp(enabled: boolean) {
   const current = await loadRdpPreferences();
-  await chrome.storage.local.set({ [preferenceKey]: { ...current, enabled } });
+  await writeSettings("local", { [preferenceKey]: { ...current, enabled } });
 }
 
 export async function setRdpDownloadOption(
@@ -56,7 +63,7 @@ export async function setRdpDownloadOption(
   enabled: boolean,
 ) {
   const current = await loadRdpPreferences();
-  await chrome.storage.local.set({
+  await writeSettings("local", {
     [preferenceKey]: { ...current, [option]: enabled },
   });
 }
@@ -68,7 +75,7 @@ export async function setPolicyAcceptance(origin: string, enabled: boolean) {
   )
     throw Error("Portal access was declined.");
   const current = await loadRdpPreferences();
-  await chrome.storage.local.set({
+  await writeSettings("local", {
     [preferenceKey]: {
       ...current,
       policyOrigin: enabled ? origin : null,
@@ -82,7 +89,7 @@ export async function setPolicyAcceptance(origin: string, enabled: boolean) {
 
 export async function setAutoSubmitF5(enabled: boolean) {
   const current = await loadRdpPreferences();
-  await chrome.storage.local.set({
+  await writeSettings("local", {
     [preferenceKey]: { ...current, autoSubmitF5: enabled },
   });
 }
@@ -125,7 +132,7 @@ export async function setNativeAutofill(enabled: boolean) {
       throw Error("The Browser Mods desktop helper is unavailable.");
   }
   const current = await loadRdpPreferences();
-  await chrome.storage.local.set({
+  await writeSettings("local", {
     [preferenceKey]: { ...current, nativeAutofill: enabled },
   });
 }
@@ -139,7 +146,7 @@ export async function setPreferSecurityKey(enabled: boolean) {
   )
     throw Error("Microsoft sign-in access was declined.");
   const current = await loadRdpPreferences();
-  await chrome.storage.local.set({
+  await writeSettings("local", {
     [preferenceKey]: { ...current, preferSecurityKey: enabled },
   });
 }

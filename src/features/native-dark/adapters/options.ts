@@ -1,11 +1,16 @@
+import {
+  editorProfile,
+  settingChanges,
+} from "../../../platform/storage/settings-profiles";
 import { nativeThemeGrant, nativeThemeKey } from "../domain/rules";
-import { readNativeThemeRules } from "./storage";
+import { readNativeThemeRules as loadRules } from "./storage";
 
-export { readNativeThemeRules };
+export const readNativeThemeRules = () => loadRules(editorProfile());
 
 export function watchNativeThemeRules(refresh: () => void) {
   function changed(changes: Record<string, chrome.storage.StorageChange>) {
-    if (nativeThemeKey in changes) refresh();
+    if (nativeThemeKey in settingChanges(changes, "local", "local", true))
+      refresh();
   }
   chrome.storage.local.onChanged.addListener(changed);
   chrome.permissions.onAdded.addListener(refresh);

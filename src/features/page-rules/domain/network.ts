@@ -59,7 +59,7 @@ export function pageNetworkRules(rules: PageRule[], blockedPage: string) {
         return [
           {
             id,
-            priority: 500 - index,
+            priority: 1000 - index,
             action: {
               type: "redirect",
               redirect: { url: `${blockedPage}?rule=${rule.id}` },
@@ -68,7 +68,7 @@ export function pageNetworkRules(rules: PageRule[], blockedPage: string) {
           },
           {
             id: id + 1,
-            priority: 500 - index,
+            priority: 1000 - index,
             action: { type: "block" },
             condition: { ...condition, excludedRequestMethods: ["get"] },
           },
@@ -78,7 +78,7 @@ export function pageNetworkRules(rules: PageRule[], blockedPage: string) {
       return [
         {
           id,
-          priority: 100 - index,
+          priority: 300 - index,
           action:
             rule.action === "block-images"
               ? {

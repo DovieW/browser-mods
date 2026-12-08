@@ -1,3 +1,9 @@
+import {
+  compareProfileRank,
+  profileRank,
+  ruleListLimit,
+  type ProfileRank,
+} from "../../../core/settings-profiles/model";
 import * as z from "zod/mini";
 import {
   escapeRegex as re,
@@ -40,7 +46,7 @@ const draftSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 export type NavigationRuleDraft = z.infer<typeof draftSchema>;
-export type NavigationRule = NavigationRuleDraft & { id: string };
+export type NavigationRule = NavigationRuleDraft & { id: string } & ProfileRank;
 export type UrlRuleRun = { started: number; queued: number; skipped: number };
 export type UrlRuleReply = { ok: true; run?: UrlRuleRun } | { error: string };
 
@@ -83,7 +89,10 @@ export function normaliseRule(value: unknown): NavigationRuleDraft | undefined {
 export function readNavigationRules(value: unknown): NavigationRule[] {
   if (!Array.isArray(value)) return [];
   const rules = new Map<string, NavigationRule>();
-  for (const item of value.slice(0, maxNavigationRules) as unknown[]) {
+  for (const item of value.slice(
+    0,
+    ruleListLimit(value as unknown[], maxNavigationRules),
+  ) as unknown[]) {
     if (
       !item ||
       typeof item !== "object" ||
@@ -93,17 +102,21 @@ export function readNavigationRules(value: unknown): NavigationRule[] {
     )
       continue;
     const rule = normaliseRule(item);
-    if (rule) rules.set(item.id, { ...rule, id: item.id });
+    if (rule && !rules.has(item.id))
+      rules.set(item.id, { ...rule, id: item.id, ...profileRank(item) });
   }
   return [...rules.values()];
 }
 
-export function orderedRules<T extends NavigationRuleDraft>(rules: T[]) {
+export function orderedRules<T extends NavigationRuleDraft & ProfileRank>(
+  rules: T[],
+) {
   return rules
     .filter((rule) => rule.enabled)
     .sort(
       (left, right) =>
         Number(right.kind === "redirect") - Number(left.kind === "redirect") ||
+        compareProfileRank(left, right) ||
         specificity(right) - specificity(left),
     );
 }
@@ -180,6 +193,17 @@ export function cyclicRules(rules: NavigationRuleDraft[]) {
       rule.kind === "redirect" &&
       matches(rule, new URL(rule.destination)),
   );
+}
+
+export function compatibleProfileRules(rules: NavigationRule[]) {
+  if (!rules.some((rule) => rule.profilePriority) || !cyclicRules(rules))
+    return rules;
+  const compatible: NavigationRule[] = [];
+  for (const rule of orderedRules(rules)) {
+    compatible.push(rule);
+    if (cyclicRules(compatible)) compatible.pop();
+  }
+  return compatible;
 }
 
 export function networkRule(

@@ -1,3 +1,8 @@
+import {
+  editorProfile,
+  writeSettings,
+  writeProfileTarget,
+} from "../../../platform/storage/settings-profiles";
 import { commandError } from "../../../core/actions/errors";
 import { optionalContextMenu } from "../../../platform/chrome/optional-context-menu";
 import { registerOptionalPageLifecycle } from "../../../platform/chrome/optional-page-lifecycle";
@@ -80,7 +85,10 @@ export function registerNativeDark(
     },
   });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && automaticDarkSettingChanged(changes))
+    if (
+      area === "local" &&
+      (nativeThemeKey in changes || automaticDarkSettingChanged(changes))
+    )
       void queue(reconcile).catch(() => {});
   });
 
@@ -144,25 +152,30 @@ export function registerNativeDark(
       });
       if (after?.result !== "dark") throw commandError("native_dark_verify");
       await queue(async () => {
-        const rules = await readNativeThemeRules();
+        const target = await writeProfileTarget();
+        const rules = await readNativeThemeRules(target);
         const existing = rules.find((entry) => entry.origin === origin);
         const others = rules.filter((entry) => entry.origin !== origin);
         if (others.length >= maxNativeDarkRules)
           throw commandError("native_dark_limit");
-        await chrome.storage.local.set({
-          [nativeThemeKey]: [
-            {
+        await writeSettings(
+          "local",
+          {
+            [nativeThemeKey]: [
+              {
+                origin,
+                control: control.data,
+                enabled: existing?.enabled ?? false,
+              },
+              ...others,
+            ].map(({ origin, control, enabled }) => ({
               origin,
-              control: control.data,
-              enabled: existing?.enabled ?? false,
-            },
-            ...others,
-          ].map(({ origin, control, enabled }) => ({
-            origin,
-            control,
-            enabled,
-          })),
-        });
+              control,
+              enabled,
+            })),
+          },
+          target,
+        );
       });
     } catch (failure) {
       await report(
@@ -198,25 +211,30 @@ export function registerNativeDark(
       return;
     const { origin, action } = message;
     void queue(async () => {
-      const current = await readNativeThemeRules();
+      const edit = editorProfile(sender.url);
+      const current = await readNativeThemeRules(edit);
       if (
         action === "enable" &&
         !(await chrome.permissions.contains(nativeThemeGrant(origin)))
       )
         throw Error("Site access isn’t available.");
-      await chrome.storage.local.set({
-        [nativeThemeKey]: current.flatMap((entry) => {
-          if (entry.origin === origin && action === "remove") return [];
-          return [
-            {
-              origin: entry.origin,
-              control: entry.control,
-              enabled:
-                entry.origin === origin ? action === "enable" : entry.enabled,
-            },
-          ];
-        }),
-      });
+      await writeSettings(
+        "local",
+        {
+          [nativeThemeKey]: current.flatMap((entry) => {
+            if (entry.origin === origin && action === "remove") return [];
+            return [
+              {
+                origin: entry.origin,
+                control: entry.control,
+                enabled:
+                  entry.origin === origin ? action === "enable" : entry.enabled,
+              },
+            ];
+          }),
+        },
+        edit,
+      );
       await reconcile();
       return true;
     }).then(respond, () => {

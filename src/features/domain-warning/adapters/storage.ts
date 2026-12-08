@@ -1,3 +1,4 @@
+import { readSettings } from "../../../platform/storage/settings-profiles";
 import { parseSettings } from "../domain/hosts";
 
 export const dismissedKey = "mods.domainWarning.dismissed";
@@ -5,8 +6,8 @@ export const pendingKey = "mods.domainWarning.pending";
 export const settingsKey = "mods.domainWarning.v1";
 export const allowedOrigins = ["http://*/*", "https://*/*"];
 
-export async function readDomainWarningSettings() {
-  const value = await chrome.storage.sync.get(settingsKey);
+export async function readDomainWarningSettings(edit?: string) {
+  const value = await readSettings("sync", settingsKey, edit);
   return parseSettings(value[settingsKey]);
 }
 

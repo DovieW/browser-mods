@@ -1,3 +1,4 @@
+import { registerSettingsProfiles } from "../platform/storage/settings-profiles";
 import { defineBackground } from "wxt/utils/define-background";
 import { registerRdpHelper } from "../features/rdp-download/public";
 import { createBrowserPort } from "../platform/chrome/browser";
@@ -40,6 +41,7 @@ export default defineBackground(() => {
   const loads = registerTabLoads(browser, allowUrlRuleNavigation);
   const worker = createWorker(browser, customNewTab);
   worker.register();
+  registerSettingsProfiles();
   registerMeeting(browser, worker.offscreen);
   registerShortcutHistory();
   registerRdpHelper();

@@ -1,3 +1,8 @@
+import {
+  editorProfile,
+  hasProfiles,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
 import type { TabLoads } from "../../../contracts/tab-load";
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import { isOptionsSender } from "../../../platform/chrome/options-sender";
@@ -60,8 +65,12 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
       console.error("Browser Mods: Could not apply automatic URL rules.");
     });
   }
-  async function save(id: string | null, value: unknown): Promise<undefined> {
-    const before = await loadUrlRules();
+  async function save(
+    id: string | null,
+    value: unknown,
+    edit?: string,
+  ): Promise<undefined> {
+    const before = await loadUrlRules(edit);
     const rule = normaliseRule(value);
     if (!rule || (id && !before.some((record) => record.id === id)))
       throw Error("Enter a valid HTTP or HTTPS rule and check all fields.");
@@ -76,10 +85,18 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
       throw Error(
         "These redirects could loop. Choose a destination outside the matching rules.",
       );
-    await write(before, next);
+    await write(before, next, edit);
   }
 
-  async function write(before: NavigationRule[], next: NavigationRule[]) {
+  async function write(
+    before: NavigationRule[],
+    next: NavigationRule[],
+    edit?: string,
+  ) {
+    if (await hasProfiles()) {
+      await writeSettings("local", { [urlRulesKey]: next }, edit);
+      return;
+    }
     await chrome.storage.local.set({ [urlRulesKey]: next });
     try {
       await apply(next);
@@ -94,6 +111,14 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
     if (reason !== "install") reconcile();
   });
   chrome.runtime.onStartup.addListener(reconcile);
+  chrome.storage.local.onChanged.addListener((changes) => {
+    if (urlRulesKey in changes)
+      void hasProfiles()
+        .then((active) => {
+          if (active) reconcile();
+        })
+        .catch(() => {});
+  });
   for (const event of [
     chrome.permissions.onAdded,
     chrome.permissions.onRemoved,
@@ -109,6 +134,7 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
       !("type" in raw)
     )
       return false;
+    const edit = editorProfile(sender.url);
     let task: (() => Promise<{ run: UrlRuleRun } | undefined>) | undefined;
     if (
       raw.type === "mods.urlRules.run" &&
@@ -129,7 +155,7 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
       "value" in raw
     ) {
       const { id, value } = raw;
-      task = () => save(id, value);
+      task = () => save(id, value, edit);
     }
     if (
       raw.type === "mods.urlRules.remove" &&
@@ -138,9 +164,9 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
     ) {
       const { id } = raw;
       task = async (): Promise<undefined> => {
-        const before = await loadUrlRules();
+        const before = await loadUrlRules(edit);
         const next = before.filter((rule) => rule.id !== id);
-        if (next.length !== before.length) await write(before, next);
+        if (next.length !== before.length) await write(before, next, edit);
       };
     }
     if (!task) return false;

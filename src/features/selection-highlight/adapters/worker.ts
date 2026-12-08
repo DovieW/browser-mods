@@ -1,3 +1,8 @@
+import {
+  editorProfile,
+  hasProfiles,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
 import { hostPermissionsOverlap } from "../../../core/rules/host-permissions";
 import { registerOptionalPageLifecycle } from "../../../platform/chrome/optional-page-lifecycle";
 import { isOptionsSender } from "../../../platform/chrome/options-sender";
@@ -70,6 +75,18 @@ export function registerSelectionHighlight() {
       console.error("Browser Mods: Could not update selection highlighting.");
     },
   });
+  chrome.storage.local.onChanged.addListener((changes) => {
+    if (highlightKey in changes)
+      void hasProfiles()
+        .then((active) => {
+          if (active)
+            return queue(async () => {
+              const { settings, grants } = await loadHighlight();
+              await apply(settings, grants);
+            });
+        })
+        .catch(() => {});
+  });
   chrome.runtime.onMessage.addListener((raw: unknown, sender, send) => {
     if (
       !isOptionsSender(sender) ||
@@ -84,6 +101,14 @@ export function registerSelectionHighlight() {
     if (!next) return false;
     void queue(async () => {
       const { settings, grants } = await loadHighlight();
+      if (await hasProfiles()) {
+        await writeSettings(
+          "local",
+          { [highlightKey]: next },
+          editorProfile(sender.url),
+        );
+        return grants;
+      }
       await chrome.storage.local.set({ [highlightKey]: next });
       try {
         await apply(next, grants);

@@ -1,3 +1,9 @@
+import {
+  compareProfileRank,
+  profileRank,
+  ruleListLimit,
+  type ProfileRank,
+} from "../../../core/settings-profiles/model";
 import * as z from "zod/mini";
 import {
   httpUrl,
@@ -32,7 +38,7 @@ const ruleSchema = z.object({
   enabled: z.boolean(),
 });
 export type PageDraft = z.infer<typeof ruleSchema>;
-export type PageRule = PageDraft & { id: string };
+export type PageRule = PageDraft & { id: string } & ProfileRank;
 export const maxPageRules = 64;
 
 export function validatePageRule(value: unknown): PageDraft | undefined {
@@ -60,7 +66,10 @@ export function validatePageRule(value: unknown): PageDraft | undefined {
 export function readPageRules(raw: unknown) {
   const rules = new Map<string, PageRule>();
   if (Array.isArray(raw)) {
-    for (const value of raw.slice(0, maxPageRules) as unknown[]) {
+    for (const value of raw.slice(
+      0,
+      ruleListLimit(raw as unknown[], maxPageRules),
+    ) as unknown[]) {
       if (
         !value ||
         typeof value !== "object" ||
@@ -70,7 +79,8 @@ export function readPageRules(raw: unknown) {
       )
         continue;
       const rule = validatePageRule(value);
-      if (rule) rules.set(value.id, { ...rule, id: value.id });
+      if (rule && !rules.has(value.id))
+        rules.set(value.id, { ...rule, id: value.id, ...profileRank(value) });
     }
   }
   return [...rules.values()];
@@ -87,7 +97,11 @@ export function imageRule(rule: PageDraft) {
 export function orderedPageRules(rules: PageRule[]) {
   return rules
     .filter((rule) => rule.enabled)
-    .sort((left, right) => scopeSpecificity(right) - scopeSpecificity(left));
+    .sort(
+      (left, right) =>
+        compareProfileRank(left, right) ||
+        scopeSpecificity(right) - scopeSpecificity(left),
+    );
 }
 
 export function matchingPageRules(rules: PageRule[], page: URL) {

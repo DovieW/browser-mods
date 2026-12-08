@@ -1,3 +1,4 @@
+import { settingChanges } from "../../../platform/storage/settings-profiles";
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import type { listenerScope } from "../../../platform/chrome/listeners";
 import type { CommandHandler, Tab } from "../../../contracts/browser";
@@ -183,20 +184,18 @@ export function createChatgptScreenshot(
       enqueue(reconcile);
     });
     scope.listen(chrome.storage.onChanged, (changes, area) => {
-      if (
-        (area === "local" && enabledKey in changes) ||
-        (area === "sync" && disabledFeaturesKey in changes)
-      )
+      const changedFeatures =
+        disabledFeaturesKey in settingChanges(changes, area, "sync");
+      if ((area === "local" && enabledKey in changes) || changedFeatures)
         enqueue(reconcile);
       if (area === "local" && desktopKey in changes)
         enqueue(() => reconcileDesktop(true));
       if (area === "local" && terminalKey in changes)
         enqueue(() => reconcileTerminal(true));
-      if (area === "sync" && disabledFeaturesKey in changes) {
+      if (changedFeatures) {
         enqueue(reconcileDesktop);
         enqueue(reconcileTerminal);
       }
-      enqueue(reconcileTerminal);
     });
     scope.listen(chrome.runtime.onMessage, (raw: unknown, sender) => {
       if (

@@ -1,11 +1,12 @@
+import { readSettings } from "../../../platform/storage/settings-profiles";
 import {
   nativeThemeGrant,
   nativeThemeKey,
   readDarkRules,
 } from "../domain/rules";
 
-export async function readNativeThemeRules() {
-  const data = await chrome.storage.local.get(nativeThemeKey);
+export async function readNativeThemeRules(edit?: string) {
+  const data = await readSettings("local", nativeThemeKey, edit);
   const rules = readDarkRules(data[nativeThemeKey]);
   return Promise.all(
     rules.map(async (rule) => ({

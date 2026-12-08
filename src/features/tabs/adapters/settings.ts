@@ -1,3 +1,9 @@
+import {
+  editorProfile,
+  readSettings,
+  settingChanges,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
 import { listenerScope } from "../../../platform/chrome/listeners";
 import {
   TAB_SETTINGS_PREFIX,
@@ -9,8 +15,11 @@ import type { TabSettings } from "../../../contracts/browser";
 export function createTabSettings(storage: typeof chrome.storage) {
   async function readTabSettings() {
     const names = Object.keys(TAB_SETTINGS_DEFAULTS);
-    const stored = await storage.sync.get(
+    const stored = await readSettings(
+      "sync",
       names.map((name) => TAB_SETTINGS_PREFIX + name),
+      editorProfile(),
+      storage,
     );
     return normalizeTabSettings(
       Object.fromEntries(
@@ -32,7 +41,7 @@ export function createTabSettings(storage: typeof chrome.storage) {
         throw new Error("Invalid tab switching setting");
       values[TAB_SETTINGS_PREFIX + name] = patch[name];
     }
-    await storage.sync.set(values);
+    await writeSettings("sync", values, editorProfile(), storage);
   }
 
   return { readTabSettings, saveTabSettings };
@@ -48,7 +57,15 @@ export function tabSettingsClient() {
         area: string,
       ) => void,
     ) => {
-      scope.listen(chrome.storage.onChanged, callback);
+      scope.listen(chrome.storage.onChanged, (changes, area) => {
+        const mapped = settingChanges(
+          changes,
+          area,
+          "sync",
+          Boolean(editorProfile()),
+        );
+        if (Object.keys(mapped).length) callback(mapped, "sync");
+      });
     },
     dispose: () => {
       scope.dispose();

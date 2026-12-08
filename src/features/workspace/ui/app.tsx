@@ -300,7 +300,7 @@ function App({
     try {
       await port.savePreference(key, value);
       setPrefs((p) => ({ ...p, [key]: value }));
-      setNotice("Saved locally. Chrome manages sync delivery.");
+      setNotice("Saved.");
     } catch (e) {
       fail(e);
       setNotice("Not saved. Try again.");

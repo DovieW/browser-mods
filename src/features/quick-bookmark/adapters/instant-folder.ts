@@ -1,9 +1,15 @@
+import {
+  editorProfile,
+  hasProfiles,
+  readSettings,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
 import { permission, readBookmarkLibrary } from "./library";
 
 const key = "mods.instantBookmark.folder.v1";
 
-export async function readInstantFolder() {
-  const value: unknown = (await chrome.storage.local.get(key))[key];
+export async function readInstantFolder(edit?: string) {
+  const value: unknown = (await readSettings("local", key, edit))[key];
   return typeof value === "string" && value.length <= 100 ? value : "";
 }
 
@@ -11,14 +17,15 @@ export const instantFolder = {
   async read() {
     const [library, id] = await Promise.all([
       readBookmarkLibrary(),
-      readInstantFolder(),
+      readInstantFolder(editorProfile()),
     ]);
     return { folders: library?.items.filter((item) => !item.url), id };
   },
   allow: () => chrome.permissions.request(permission),
   async save(id: string) {
     if (id === "") {
-      await chrome.storage.local.remove(key);
+      if (await hasProfiles()) await writeSettings("local", { [key]: "" });
+      else await chrome.storage.local.remove(key);
       return;
     }
     if (!(await chrome.permissions.contains(permission)))
@@ -31,6 +38,6 @@ export const instantFolder = {
       folder.parentId === undefined
     )
       throw Error("This folder is unavailable. Choose another folder.");
-    await chrome.storage.local.set({ [key]: id });
+    await writeSettings("local", { [key]: id });
   },
 };

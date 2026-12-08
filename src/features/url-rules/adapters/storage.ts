@@ -1,5 +1,7 @@
+import { maxEffectiveRules } from "../../../core/settings-profiles/model";
+import { readSettings } from "../../../platform/storage/settings-profiles";
 import {
-  maxNavigationRules,
+  compatibleProfileRules,
   originPattern,
   readNavigationRules,
   type NavigationRuleDraft,
@@ -8,11 +10,12 @@ import {
 export const urlRulesKey = "mods.urlRules.v1";
 export const firstRuleId = 31001;
 export const ownedRule = (id: number) =>
-  id >= firstRuleId && id < firstRuleId + maxNavigationRules;
+  id >= firstRuleId && id < firstRuleId + maxEffectiveRules;
 
-export async function loadUrlRules() {
-  const stored = await chrome.storage.local.get(urlRulesKey);
-  return readNavigationRules(stored[urlRulesKey]);
+export async function loadUrlRules(edit?: string) {
+  const stored = await readSettings("local", urlRulesKey, edit);
+  const rules = readNavigationRules(stored[urlRulesKey]);
+  return edit ? rules : compatibleProfileRules(rules);
 }
 
 export async function urlRuleSiteRequirements() {

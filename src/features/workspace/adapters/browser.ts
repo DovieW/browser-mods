@@ -1,3 +1,4 @@
+import { editorProfile } from "../../../platform/storage/settings-profiles";
 import { allowTabMono } from "../../media/public-ui";
 import type { BookmarkRequest } from "../../../contracts/quick-bookmark";
 import {
@@ -56,7 +57,7 @@ export function workspaceBrowser() {
         // Options remain available if the browser blocks local storage.
       }
     },
-    readPreferences,
+    readPreferences: () => readPreferences(editorProfile()),
     savePreference,
     savePopupLayout,
     importInterfaceBackup: async (text: string) => {

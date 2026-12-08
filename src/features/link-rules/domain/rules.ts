@@ -1,3 +1,9 @@
+import {
+  compareProfileRank,
+  profileRank,
+  ruleListLimit,
+  type ProfileRank,
+} from "../../../core/settings-profiles/model";
 import { httpUrl as webUrl, hostMatches } from "../../../core/rules/scope";
 export const modes = {
   foreground: "New tab and switch to it",
@@ -38,7 +44,7 @@ export type LinkRuleDraft = {
   pin: keyof typeof pinModes;
   group: keyof typeof groupModes;
 };
-export type LinkRule = LinkRuleDraft & { id: string };
+export type LinkRule = LinkRuleDraft & { id: string } & ProfileRank;
 
 export const maxRules = 100;
 export const allWebsites = "*://*/*";
@@ -142,7 +148,10 @@ export function rulesFrom(value: unknown): LinkRule[] {
   if (!Array.isArray(value)) return [];
   const ids = new Set<string>();
   const rules: LinkRule[] = [];
-  for (const raw of value.slice(0, maxRules) as unknown[]) {
+  for (const raw of value.slice(
+    0,
+    ruleListLimit(value as unknown[], maxRules),
+  ) as unknown[]) {
     if (
       !raw ||
       typeof raw !== "object" ||
@@ -155,7 +164,7 @@ export function rulesFrom(value: unknown): LinkRule[] {
     const rule = normalizeDraft(raw);
     if (rule) {
       ids.add(raw.id);
-      rules.push({ ...rule, id: raw.id });
+      rules.push({ ...rule, id: raw.id, ...profileRank(raw) });
     }
   }
   return rules;
@@ -186,6 +195,8 @@ export function rulesForPage(
     .map((rule) => ({ rule, site: sourceSite(rule.source) }))
     .filter(({ site }) => !site || matchesSiteOrigin(site, page))
     .sort((a, b) => {
+      const priority = compareProfileRank(a.rule, b.rule);
+      if (priority) return priority;
       if (Boolean(a.site) !== Boolean(b.site)) return a.site ? -1 : 1;
       return (
         (b.site?.path.length ?? 0) - (a.site?.path.length ?? 0) ||

@@ -315,12 +315,11 @@ const { chromium } = require("playwright");
       .getByRole("searchbox", { name: "Filter open tabs" })
       .fill("Profiler fixture");
     await dashboard.getByRole("button", { name: "Profiler fixture" }).waitFor();
-    await dashboard
-      .getByRole("checkbox", { name: "Record tab unload events" })
-      .check();
-    await dashboard
-      .getByRole("checkbox", { name: "Record tab unload events" })
-      .isChecked();
+    const recording = dashboard.getByRole("checkbox", {
+      name: "Record tab unload events",
+    });
+    await recording.click();
+    await recording.and(dashboard.locator('[aria-checked="true"]')).waitFor();
     const perform = (command) =>
       popup.evaluate(
         (id) =>

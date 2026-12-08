@@ -1,3 +1,9 @@
+import { maxEffectiveRules } from "../../../core/settings-profiles/model";
+import {
+  editorProfile,
+  hasProfiles,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
 import { originPattern } from "../../../core/rules/scope";
 import { isOptionsSender } from "../../../platform/chrome/options-sender";
 import {
@@ -68,7 +74,8 @@ export function registerPageRules() {
     );
     const existing = network.filter(
       ({ id }) =>
-        id >= firstPageNetworkId && id < firstPageNetworkId + 2 * maxPageRules,
+        id >= firstPageNetworkId &&
+        id < firstPageNetworkId + 2 * maxEffectiveRules,
     );
     const matches = markAllowed
       ? allWebOrigins
@@ -100,6 +107,7 @@ export function registerPageRules() {
       else await chrome.scripting.updateContentScripts([script]);
     } else if (scriptChanged)
       await chrome.scripting.unregisterContentScripts({ ids: [contentId] });
+    const profiled = await hasProfiles();
     if (
       effectsChanged ||
       previous.pending ||
@@ -109,8 +117,9 @@ export function registerPageRules() {
     )
       await chrome.storage.local.set({
         [activePageRulesKey]: active,
-        [pageRulesKey]: rules,
-        [markedLinksKey]: markAllowed,
+        ...(profiled
+          ? {}
+          : { [pageRulesKey]: rules, [markedLinksKey]: markAllowed }),
         [pendingPageRulesKey]: false,
       });
   }
@@ -142,6 +151,14 @@ export function registerPageRules() {
   }).catch(() => {
     console.error("Browser Mods: Could not recover page rules.");
   });
+  chrome.storage.local.onChanged.addListener((changes) => {
+    if (pageRulesKey in changes || markedLinksKey in changes)
+      void hasProfiles()
+        .then((active) => {
+          if (active) reconcile(true);
+        })
+        .catch(() => {});
+  });
   chrome.runtime.onStartup.addListener(() => {
     reconcile(true);
   });
@@ -167,8 +184,9 @@ export function registerPageRules() {
     )
       return false;
     const request = raw;
+    const edit = editorProfile(sender.url);
     void queue(async () => {
-      const previous = await readRuleSettings();
+      const previous = await readRuleSettings(edit);
       let { rules, markLinks } = previous;
       if (
         request.operation === "mark" &&
@@ -245,6 +263,18 @@ export function registerPageRules() {
           if (rule) rules.splice(target, 0, rule);
         } else throw Error("Unknown rule change.");
       } else throw Error("Unknown rule change.");
+      if (await hasProfiles()) {
+        await writeSettings(
+          "local",
+          {
+            ...(request.operation === "mark"
+              ? { [markedLinksKey]: markLinks }
+              : { [pageRulesKey]: rules }),
+          },
+          edit,
+        );
+        return;
+      }
       try {
         await apply(rules, markLinks, previous);
       } catch {

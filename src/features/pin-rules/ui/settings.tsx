@@ -1,3 +1,4 @@
+import { editorProfile } from "../../../platform/storage/settings-profiles";
 import { useEffect, useState } from "react";
 import { Checkbox } from "../../../ui/checkbox";
 import { RuleScopeFields } from "../../../ui/rule-scope-fields";
@@ -36,7 +37,7 @@ export function PinRulesSettings() {
   const [error, setError] = useState("");
   useEffect(() => {
     let mounted = true;
-    void loadPinRules().then(
+    void loadPinRules(editorProfile()).then(
       (value) => {
         if (mounted) setRules(value);
       },
@@ -56,7 +57,7 @@ export function PinRulesSettings() {
     setError("");
     try {
       await task();
-      setRules(await loadPinRules());
+      setRules(await loadPinRules(editorProfile()));
     } catch (reason: unknown) {
       setError(
         reason instanceof Error

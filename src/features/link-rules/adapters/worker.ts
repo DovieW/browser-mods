@@ -1,3 +1,7 @@
+import {
+  editorProfile,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
 import type { TabLoads } from "../../../contracts/tab-load";
 import {
   allWebsites,
@@ -153,9 +157,9 @@ export function registerLinkRules(loads: TabLoads) {
       console.error("Browser Mods: Could not apply link opening rules.");
     });
 
-  async function save(id: string | null, input: unknown) {
+  async function save(id: string | null, input: unknown, edit?: string) {
     const draft = normalizeDraft(input);
-    const { rules } = await readRouting();
+    const { rules } = await readRouting(edit);
     if (!draft || (id && !rules.some((rule) => rule.id === id)))
       return {
         error: "This rule could not be saved. Check the site and domain.",
@@ -173,24 +177,28 @@ export function registerLinkRules(loads: TabLoads) {
     )
       return { error: "A rule for this combination of sites already exists." };
     const next: LinkRule = { ...draft, id: id ?? crypto.randomUUID() };
-    await chrome.storage.local.set({
-      [rulesKey]: id
-        ? rules.map((rule) => (rule.id === id ? next : rule))
-        : [...rules, next],
-    });
+    await writeSettings(
+      "local",
+      {
+        [rulesKey]: id
+          ? rules.map((rule) => (rule.id === id ? next : rule))
+          : [...rules, next],
+      },
+      edit,
+    );
     return { ok: true };
   }
 
-  async function remove(id: string) {
-    const { rules } = await readRouting();
+  async function remove(id: string, edit?: string) {
+    const { rules } = await readRouting(edit);
     const next = rules.filter((rule) => rule.id !== id);
     if (next.length !== rules.length)
-      await chrome.storage.local.set({ [rulesKey]: next });
+      await writeSettings("local", { [rulesKey]: next }, edit);
     return { ok: true };
   }
 
-  async function saveBackground(change: unknown) {
-    const { background } = await readRouting();
+  async function saveBackground(change: unknown, edit?: string) {
+    const { background } = await readRouting(edit);
     if (
       change &&
       typeof change === "object" &&
@@ -218,7 +226,7 @@ export function registerLinkRules(loads: TabLoads) {
         background.sites.push({ host, background: change.mode });
       }
     } else return { error: "Invalid background tab setting." };
-    await chrome.storage.local.set({ [backgroundKey]: background });
+    await writeSettings("local", { [backgroundKey]: background }, edit);
     return { ok: true };
   }
 
@@ -356,12 +364,13 @@ export function registerLinkRules(loads: TabLoads) {
     )
       return false;
 
+    const edit = editorProfile(sender.url);
     const failure = () => {
       send({ error: "Could not update link opening rules." });
     };
     if (raw.type === "mods.linkRules.background" && "change" in raw) {
       const { change } = raw;
-      void enqueue(() => saveBackground(change)).then(send, failure);
+      void enqueue(() => saveBackground(change, edit)).then(send, failure);
       return true;
     }
     if (
@@ -371,7 +380,7 @@ export function registerLinkRules(loads: TabLoads) {
       (raw.id === null || typeof raw.id === "string")
     ) {
       const { id, draft } = raw;
-      void enqueue(() => save(id, draft)).then(send, failure);
+      void enqueue(() => save(id, draft, edit)).then(send, failure);
       return true;
     }
     if (
@@ -380,7 +389,7 @@ export function registerLinkRules(loads: TabLoads) {
       typeof raw.id === "string"
     ) {
       const { id } = raw;
-      void enqueue(() => remove(id)).then(send, failure);
+      void enqueue(() => remove(id, edit)).then(send, failure);
       return true;
     }
     return false;

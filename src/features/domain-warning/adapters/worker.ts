@@ -1,4 +1,8 @@
 import {
+  editorProfile,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
+import {
   inspectAddress,
   maxAllowedHosts,
   normalizeHost,
@@ -147,8 +151,8 @@ export function registerDomainWarning() {
     if (entry) await storeWarnings(releaseWarning(warnings, entry));
   }
 
-  async function updateSettings(message: Message) {
-    const config = await readDomainWarningSettings();
+  async function updateSettings(message: Message, edit?: string) {
+    const config = await readDomainWarningSettings(edit);
     if (message.type === "enabled" && typeof message.value === "boolean") {
       config.enabled = message.value;
     } else if (
@@ -174,7 +178,7 @@ export function registerDomainWarning() {
         }
       } else return { error: "Unknown setting." };
     }
-    await chrome.storage.sync.set({ [settingsKey]: config });
+    await writeSettings("sync", { [settingsKey]: config }, edit);
     return { ok: true };
   }
 
@@ -268,7 +272,7 @@ export function registerDomainWarning() {
     if (address !== optionsPage && address !== warningPage) return;
     void enqueue(async () =>
       address === optionsPage && sender.frameId === 0
-        ? updateSettings(message)
+        ? updateSettings(message, editorProfile(sender.url))
         : handleWarning(message, sender),
     ).then(respond, () => {
       respond({ error: "Browser Mods could not finish this action." });

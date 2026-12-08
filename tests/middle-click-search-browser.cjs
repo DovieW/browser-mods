@@ -69,8 +69,9 @@ const path = require("node:path");
     await options.getByRole("option", { name: "Custom search URL" }).click();
     await options.getByLabel("Custom search URL").fill(base + "/results?q=%s");
     await options.getByRole("button", { name: "Save search URL" }).click();
-    await toggle.check();
+    await toggle.click();
     await active(true);
+    await toggle.and(options.locator('[aria-checked="true"]')).waitFor();
     assert.equal((await registration())[0].allFrames, true);
     // Revisit the pre-existing tab after enabling, without refreshing it.
     await source.bringToFront();
@@ -201,8 +202,9 @@ const path = require("node:path");
     );
 
     await options.bringToFront();
-    await toggle.uncheck();
+    await toggle.click();
     await active(false);
+    await toggle.and(options.locator('[aria-checked="false"]')).waitFor();
     assert.equal((await registration()).length, 0);
     await source.bringToFront();
     await select(selected);

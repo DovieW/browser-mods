@@ -1,3 +1,4 @@
+import { readSettings } from "../../../platform/storage/settings-profiles";
 import { readPageRules } from "../domain/rules";
 import { ruleOrigins } from "../domain/network";
 
@@ -7,17 +8,20 @@ export const markedLinksKey = "mods.pageRules.markLinks.v1";
 export const pendingPageRulesKey = "mods.pageRules.pending.v1";
 export const allWebOrigins = ["http://*/*", "https://*/*"];
 
-export async function readRuleSettings() {
+export async function readRuleSettings(edit?: string) {
   const values = await chrome.storage.local.get([
     pageRulesKey,
     activePageRulesKey,
     markedLinksKey,
     pendingPageRulesKey,
   ]);
+  const configured = edit
+    ? await readSettings("local", [pageRulesKey, markedLinksKey], edit)
+    : values;
   return {
-    rules: readPageRules(values[pageRulesKey]),
+    rules: readPageRules(configured[pageRulesKey]),
     active: readPageRules(values[activePageRulesKey]),
-    markLinks: values[markedLinksKey] === true,
+    markLinks: configured[markedLinksKey] === true,
     pending: values[pendingPageRulesKey] === true,
   };
 }

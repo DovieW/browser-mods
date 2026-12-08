@@ -1,3 +1,4 @@
+import { editorProfile } from "../../../platform/storage/settings-profiles";
 import {
   maxPreviewHops,
   nextNavigationStep,
@@ -25,7 +26,7 @@ async function send(
 
 export const urlRulesOptions = {
   async read() {
-    const rules = await loadUrlRules();
+    const rules = await loadUrlRules(editorProfile());
     return { rules, grants: await allowedPatterns(rules) };
   },
   allow: (draft: NavigationRuleDraft) =>
@@ -44,7 +45,8 @@ export const urlRulesOptions = {
 };
 
 export async function readUrlRulePreview() {
-  const { rules, grants } = await urlRulesOptions.read();
+  const rules = await loadUrlRules();
+  const grants = await allowedPatterns(rules);
   const ordered = orderedRules(rules);
   const active = ordered.filter((rule) => grants.has(originPattern(rule)));
   const missing = ordered.filter((rule) => !grants.has(originPattern(rule)));

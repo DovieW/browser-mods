@@ -1,3 +1,7 @@
+import {
+  editorProfile,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
 import { normalizeScope } from "../../../core/rules/scope";
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import { isOptionsSender } from "../../../platform/chrome/options-sender";
@@ -82,6 +86,9 @@ export function registerPinRules(api: BrowserPort) {
     if (change.url || change.status === "complete")
       void apply("onLoad", tabId, tab.windowId, tab).catch(reportFailure);
   });
+  api.storage.local.onChanged.addListener((changes) => {
+    if (pinRulesKey in changes) cached = undefined;
+  });
   api.tabs.onActivated.addListener(({ tabId, windowId }) => {
     void apply("onActivate", tabId, windowId).catch(reportFailure);
   });
@@ -111,9 +118,13 @@ export function registerPinRules(api: BrowserPort) {
     if (!parsed.success || !sender.tab) return false;
     const request = parsed.data;
     const { incognito } = sender.tab;
+    const edit = editorProfile(sender.url);
     const job = pending.then(async (): Promise<PinRuleReply> => {
       const snapshot = rules();
-      const before = await snapshot;
+      const before =
+        request.type === "mods.pinRules.run"
+          ? await snapshot
+          : await loadPinRules(edit);
       const index = before.findIndex(({ id }) => id === request.id);
       if (request.id !== null && index < 0)
         throw Error("This pin rule was removed.");
@@ -134,8 +145,8 @@ export function registerPinRules(api: BrowserPort) {
       } else {
         next = before.filter(({ id }) => id !== request.id);
       }
-      await api.storage.local.set({ [pinRulesKey]: next });
-      cached = Promise.resolve(next);
+      await writeSettings("local", { [pinRulesKey]: next }, edit, api.storage);
+      cached = undefined;
       return { ok: true };
     });
     pending = job.catch(() => undefined);

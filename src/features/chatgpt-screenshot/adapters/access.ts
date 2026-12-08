@@ -1,3 +1,8 @@
+import {
+  editorProfile,
+  readSettings,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
 import { CHATGPT_ORIGINS } from "../../../contracts/chatgpt-screenshot";
 import { desktopCommand, desktopPermission } from "./desktop";
 
@@ -8,7 +13,10 @@ export const desktopKey = "mods.chatgptScreenshot.desktop";
 const chatgptAccess = { origins: CHATGPT_ORIGINS };
 
 export async function chatgptAttachmentEnabled() {
-  return (await chrome.storage.local.get(enabledKey))[enabledKey] === true;
+  return (
+    (await readSettings("local", enabledKey, editorProfile()))[enabledKey] ===
+    true
+  );
 }
 
 export async function canAttach() {
@@ -21,7 +29,7 @@ export async function canAttach() {
 export async function setChatgptAccess(enabled: boolean) {
   if (enabled && !(await chrome.permissions.request(chatgptAccess)))
     throw Error("ChatGPT site access was declined.");
-  await chrome.storage.local.set({ [enabledKey]: enabled });
+  await writeSettings("local", { [enabledKey]: enabled });
 }
 
 export async function browserKeyboardAccess() {

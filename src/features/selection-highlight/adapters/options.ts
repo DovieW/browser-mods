@@ -1,8 +1,9 @@
+import { editorProfile } from "../../../platform/storage/settings-profiles";
 import { highlightPatterns, type HighlightSettings } from "../domain/settings";
 import { loadHighlight } from "./storage";
 
 export const highlightOptions = {
-  read: loadHighlight,
+  read: () => loadHighlight(editorProfile()),
   async save(settings: HighlightSettings) {
     const origins = highlightPatterns(settings);
     if (origins.length) await chrome.permissions.request({ origins });
@@ -17,6 +18,6 @@ export const highlightOptions = {
       reply.ok !== true
     )
       throw Error("Chrome could not save selection highlighting.");
-    return loadHighlight();
+    return loadHighlight(editorProfile());
   },
 };

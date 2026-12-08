@@ -1,4 +1,10 @@
 import {
+  editorProfile,
+  readSettings,
+  settingChanges,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
+import {
   HOUR_MS,
   HISTORY_MS,
   PROFILE_DURATION_KEY,
@@ -202,7 +208,11 @@ export const dashboardPort = {
   },
   async config() {
     const [settings, session] = await Promise.all([
-      chrome.storage.local.get([TAB_TRACKING_KEY, PROFILE_DURATION_KEY]),
+      readSettings(
+        "local",
+        [TAB_TRACKING_KEY, PROFILE_DURATION_KEY],
+        editorProfile(),
+      ),
       chrome.storage.session.get(PROFILE_KEY),
     ]);
     return {
@@ -218,7 +228,11 @@ export const dashboardPort = {
       if (
         (area === "session" && changes[PROFILE_KEY]) ||
         (area === "local" &&
-          (changes[TAB_TRACKING_KEY] || changes[PROFILE_DURATION_KEY]))
+          Object.keys(
+            settingChanges(changes, area, "local", Boolean(editorProfile())),
+          ).some(
+            (key) => key === TAB_TRACKING_KEY || key === PROFILE_DURATION_KEY,
+          ))
       )
         refresh();
       if (
@@ -233,9 +247,9 @@ export const dashboardPort = {
     };
   },
   trackTabs: (enabled: boolean) =>
-    chrome.storage.local.set({ [TAB_TRACKING_KEY]: enabled }),
+    writeSettings("local", { [TAB_TRACKING_KEY]: enabled }),
   duration: (seconds: number) =>
-    chrome.storage.local.set({
+    writeSettings("local", {
       [PROFILE_DURATION_KEY]: profileDuration(seconds),
     }),
   async command(type: "stop" | "clear-events") {

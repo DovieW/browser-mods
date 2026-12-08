@@ -1,3 +1,7 @@
+import {
+  editorProfile,
+  settingChanges,
+} from "../../../platform/storage/settings-profiles";
 import { httpUrl } from "../../../core/rules/scope";
 import { ruleOrigins } from "../domain/network";
 import {
@@ -35,7 +39,7 @@ async function change(change: Change) {
 }
 
 export const pageRulesOptions = {
-  read: readRuleSettings,
+  read: () => readRuleSettings(editorProfile()),
   async save(id: string | null, rule: PageDraft, grant: boolean) {
     const access = { origins: ruleOrigins(rule) };
     if (rule.enabled && grant && !(await chrome.permissions.contains(access)))
@@ -78,7 +82,8 @@ export const pageRulesOptions = {
     await change({ operation: "mark", enabled });
   },
   watch(refresh: () => void) {
-    const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
+    const changed = (raw: Record<string, chrome.storage.StorageChange>) => {
+      const changes = settingChanges(raw, "local", "local", true);
       if (
         pageRulesKey in changes ||
         activePageRulesKey in changes ||

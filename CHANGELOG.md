@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-08
+
+- Add Settings Profiles for Personal, Work, and other configurations. Enable several profiles, choose a local override, and combine compatible rules.
+- Share individual profiles through Chrome Sync or move them with JSON export and import. Existing preferences move into a device-only Personal profile on first visit.
+
 ## 0.11.3 — 2026-12-08
 
 - Pin the GitHub release ZIP to the signed Browser Mods extension ID so ZIP installs use the same identity across machines.

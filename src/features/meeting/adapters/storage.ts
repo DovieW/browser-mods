@@ -1,4 +1,10 @@
 import {
+  editorProfile,
+  readSettings,
+  settingChanges,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
+import {
   defaultMeetingPreferences,
   meetingKey,
   meetingPreferences,
@@ -24,9 +30,9 @@ export function watchMeeting(refresh: () => void) {
 }
 
 export async function readMeetingPreferences() {
-  const stored = (await chrome.storage.local.get(meetingPreferencesKey))[
-    meetingPreferencesKey
-  ];
+  const stored = (
+    await readSettings("local", meetingPreferencesKey, editorProfile())
+  )[meetingPreferencesKey];
   return meetingPreferences.safeParse(stored).data ?? defaultMeetingPreferences;
 }
 
@@ -36,12 +42,16 @@ export async function saveMeetingPreferences(value: MeetingPreferences) {
     throw Error(
       "Enter a valid model ID and durations. Overlap must be shorter than the chunk.",
     );
-  await chrome.storage.local.set({ [meetingPreferencesKey]: parsed.data });
+  await writeSettings("local", { [meetingPreferencesKey]: parsed.data });
 }
 
 export function watchMeetingPreferences(refresh: () => void) {
   function changed(changes: Record<string, chrome.storage.StorageChange>) {
-    if (meetingPreferencesKey in changes) refresh();
+    if (
+      meetingPreferencesKey in
+      settingChanges(changes, "local", "local", Boolean(editorProfile()))
+    )
+      refresh();
   }
   chrome.storage.local.onChanged.addListener(changed);
   return () => {

@@ -453,9 +453,13 @@ const { execFileSync } = require("node:child_process");
       await palette.getByRole("option", { name: /Copy links/ }).waitFor();
     }
     await open("Features", "Screenshots");
-    await options
-      .getByRole("checkbox", { name: "Enable Clipboard & capture" })
-      .uncheck();
+    const clipboardEnabled = options.getByRole("checkbox", {
+      name: "Enable Clipboard & capture",
+    });
+    await clipboardEnabled.click();
+    await clipboardEnabled
+      .and(options.locator('[aria-checked="false"]'))
+      .waitFor();
     await popup
       .getByRole("button", { name: "Copy screenshot with URL" })
       .waitFor({ state: "hidden" });
@@ -464,16 +468,17 @@ const { execFileSync } = require("node:child_process");
     await open("Appearance & controls", "Command palette");
     await options
       .getByRole("checkbox", { name: "Include disabled features in search" })
-      .check();
+      .click();
     await palette
       .getByRole("option", {
         name: /Enable Clipboard.*Copy screenshot with URL/,
       })
       .waitFor();
     await open("Features", "Screenshots");
-    await options
-      .getByRole("checkbox", { name: "Enable Clipboard & capture" })
-      .check();
+    await clipboardEnabled.click();
+    await clipboardEnabled
+      .and(options.locator('[aria-checked="true"]'))
+      .waitFor();
 
     await options.getByLabel("Search settings").fill("location");
     await options

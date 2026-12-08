@@ -1,3 +1,7 @@
+import {
+  editorProfile,
+  settingChanges,
+} from "../../../platform/storage/settings-profiles";
 import { domainWarningRequest } from "./client";
 import {
   allowedOrigins,
@@ -7,7 +11,7 @@ import {
 
 export async function readWarningOptions() {
   const [settings, granted] = await Promise.all([
-    readDomainWarningSettings(),
+    readDomainWarningSettings(editorProfile()),
     chrome.permissions.contains({ origins: allowedOrigins }),
   ]);
   return { ...settings, granted };
@@ -23,8 +27,12 @@ export async function changeWarningEnabled(enabled: boolean) {
 }
 
 export function watchWarningOptions(refresh: () => void) {
-  const listener = (changes: Record<string, unknown>, area: string) => {
-    if (area === "sync" && Object.hasOwn(changes, settingsKey)) refresh();
+  const listener = (
+    changes: Record<string, chrome.storage.StorageChange>,
+    area: string,
+  ) => {
+    if (Object.hasOwn(settingChanges(changes, area, "sync", true), settingsKey))
+      refresh();
   };
   chrome.storage.onChanged.addListener(listener);
   chrome.permissions.onAdded.addListener(refresh);

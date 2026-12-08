@@ -1,3 +1,8 @@
+import {
+  editorProfile,
+  readSettings,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
 import { succeeded } from "../../../contracts/action-messages";
 import { commandError } from "../../../core/actions/errors";
 import type { OffscreenClient } from "../../../platform/chrome/offscreen";
@@ -12,7 +17,7 @@ const access: chrome.permissions.Permissions = {
 
 export async function rootDomainEnabled() {
   const [stored, allowed] = await Promise.all([
-    chrome.storage.local.get(key),
+    readSettings("local", key, editorProfile()),
     chrome.permissions.contains(access),
   ]);
   return allowed && stored[key] === true;
@@ -21,7 +26,7 @@ export async function rootDomainEnabled() {
 export async function setRootDomainEnabled(enabled: boolean) {
   if (enabled && !(await chrome.permissions.request(access)))
     throw Error("Allow context menus to add Copy Root Domain.");
-  await chrome.storage.local.set({ [key]: enabled });
+  await writeSettings("local", { [key]: enabled });
 }
 
 export function registerRootDomain(

@@ -1,3 +1,9 @@
+import {
+  editorProfile,
+  readSettings,
+  writeSettings,
+} from "../storage/settings-profiles";
+
 export function optionalContextMenu(
   key: string,
   item: chrome.contextMenus.CreateProperties & { id: string },
@@ -10,7 +16,7 @@ export function optionalContextMenu(
     chrome.contextMenus as typeof chrome.contextMenus | undefined;
   async function enabled() {
     const [stored, granted] = await Promise.all([
-      chrome.storage.local.get(key),
+      readSettings("local", key, editorProfile()),
       chrome.permissions.contains(access),
     ]);
     return stored[key] === true && granted;
@@ -18,7 +24,7 @@ export function optionalContextMenu(
   async function set(enabled: boolean) {
     if (enabled && !(await chrome.permissions.request(access)))
       throw Error("Allow context-menu access to turn this on.");
-    await chrome.storage.local.set({ [key]: enabled });
+    await writeSettings("local", { [key]: enabled });
   }
   function register(
     run: (

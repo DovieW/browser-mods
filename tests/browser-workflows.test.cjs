@@ -212,6 +212,7 @@ test("selection highlighting restores saved behavior when Chrome rejects registr
         },
         storage: {
           local: {
+            onChanged: event("storage"),
             get: async () => ({ ...storage }),
             set: async (next) => Object.assign(storage, next),
           },
@@ -407,6 +408,7 @@ test("interrupted Page rules changes recover from saved rules on worker wake", a
           },
           storage: {
             local: {
+              onChanged: ignoredEvent,
               get: async () => values,
               set: async (changes) => {
                 if (changes[pending] === false && interrupt) {

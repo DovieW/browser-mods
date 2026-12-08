@@ -59,6 +59,12 @@ const quantile = (values, p) =>
         }),
       layouts[layout],
     );
+    if (process.env.MODS_BENCH_SETTINGS_PROFILES === "1") {
+      const options = await context.newPage();
+      await options.goto(`chrome-extension://${id}/options.html#Profiles`);
+      await options.getByRole("link", { name: "Edit Personal" }).waitFor();
+      await options.close();
+    }
     for (let i = 0; i < 15; i++) {
       const page = await context.newPage();
       const errors = [];

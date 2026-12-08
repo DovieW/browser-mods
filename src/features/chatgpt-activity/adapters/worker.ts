@@ -1,3 +1,8 @@
+import {
+  editorProfile,
+  hasProfiles,
+  writeSettings,
+} from "../../../platform/storage/settings-profiles";
 import { registerOptionalPageLifecycle } from "../../../platform/chrome/optional-page-lifecycle";
 import { isOptionsSender } from "../../../platform/chrome/options-sender";
 import {
@@ -46,11 +51,8 @@ async function synchronize(
     else await chrome.scripting.registerContentScripts([desired]);
   } else if (!active && script)
     await chrome.scripting.unregisterContentScripts({ ids: [id] });
-  if (previous.enabled !== enabled || previous.active !== active)
-    await chrome.storage.local.set({
-      [activityKey]: enabled,
-      [activeKey]: active,
-    });
+  if (previous.active !== active)
+    await chrome.storage.local.set({ [activeKey]: active });
   if (!active || (!injectExisting && !changed && previous.active)) return;
   const candidate = (
     await chrome.tabs.query({ url: siteAccess.origins })
@@ -81,6 +83,13 @@ export function registerChatgptActivity() {
       );
     },
   });
+  chrome.storage.local.onChanged.addListener((changes) => {
+    if (activityKey in changes)
+      void queue(async () => {
+        const current = await activityOptions.read();
+        await synchronize(current, current.enabled, false);
+      }).catch(() => {});
+  });
   chrome.runtime.onMessage.addListener((raw: unknown, sender, send) => {
     if (
       !isOptionsSender(sender) ||
@@ -93,9 +102,21 @@ export function registerChatgptActivity() {
     )
       return false;
     const { enabled } = raw;
-    void queue(async () =>
-      synchronize(await activityOptions.read(), enabled, enabled),
-    ).then(
+    void queue(async () => {
+      const profiled = await hasProfiles();
+      if (profiled) {
+        await writeSettings(
+          "local",
+          { [activityKey]: enabled },
+          editorProfile(sender.url),
+        );
+        return;
+      }
+      const before = await activityOptions.read();
+      await synchronize(before, enabled, enabled);
+      if (before.enabled !== enabled)
+        await chrome.storage.local.set({ [activityKey]: enabled });
+    }).then(
       () => {
         send({ ok: true });
       },

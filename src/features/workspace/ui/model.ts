@@ -303,6 +303,15 @@ const settingsCatalog = {
       ],
     ],
   },
+  Profiles: {
+    section: "Maintenance",
+    search: [
+      [
+        "settings-profiles",
+        "Settings profiles, sharing, active profiles and override priority",
+      ],
+    ],
+  },
   Backups: {
     section: "Maintenance",
     search: [

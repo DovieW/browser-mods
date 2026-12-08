@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { Checkbox } from "../../../ui/checkbox";
-import { activityOptions as port } from "../adapters/settings";
+import {
+  activityOptions as port,
+  readActivityOptions,
+} from "../adapters/settings";
 
 export function ChatgptActivitySettings() {
   const [data, setData] = useState<Awaited<ReturnType<typeof port.read>>>();
@@ -8,7 +11,7 @@ export function ChatgptActivitySettings() {
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;
-    void port.read().then(
+    void readActivityOptions().then(
       (value) => {
         if (live) setData(value);
       },
