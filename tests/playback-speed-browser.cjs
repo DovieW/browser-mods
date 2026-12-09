@@ -462,21 +462,18 @@ async function main() {
       .getByText("127.0.0.1", { exact: true })
       .first()
       .waitFor();
-    const profile = await options.evaluate(
-      async ({ rulesKey, preferencesKey }) => {
-        const saved = (
-          await chrome.storage.local.get("mods.settingsProfiles.v1")
-        )["mods.settingsProfiles.v1"];
-        return saved.profiles.find(({ name }) => name === "Personal").values;
-      },
-      { rulesKey, preferencesKey },
-    );
+    const profile = await options.evaluate(async () => {
+      const saved = (
+        await chrome.storage.local.get("mods.settingsProfiles.v1")
+      )["mods.settingsProfiles.v1"];
+      return saved.profiles.find(({ name }) => name === "Personal");
+    });
     assert(
-      profile[rulesKey].some(
+      profile.values[rulesKey].some(
         (rule) => rule.pattern === "127.0.0.1" && rule.mode === "exclude",
       ),
     );
-    assert.equal(profile[preferencesKey].mode, "blacklist");
+    assert.equal(profile.values[preferencesKey].mode, "blacklist");
     await options.goto(origin + "/options.html#Profiles");
     const personal = options
       .getByRole("listitem")
@@ -486,9 +483,9 @@ async function main() {
     await until(
       () =>
         options.evaluate(
-          async ({ preferencesKey, rulesKey }) => {
+          async ({ preferencesKey, rulesKey, id }) => {
             const stored = await chrome.storage.sync.get();
-            const prefix = "mods.sharedProfile.v1.personal";
+            const prefix = "mods.sharedProfile.v1." + id;
             const header = stored[prefix];
             if (!header?.count) return false;
             const chunks = Array.from(
@@ -515,7 +512,7 @@ async function main() {
               )
             );
           },
-          { preferencesKey, rulesKey },
+          { preferencesKey, rulesKey, id: profile.id },
         ),
       "The shared Personal profile did not include Playback Speed.",
     );
