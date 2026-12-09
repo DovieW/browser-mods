@@ -1,5 +1,8 @@
 import { observeToolbarPopup } from "../../platform/chrome/toolbar-popup";
-import { mountPopup } from "../../features/workspace/public-popup";
+import {
+  mountPopup,
+  observePopupWidth,
+} from "../../features/workspace/public-popup";
 import { consumePaletteRequest } from "../../platform/chrome/palette";
 import {
   fullPagePopupKey,
@@ -7,6 +10,7 @@ import {
 } from "../../contracts/full-page-screenshot";
 
 observeToolbarPopup();
+observePopupWidth();
 void consumePaletteRequest([fullPagePopupKey]).then(
   async ({ palette, extra }) => {
     const result = extra[fullPagePopupKey] as

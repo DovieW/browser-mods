@@ -378,10 +378,13 @@ export function PopupItems({
         <section className="popup-editor-preview" aria-label="Popup preview">
           <div className="popup-editor-heading">
             <h3>Popup preview</h3>
-            <span className="muted">Sample preview</span>
+            <span className="muted">
+              Sample preview · {prefs.popupWidth} px
+            </span>
           </div>
           <div
             className="popup-editor-frame"
+            style={{ width: prefs.popupWidth }}
             tabIndex={items.length ? 0 : undefined}
             aria-label="Scrollable popup sample"
           >

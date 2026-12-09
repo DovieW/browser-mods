@@ -43,7 +43,12 @@ export type OptionsProps = {
 };
 import { useEffect, useRef, useState } from "react";
 import { SettingsPanel } from "./settings-panels";
-import { parsePreferences, type Preferences } from "../domain/preferences";
+import {
+  parsePopupWidth,
+  parsePreferences,
+  popupWidths,
+  type Preferences,
+} from "../domain/preferences";
 import type { WorkspacePort } from "../adapters/browser";
 import {
   defaultOptionsPage,
@@ -58,6 +63,17 @@ import {
   workflows,
   type Result,
 } from "./model";
+const popupWidthLabels = {
+  400: "Narrow",
+  520: "Standard (default)",
+  640: "Wide",
+  800: "Extra wide",
+};
+const popupWidthChoices = popupWidths.map(
+  (width) =>
+    [String(width), `${popupWidthLabels[width]} · ${width} px`] as const,
+);
+
 const devicePages = new Set<SettingsPage>([
   "Rules",
   "Keyboard shortcuts",
@@ -393,12 +409,26 @@ export function Options({
                 )
               )}
               {page === "Toolbar popup" && (
-                <PopupItems
-                  actions={allActions}
-                  prefs={prefs}
-                  save={(items, modes) => port.savePopupLayout(items, modes)}
-                  fail={fail}
-                />
+                <>
+                  <label className="field">
+                    Popup width
+                    <Select
+                      id="popup-width"
+                      aria-label="Popup width"
+                      value={String(prefs.popupWidth)}
+                      options={popupWidthChoices}
+                      onValueChange={(value) =>
+                        void save("popupWidth", parsePopupWidth(Number(value)))
+                      }
+                    />
+                  </label>
+                  <PopupItems
+                    actions={allActions}
+                    prefs={prefs}
+                    save={(items, modes) => port.savePopupLayout(items, modes)}
+                    fail={fail}
+                  />
+                </>
               )}
               {page === "Chrome theme" && (
                 <>

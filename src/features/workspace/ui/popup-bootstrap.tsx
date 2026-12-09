@@ -4,7 +4,31 @@ import {
 } from "../../../contracts/quick-bookmark";
 import { createRoot } from "react-dom/client";
 import { workspaceBrowser } from "../adapters/browser";
+import { readPopupWidth, watchPreferences } from "../adapters/preferences";
 import { ToolbarPopup } from "./toolbar-popup";
+
+export function observePopupWidth() {
+  let revision = 0;
+  const refresh = () => {
+    const requested = ++revision;
+    void readPopupWidth()
+      .then((width) => {
+        if (requested === revision)
+          document.body.style.setProperty("--popup-width", `${width}px`);
+      })
+      .catch(() => {});
+  };
+  const unwatch = watchPreferences(refresh, "popupWidth");
+  refresh();
+  window.addEventListener(
+    "pagehide",
+    () => {
+      ++revision;
+      unwatch();
+    },
+    { once: true },
+  );
+}
 
 export function mountPopup(palette: boolean | BookmarkScope) {
   if (palette) {

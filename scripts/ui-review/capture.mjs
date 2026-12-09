@@ -136,9 +136,17 @@ export async function capture(extension, output, label) {
     await options.setViewportSize(desktop);
     await options.goto(base + "options.html#Toolbar%20popup");
     const popup = await context.newPage();
+    const sizePopup = async () => {
+      await popup.setViewportSize(popupSize);
+      const width = await popup
+        .locator("body")
+        .evaluate((body) => Math.round(body.getBoundingClientRect().width));
+      await popup.setViewportSize({ ...popupSize, width });
+    };
     await popup.setViewportSize(popupSize);
     await popup.goto(base + "popup.html");
     await popup.getByRole("button", { name: "Customize popup" }).waitFor();
+    await sizePopup();
     await save(popup, "popup-empty", "Empty toolbar popup", "Toolbar", "Popup");
     await options.bringToFront();
     for (const title of [
@@ -172,6 +180,7 @@ export async function capture(extension, output, label) {
       .locator('[data-popup-item="tab-discarder"]')
       .getByText(/loaded/)
       .waitFor();
+    await sizePopup();
     await save(
       popup,
       "popup-curated",
@@ -179,6 +188,31 @@ export async function capture(extension, output, label) {
       "Toolbar",
       "Popup",
     );
+    const widthSetting = options.getByRole("combobox", { name: "Popup width" });
+    if (await widthSetting.isVisible()) {
+      for (const width of [400, 640, 800, 520]) {
+        await options.bringToFront();
+        await widthSetting.click();
+        await options
+          .getByRole("option", { name: new RegExp(`${width} px$`) })
+          .click();
+        await popup.bringToFront();
+        await popup.waitForFunction(
+          (expected) =>
+            document.body.style.getPropertyValue("--popup-width") === expected,
+          `${width}px`,
+        );
+        await sizePopup();
+        if (width !== 520)
+          await save(
+            popup,
+            `popup-width-${width}`,
+            `Configured toolbar popup · ${width} px`,
+            "Toolbar",
+            "Popup",
+          );
+      }
+    }
     await screenshots
       .getByRole("button", { name: "Screenshots", exact: true })
       .click();
@@ -197,6 +231,7 @@ export async function capture(extension, output, label) {
       .getByRole("combobox", { name: "Search Browser Mods" })
       .fill("tab");
     await popup.getByRole("option").first().waitFor();
+    await sizePopup();
     await save(
       popup,
       "palette-toolbar",

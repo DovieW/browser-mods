@@ -25,7 +25,14 @@ const sections = [
   "Performance",
 ] as const;
 export type Section = (typeof sections)[number];
+export const popupWidths = [400, 520, 640, 800] as const;
+type PopupWidth = (typeof popupWidths)[number];
+export function parsePopupWidth(value: unknown): PopupWidth {
+  return popupWidths.find((width) => width === value) ?? 520;
+}
+
 export const preferenceDefaults = {
+  popupWidth: parsePopupWidth(undefined),
   layout: "favorites" as const,
   placement: "centered" as const,
   searchMode: "scoped" as const,
@@ -66,6 +73,7 @@ export function parsePreferences(value: unknown): Preferences {
         Object.assign(p, { [key]: v });
     }
   }
+  if ("popupWidth" in value) p.popupWidth = parsePopupWidth(value.popupWidth);
   if ("includeDisabled" in value && typeof value.includeDisabled === "boolean")
     p.includeDisabled = value.includeDisabled;
   if (
@@ -157,7 +165,8 @@ export function validatePreferences(value: unknown): boolean {
   return (
     Object.keys(normalized).every(
       (k) =>
-        ((k === "popupItems" ||
+        ((k === "popupWidth" ||
+          k === "popupItems" ||
           k === "popupModes" ||
           k === "bookmarkSearchUrls" ||
           k === "fullPageMode" ||

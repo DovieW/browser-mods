@@ -270,7 +270,10 @@ const settingsCatalog = {
   },
   "Toolbar popup": {
     section: "Appearance & controls",
-    search: [["popup-items", "Choose and reorder toolbar popup items"]],
+    search: [
+      ["popup-width", "Popup width"],
+      ["popup-items", "Choose and reorder toolbar popup items"],
+    ],
   },
   "Command palette": {
     section: "Appearance & controls",

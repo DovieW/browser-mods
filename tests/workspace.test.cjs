@@ -23,6 +23,7 @@ test("UI preferences reject invalid enums and bound untrusted arrays", () => {
   assert.equal(c.validatePreferences({ layout: "favorites" }), false);
   assert.equal(c.validatePreferences(c.parsePreferences(null)), true);
   const olderBackup = c.parsePreferences(null);
+  delete olderBackup.popupWidth;
   delete olderBackup.popupItems;
   delete olderBackup.popupModes;
   delete olderBackup.chatgptCopyClipboard;
@@ -31,6 +32,16 @@ test("UI preferences reject invalid enums and bound untrusted arrays", () => {
     if (key.startsWith("screenshotLabel")) delete olderBackup[key];
   olderBackup.showScreenshotUrl = false;
   assert.equal(c.validatePreferences(olderBackup), true);
+  assert.equal(c.parsePreferences(olderBackup).popupWidth, 520);
+  assert.equal(c.parsePreferences({ popupWidth: 401 }).popupWidth, 520);
+  assert.equal(
+    c.validatePreferences({ ...c.parsePreferences(null), popupWidth: 401 }),
+    false,
+  );
+  assert.equal(
+    c.validatePreferences({ ...c.parsePreferences(null), popupWidth: 800 }),
+    true,
+  );
   assert.equal(c.parsePreferences(olderBackup).chatgptCopyClipboard, true);
   assert.equal(c.parsePreferences(olderBackup).chatgptActivitySeconds, 60);
   assert.equal(

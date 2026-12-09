@@ -1,1 +1,1 @@
-export { mountPopup } from "./ui/popup-bootstrap";
+export { mountPopup, observePopupWidth } from "./ui/popup-bootstrap";

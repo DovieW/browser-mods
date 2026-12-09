@@ -69,7 +69,7 @@ const { execFileSync } = require("node:child_process");
     const { width, height } = await popup
       .locator(".popup-workspace")
       .boundingBox();
-    assert.deepEqual({ width, height }, { width: 800, height: 600 });
+    assert.deepEqual({ width, height }, { width: 520, height: 600 });
 
     const source = await page("data:text/html,Options placement source");
     const later = await page("data:text/html,Options placement following tab");
@@ -87,6 +87,34 @@ const { execFileSync } = require("node:child_process");
       return { offset: options.index - source.index, sourceUrl: source.url };
     });
     assert.deepEqual(placement, { offset: 1, sourceUrl: source.url() });
+    const widthSetting = picker.getByRole("combobox", { name: "Popup width" });
+    const widthProbe = await page(base + "popup.html");
+    await widthProbe.setViewportSize({ width: 1000, height: 700 });
+    await widthProbe.getByRole("button", { name: "Customize popup" }).waitFor();
+    for (const preset of [400, 640, 800, 520]) {
+      await picker.bringToFront();
+      await widthSetting.click();
+      await picker
+        .getByRole("option", { name: new RegExp(`${preset} px$`) })
+        .click();
+      await widthProbe.waitForFunction(
+        (value) =>
+          document.querySelector(".popup-workspace")?.getBoundingClientRect()
+            .width === value,
+        preset,
+      );
+      await picker
+        .getByRole("region", { name: "Popup preview" })
+        .getByText(`Sample preview · ${preset} px`, { exact: true })
+        .waitFor();
+    }
+    await widthProbe.setViewportSize({ width: 380, height: 700 });
+    assert.equal(
+      (await widthProbe.locator(".popup-workspace").boundingBox()).width,
+      380,
+    );
+    await widthProbe.close();
+
     await later.close();
     await source.close();
     await picker.close();

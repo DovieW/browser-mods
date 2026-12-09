@@ -23,12 +23,8 @@ body {
     13px/1.5 system-ui,
     sans-serif;
 }
-body.popup {
-  width: 800px;
-  max-width: 100%;
-}
-body.toolbar-palette {
-  width: 620px;
+body.popup-page {
+  width: var(--popup-width, 520px);
   max-width: 100%;
 }
 h1,
@@ -839,7 +835,6 @@ button.popup-editor-add:hover {
 
 .popup-editor-preview {
   width: 100%;
-  max-width: 620px;
   min-width: 0;
 }
 
@@ -847,6 +842,7 @@ button.popup-editor-add:hover {
   border: 1px solid var(--workspace-border);
   border-radius: 10px;
   background: var(--workspace-bg);
+  max-width: 100%;
   max-height: 600px;
   overflow: auto;
 }

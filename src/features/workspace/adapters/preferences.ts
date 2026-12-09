@@ -12,6 +12,7 @@ import {
 import {
   validatePreferences,
   parsePreferences,
+  parsePopupWidth,
   preferenceDefaults,
   type Preferences,
 } from "../domain/preferences";
@@ -30,6 +31,11 @@ export async function readPreferences(edit?: string): Promise<Preferences> {
     ),
   );
 }
+export async function readPopupWidth() {
+  const key = prefix + "popupWidth";
+  return parsePopupWidth((await readSettings("sync", key))[key]);
+}
+
 export async function savePreference<K extends keyof Preferences>(
   key: K,
   value: Preferences[K],
