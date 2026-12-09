@@ -26,6 +26,25 @@ vp run package
 
 The packaged browser suite launches disposable Chromium profiles. It checks two successive same-version reloads and verifies the extension ID, a saved setting, and the new manifest after a browser restart with the same unpacked path. The local DevTools session and packaged tests use separate profiles. `vp run package` creates archives locally.
 
+## Review UI changes
+
+Capture the packaged extension before and after a UI change. Build the checkout or pass `--extension` with the path to an unpacked build. Always choose a new output directory for each run.
+
+```sh
+npm run build
+npm run ui:review -- --output test-results/ui-review/before --label "Before"
+
+# Build again after editing, then capture the comparison.
+npm run build
+npm run ui:review -- --output test-results/ui-review/after --label "After" --baseline test-results/ui-review/before
+```
+
+Open the generated `index.html` in a browser. Search screen and setting names, filter by surface or viewport, and click a screenshot for full size. The side-by-side report can filter for changed, added, removed, and identical captures. Those labels compare screenshot files exactly, so fonts, browser versions, clock-dependent text, or platform differences can register as changes. Use the same browser and machine for both runs. Check changed screens visually and exercise their affected workflows in the packaged browser.
+
+The command captures every Options route at desktop and narrow widths, empty and configured toolbar states, both command palette placements, New Tab menus, and task and status pages. It uses a disposable Chromium profile, sample data, and an isolated loopback fixture for the centered palette. Captures show initial or explicitly named states. Signed-in workflows and the desktop helper still have their existing separate checks.
+
+The report is portable as a directory. Keep `index.html`, `review.json`, and its image folders together when sharing it. Comparison reports include their own copy of their baseline images. Generated reviews go under ignored `test-results/ui-review/` by default. The tracked capture script and gallery reproduce them. For a UI PR, share the comparison report or the relevant screenshot pair and note which states you exercised.
+
 ## Complexity and duplication
 
 ```sh

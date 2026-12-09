@@ -2,6 +2,8 @@
 
 Describe the user-visible result, relevant checks and material limitations.
 
+- For UI changes, link the comparison report or before and after screenshots. See [UI review](../docs/development.md#review-ui-changes).
+
 ## Substantial features and migrations
 
 For small fixes/docs-only changes, mark this section not applicable.

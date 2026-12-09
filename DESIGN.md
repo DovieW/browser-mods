@@ -22,7 +22,7 @@ Ask for optional access where a user can see what they get from granting it. Pro
 
 1. Before implementation, describe the common task, where it begins, what success looks like, and what happens on first use, repeat use, and failure.
 2. In the packaged extension, walk through the affected task from its actual entry point with realistic states. Include keyboard navigation, focus, and recovery where relevant. Test that the user reaches the outcome and receives feedback.
-3. Inspect what Chrome renders at ordinary desktop and narrow widths. Check hierarchy, wrapping, spacing, focus, and the location of actions and feedback. Capture screenshots for changed surfaces so the design can be reviewed. Add targeted layout assertions where a specific regression can be detected reliably.
+3. Inspect what Chrome renders at ordinary desktop and narrow widths. Check hierarchy, wrapping, spacing, focus, and the location of actions and feedback. Capture screenshots for changed surfaces with the [UI review gallery](docs/development.md#review-ui-changes). Add targeted layout assertions where a specific regression can be detected reliably.
 4. Keep the repository's functional, performance, and packaging checks. For a cross-app pass, record which workflows were reviewed, which changed, and which need further design work.
 
 [Current interaction and synchronization contract](docs/ui-interaction.md)

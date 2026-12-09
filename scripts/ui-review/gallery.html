@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Browser Mods UI review</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font:
+          0.875rem/1.45 system-ui,
+          sans-serif;
+        color: #e6edf3;
+        background: #0d1117;
+        --border: #30363d;
+        --muted: #a2abb6;
+        --accent: #a5d6ff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      main {
+        max-inline-size: 100rem;
+        margin-inline: auto;
+        padding: 0.875rem;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      figure {
+        margin: 0;
+      }
+      h1 {
+        font-size: 1.25rem;
+      }
+      h2 {
+        font-size: 1rem;
+      }
+      h3,
+      input,
+      select {
+        font: inherit;
+      }
+      h3 {
+        font-weight: 650;
+      }
+      a {
+        color: var(--accent);
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .meta,
+      figcaption,
+      summary {
+        color: var(--muted);
+      }
+      .filters,
+      .case-title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 0.75rem;
+      }
+      .filters {
+        margin-block: 0.875rem 0.5rem;
+      }
+      .filters label {
+        display: grid;
+        flex: 0 1 auto;
+        gap: 0.2rem;
+      }
+      .filters label:first-child {
+        flex: 1 1 15rem;
+        min-inline-size: 0;
+      }
+      input,
+      select {
+        min-inline-size: 0;
+        padding: 0.35rem 0.55rem;
+        color: inherit;
+        background: #161b22;
+        border: 1px solid var(--border);
+        border-radius: 0.25rem;
+      }
+      #summary {
+        font-size: 0.875em;
+      }
+      .group {
+        margin-block-start: 0.875rem;
+        border-block-start: 1px solid var(--border);
+      }
+      .group h2 {
+        margin-block: 0.65rem 0.45rem;
+      }
+      .cases {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+        gap: 0.65rem;
+      }
+      .comparing .cases {
+        grid-template-columns: 1fr;
+      }
+      article {
+        min-inline-size: 0;
+        padding: 0.55rem;
+        border: 1px solid var(--border);
+        border-radius: 0.35rem;
+        background: #161b22;
+      }
+      .case-title {
+        justify-content: space-between;
+        align-items: baseline;
+        margin-block-end: 0.45rem;
+        gap: 0.25rem 0.75rem;
+      }
+      .case-title span {
+        font-size: 0.875em;
+      }
+      .pair {
+        display: grid;
+        gap: 0.55rem;
+      }
+      @media (min-width: 46rem) {
+        .comparing .pair {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      figure {
+        min-inline-size: 0;
+      }
+      figure a {
+        display: block;
+      }
+      figure img {
+        display: block;
+        max-inline-size: 100%;
+        block-size: auto;
+        margin-inline: auto;
+      }
+      figcaption {
+        margin-block-end: 0.25rem;
+        font-size: 0.875em;
+        overflow-wrap: anywhere;
+      }
+      details {
+        margin-block-start: 0.45rem;
+      }
+      summary {
+        cursor: pointer;
+        width: fit-content;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Browser Mods UI review</h1>
+        <p class="meta" id="builds"></p>
+        <p id="browser-note" hidden>
+          These reviews used different Chromium versions. Browser rendering can
+          affect comparisons.
+        </p>
+      </header>
+      <div class="filters" role="group" aria-label="Filter screenshots">
+        <label>Screen or setting <input type="search" id="query" /></label>
+        <label
+          >Surface
+          <select id="surface">
+            <option value="">All surfaces</option>
+          </select></label
+        >
+        <label
+          >Viewport
+          <select id="viewport">
+            <option value="">All viewports</option>
+          </select></label
+        >
+        <label id="status-control" hidden
+          >Status
+          <select id="status">
+            <option value="">All statuses</option>
+            <option>Changed</option>
+            <option>Added</option>
+            <option>Removed</option>
+            <option>Identical</option>
+          </select>
+        </label>
+      </div>
+      <p class="meta" id="summary" role="status"></p>
+      <div id="results"></div>
+    </main>
+    <script type="application/json" id="review-data">
+      "__BROWSER_MODS_UI_REVIEW_DATA__"
+    </script>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const { current, baseline } = JSON.parse($("review-data").textContent);
+      const currentById = new Map(
+        current.cases.map((entry) => [entry.id, entry]),
+      );
+      const baselineById = new Map(
+        baseline?.cases.map((entry) => [entry.id, entry]),
+      );
+      const order = [
+        "Toolbar",
+        "Palette",
+        "Options",
+        "New Tab",
+        "Other screens",
+      ];
+      const groups = [
+        ...new Set([
+          ...order,
+          ...[...currentById.values(), ...baselineById.values()].map(
+            (entry) => entry.surface,
+          ),
+        ]),
+      ];
+      const entries = Array.from(
+        new Set([...currentById.keys(), ...baselineById.keys()]),
+        (id) => {
+          const after = currentById.get(id);
+          const before = baselineById.get(id);
+          const status = !before
+            ? "Added"
+            : !after
+              ? "Removed"
+              : before.digest === after.digest
+                ? "Identical"
+                : "Changed";
+          const entry = after ?? before;
+          const search = [
+            ...new Set([
+              entry.title,
+              entry.surface,
+              ...(before?.terms ?? []),
+              ...(after?.terms ?? []),
+            ]),
+          ];
+          return {
+            entry,
+            after,
+            before,
+            status,
+            search: search.join(" ").toLowerCase(),
+          };
+        },
+      );
+      const filters = [$("query"), $("surface"), $("viewport"), $("status")];
+      function element(tag, text, className) {
+        const node = document.createElement(tag);
+        if (text) node.textContent = text;
+        if (className) node.className = className;
+        return node;
+      }
+      function view(entry, directory, caption) {
+        const figure = element("figure");
+        const size = entry ? ` · ${entry.width} × ${entry.height}` : "";
+        figure.append(element("figcaption", caption + size));
+        if (!entry) {
+          figure.append(element("p", "No corresponding capture.", "meta"));
+          return figure;
+        }
+        const image = element("img");
+        image.src = `${directory}/${entry.id}.png`;
+        image.alt = `${entry.title}, ${entry.variant.toLowerCase()} viewport`;
+        image.width = entry.width;
+        image.height = entry.height;
+        image.loading = "lazy";
+        const link = element("a");
+        link.href = image.src;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.setAttribute(
+          "aria-label",
+          `Open ${entry.title} · ${caption} screenshot at full size`,
+        );
+        link.append(image);
+        figure.append(link);
+        return figure;
+      }
+      function card({ entry, after, before, status }) {
+        const article = element("article");
+        const header = element("div", "", "case-title");
+        header.append(
+          element("h3", entry.title),
+          element(
+            "span",
+            [entry.variant, baseline && status].filter(Boolean).join(" · "),
+            "meta",
+          ),
+        );
+        const pair = element("div", "", "pair");
+        if (baseline) pair.append(view(before, "baseline", "Baseline"));
+        pair.append(view(after, "images", baseline ? "Current" : "Screenshot"));
+        article.append(header, pair);
+        if (entry.terms.length) {
+          const details = element("details");
+          const terms = element("ul");
+          terms.append(...entry.terms.map((term) => element("li", term)));
+          details.append(element("summary", "Captured settings"), terms);
+          article.append(details);
+        }
+        return article;
+      }
+      function render() {
+        const [query, surface, viewport, status] = filters.map((input) =>
+          input.value.trim(),
+        );
+        const terms = query.toLowerCase().split(/\s+/);
+        const matching = entries.filter(
+          (item) =>
+            (!surface || item.entry.surface === surface) &&
+            (!viewport || item.entry.variant === viewport) &&
+            (!status || item.status === status) &&
+            terms.every((term) => item.search.includes(term)),
+        );
+        const sections = [];
+        for (const group of groups) {
+          const items = matching.filter(({ entry }) => entry.surface === group);
+          if (!items.length) continue;
+          const section = element("section", "", "group");
+          const cards = element("div", "", "cases");
+          cards.append(...items.map(card));
+          section.append(element("h2", group), cards);
+          sections.push(section);
+        }
+        $("results").replaceChildren(...sections);
+        $("summary").textContent = matching.length
+          ? `${matching.length} of ${entries.length} captures`
+          : "No captures match these filters.";
+      }
+      const build = (run) => `${run.label} · Chromium ${run.browser}`;
+      $("builds").textContent = baseline
+        ? `${build(baseline)} → ${build(current)}`
+        : build(current);
+      $("status-control").hidden = !baseline;
+      $("browser-note").hidden =
+        !baseline || baseline.browser === current.browser;
+      $("results").classList.toggle("comparing", Boolean(baseline));
+      const selectOptions = (id, values) => {
+        for (const value of new Set(values))
+          $(id).append(new Option(value, value));
+      };
+      selectOptions(
+        "surface",
+        groups.filter((group) =>
+          entries.some(({ entry }) => entry.surface === group),
+        ),
+      );
+      selectOptions(
+        "viewport",
+        entries.map(({ entry }) => entry.variant),
+      );
+      for (const filter of filters) filter.addEventListener("input", render);
+      render();
+    </script>
+  </body>
+</html>
