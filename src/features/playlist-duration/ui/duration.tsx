@@ -1,3 +1,4 @@
+import { ModIcon } from "../../../ui/mod-icon";
 import { useEffect, useState } from "react";
 import { readPlaylistDuration } from "../adapters/read";
 import {
@@ -104,7 +105,14 @@ export function PlaylistDurationCard({
       className="context playlist-duration"
       aria-label={showTitle ? "YouTube playlist duration" : undefined}
     >
-      {showTitle && <h2>Playlist duration</h2>}
+      {showTitle && (
+        <h2>
+          <span className="mod-label">
+            <ModIcon name="playlist-duration" size={20} />
+            Playlist duration
+          </span>
+        </h2>
+      )}
       <div role="status" aria-atomic="true">
         {busy ? (
           <p>{loadMore ? "Loading more videos…" : "Reading playlist…"}</p>

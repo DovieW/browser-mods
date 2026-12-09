@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { ModIcon } from "../../../ui/mod-icon";
 import type { CommandId } from "../../../core/actions/catalog";
 import type { ScreenshotLabelStyle } from "../../../core/clipboard/screenshot-label";
 import type { PopupDiscardSource } from "../../../contracts/tab-discard";
@@ -12,6 +13,7 @@ import {
   type PopupPresentation,
   type PopupTool,
 } from "../domain/popup-tools";
+import { popupIcons } from "./mod-icons";
 
 type Actions = {
   command: (id: CommandId) => Promise<void>;
@@ -132,7 +134,12 @@ export function PopupMiniView({
   if (legacy && (id === "rdp-tools" || id === "tab-discarder"))
     return (
       <button className="feature-link" onClick={() => void open()}>
-        {id === "rdp-tools" ? "RDP download helper settings" : "Tab Discarder"}
+        <span className="mod-label">
+          <ModIcon name={popupIcons[id]} />
+          {id === "rdp-tools"
+            ? "RDP download helper settings"
+            : "Tab Discarder"}
+        </span>
       </button>
     );
   if (legacy && id === "playlist-duration" && data?.playlist)
@@ -317,11 +324,17 @@ export function PopupMiniView({
               setExpanded((open) => !open);
             }}
           >
+            <ModIcon name={popupIcons[id]} size={20} />
             {tool.label}
             <Chevron aria-hidden="true" size={14} />
           </button>
         ) : (
-          <span className="popup-mini-title">{tool.label}</span>
+          <span className="popup-mini-title">
+            <span className="mod-label">
+              <ModIcon name={popupIcons[id]} size={20} />
+              {tool.label}
+            </span>
+          </span>
         )}
       </h2>
       {data?.summary && (

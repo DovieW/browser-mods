@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Content, Portal, Root, Trigger } from "@radix-ui/react-popover";
 import { Command } from "cmdk";
 import { Select } from "../../../ui/select";
+import { ModIcon } from "../../../ui/mod-icon";
 import {
   hasPopupPresentation,
   isContextualTool,
@@ -13,6 +14,7 @@ import {
 } from "../domain/popup-tools";
 import type { Preferences } from "../domain/preferences";
 import { workflow, workflows, type Result } from "./model";
+import { popupIcons } from "./mod-icons";
 import { PopupMiniView } from "./popup-mini-view";
 import { popupExamples } from "./popup-preview-data";
 import { SettingsButtons } from "./settings-buttons";
@@ -56,6 +58,7 @@ export function PopupItems({
     ...Object.entries(popupTools).map(([id, { label }]) => ({
       id,
       label,
+      icon: popupIcons[id as PopupTool],
       description: "",
       section: "Mini views",
     })),
@@ -66,8 +69,7 @@ export function PopupItems({
       : kind === "shortcuts"
         ? [...workflows]
         : ["Mini views", ...workflows];
-  const labelFor = (id: string) =>
-    available.find((item) => item.id === id)?.label ?? id;
+  const itemFor = (id: string) => available.find((item) => item.id === id);
   async function update(next: string[], settings = presentation) {
     setPending(true);
     try {
@@ -261,7 +263,7 @@ export function PopupItems({
                                   item.section === section &&
                                   !items.includes(item.id),
                               )
-                              .map(({ id, label, description }) => (
+                              .map(({ id, label, description, icon }) => (
                                 <Command.Item
                                   key={id}
                                   value={id}
@@ -270,7 +272,10 @@ export function PopupItems({
                                     choose(id);
                                   }}
                                 >
-                                  {label}
+                                  <span className="mod-label">
+                                    <ModIcon name={icon} lazy />
+                                    {label}
+                                  </span>
                                 </Command.Item>
                               ))}
                           </Command.Group>
@@ -289,7 +294,8 @@ export function PopupItems({
           )}
           <ol className="popup-item-list" aria-label="Popup item order">
             {items.map((id, index) => {
-              const label = labelFor(id);
+              const item = itemFor(id);
+              const label = item?.label ?? id;
               const legacyLink =
                 (id === "tab-discarder" || id === "rdp-tools") &&
                 presentation[id] === undefined;
@@ -319,7 +325,10 @@ export function PopupItems({
                 >
                   <div className="popup-editor-item">
                     <span className="popup-editor-grip" aria-hidden="true" />
-                    <strong>{label}</strong>
+                    <strong className="mod-label">
+                      {item && <ModIcon name={item.icon} lazy />}
+                      {label}
+                    </strong>
                   </div>
                   {isPopupTool(id) && hasPopupPresentation(id) ? (
                     <Select
@@ -419,23 +428,29 @@ export function PopupItems({
                 {!items.length && (
                   <p className="popup-editor-empty muted">No items yet</p>
                 )}
-                {items.map((id) =>
-                  isPopupTool(id) ? (
-                    <PopupMiniView
-                      key={id}
-                      id={id}
-                      data={popupExamples[id]}
-                      mode={popupPresentation(id, presentation)}
-                      style={prefs}
-                      legacy={presentation[id] === undefined}
-                      sample
-                    />
-                  ) : (
+                {items.map((id) => {
+                  if (isPopupTool(id))
+                    return (
+                      <PopupMiniView
+                        key={id}
+                        id={id}
+                        data={popupExamples[id]}
+                        mode={popupPresentation(id, presentation)}
+                        style={prefs}
+                        legacy={presentation[id] === undefined}
+                        sample
+                      />
+                    );
+                  const item = itemFor(id);
+                  return (
                     <button key={id} className="shortcut-item result">
-                      {labelFor(id)}
+                      <span className="mod-label">
+                        {item && <ModIcon name={item.icon} />}
+                        {item?.label ?? id}
+                      </span>
                     </button>
-                  ),
-                )}
+                  );
+                })}
               </div>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { ModIcon } from "../../../ui/mod-icon";
 import { useState } from "react";
 import { Crop, Download, X } from "lucide-react";
 import { createRoot } from "react-dom/client";
@@ -31,7 +32,12 @@ function Result({ info }: { info: CapturePanel }) {
           alignItems: "center",
         }}
       >
-        <h1>Full-page screenshot</h1>
+        <h1>
+          <span className="mod-label">
+            <ModIcon name="screenshots" size={24} />
+            Full-page screenshot
+          </span>
+        </h1>
         <button
           type="button"
           aria-label="Dismiss screenshot actions"

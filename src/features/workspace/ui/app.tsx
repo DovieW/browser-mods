@@ -13,6 +13,7 @@ import {
   youtubeVideoId,
 } from "../../quick-bookmark/public-ui";
 import { Input } from "../../../ui/input";
+import { ModIcon } from "../../../ui/mod-icon";
 import { shortCommandLabel } from "../../../ui/shortcut-labels";
 import { commandErrorMessage } from "../../../core/actions/errors";
 import { SettingsButtons } from "./settings-buttons";
@@ -22,12 +23,14 @@ import {
   featureRoutes,
   defaultOptionsPage,
   settings,
+  settingsPage,
   workflow,
   type Result,
 } from "./model";
 import { createRoot } from "react-dom/client";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { commands } from "../../../core/actions/catalog";
+import { commands, type CommandId } from "../../../core/actions/catalog";
+import { commandIcons } from "./mod-icons";
 import {
   actionSection,
   preferenceDefaults,
@@ -326,6 +329,7 @@ function App({
   const allActions: Result[] = Object.entries(commands).map(([id, c]) => ({
     id,
     label: shortCommandLabel({ name: id, description: c.description }),
+    icon: commandIcons[id as CommandId],
     description: c.description,
     group: actionSection(id),
     setting:
@@ -367,6 +371,7 @@ function App({
     results.push({
       id: "find-tab-groups",
       label: "Find tab groups",
+      icon: "tab-groups",
       description: "Search and open a Chrome tab group",
       group: "Tabs",
       stay: true,
@@ -381,6 +386,7 @@ function App({
     results.push({
       id: "saved-tab-groups",
       label: "Saved tab groups",
+      icon: "tab-groups",
       description:
         "Reopen and manage copies of tab groups saved on this device",
       group: "Tabs",
@@ -397,6 +403,7 @@ function App({
       ...settings.map((s) => ({
         id: `setting-${s.page}-${s.control}`,
         label: s.label,
+        icon: settingsPage(s.page).icon,
         detail: `Options → ${s.page}`,
         group: "Settings",
         run: () => openOptions(s.page + "|" + s.control),
@@ -404,6 +411,7 @@ function App({
       {
         id: "find-tabs",
         label: "Find tab",
+        icon: "find-tab",
         group: "Search",
         stay: true,
         run: () => {
@@ -419,18 +427,20 @@ function App({
     (!scope && prefs.searchMode === "everything" && query)
   )
     results.push(
-      ...tabs.map((t) => ({
+      ...tabs.map<Result>((t) => ({
         id: `tab-${t.id}`,
         label: t.title,
+        icon: "find-tab",
         group: "Tabs search",
         run: () => port.focus(t.id),
       })),
     );
   if (!scope && bookmarksEnabled && prefs.searchMode === "everything" && query)
     results.push(
-      ...bookmarks.map((b) => ({
+      ...bookmarks.map<Result>((b) => ({
         id: `bookmark-${b.id}`,
         label: b.title,
+        icon: "quick-bookmark",
         group: "Bookmarks",
         run: () => port.open(b.url),
       })),
@@ -439,6 +449,7 @@ function App({
     results = rankedBookmarks.map((item) => ({
       id: `quick-bookmark-${item.id}`,
       label: item.title,
+      icon: "quick-bookmark",
       detail: item.path,
       group: "Bookmarks",
       run: async (placement = "current") => {
@@ -734,9 +745,12 @@ function App({
                         );
                       }}
                     >
-                      <span>
-                        {r.label}
-                        {r.detail && <small>{r.detail}</small>}
+                      <span className="mod-label">
+                        <ModIcon name={r.icon} lazy />
+                        <span>
+                          {r.label}
+                          {r.detail && <small>{r.detail}</small>}
+                        </span>
                       </span>
                       {r.key && <kbd>{r.key}</kbd>}
                     </button>

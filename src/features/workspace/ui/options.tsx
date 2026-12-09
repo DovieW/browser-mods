@@ -21,6 +21,7 @@ import { WorkspaceBrand } from "./workspace-brand";
 import { PERFORMANCE_PAGE } from "../../../contracts/performance";
 import type { OptionsSourceTab } from "../../../contracts/options-source";
 import { Input } from "../../../ui/input";
+import { ModIcon } from "../../../ui/mod-icon";
 import { Checkbox } from "../../../ui/checkbox";
 import { Select } from "../../../ui/select";
 import { RdpSettings } from "../../rdp-download/public-ui";
@@ -388,7 +389,10 @@ export function Options({
                           }
                         }}
                       >
-                        {child}
+                        <span className="mod-label">
+                          <ModIcon name={settingsPage(child).icon} lazy />
+                          {child}
+                        </span>
                       </a>
                     </li>
                   ))}
@@ -408,7 +412,10 @@ export function Options({
                     navigate(entry.page, entry.control);
                   }}
                 >
-                  {entry.label}
+                  <span className="mod-label">
+                    <ModIcon name={settingsPage(entry.page).icon} lazy />
+                    {entry.label}
+                  </span>
                   <small>{entry.page}</small>
                 </button>
               ))}
@@ -421,7 +428,10 @@ export function Options({
           ) : (
             <>
               <h2 ref={pageHeading} id={details.heading} tabIndex={-1}>
-                {page}
+                <span className="mod-label">
+                  <ModIcon name={details.icon} size={24} />
+                  {page}
+                </span>
               </h2>
               {page === "Profiles" ? (
                 <ProfilesSettings />
@@ -559,7 +569,10 @@ export function Options({
                   )}
                   {matchingActions.map((r) => (
                     <div className="custom-row" key={r.id}>
-                      <span>{r.label}</span>
+                      <span className="mod-label">
+                        <ModIcon name={r.icon} lazy />
+                        {r.label}
+                      </span>
                       <button
                         aria-label={`Hide ${r.label}`}
                         aria-pressed={prefs.hidden.includes(r.id)}
@@ -627,7 +640,10 @@ export function Options({
                         <h3>{name}</h3>
                         {matches.map((action) => (
                           <div className="custom-row" key={action.id}>
-                            <span>{action.label}</span>
+                            <span className="mod-label">
+                              <ModIcon name={action.icon} lazy />
+                              {action.label}
+                            </span>
                             {action.key ? (
                               <kbd>{action.key}</kbd>
                             ) : (

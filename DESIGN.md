@@ -12,7 +12,7 @@ Design around what the user came to do. Start with a short walkthrough from a re
 
 ## Use consistent patterns
 
-Use the shared theme, Lucide icons, and existing Redact settings controls. Reuse section layouts, labeled fields, action placement, permission states, and outcome messages. Use visible labels where an icon or developer term could be ambiguous.
+Use the shared theme, Lucide control glyphs, and existing Redact settings controls. Give each mod a flat tinted pictogram from the packaged icon set. Use the same pictogram in navigation, search results, popup items, and the mod's heading. Use one per row with its visible label and an empty image alt. Related actions share their mod's icon. Reuse section layouts, labeled fields, action placement, permission states, and outcome messages.
 
 When choosing a web platform pattern, consult [Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance/guides) for layout, native controls, and accessibility. For extension APIs, consult the [Chrome extension guidance](https://developer.chrome.com/docs/extensions/ai/build-with-ai). Check compatibility with the Chrome versions Browser Mods supports and verify the interaction in the packaged extension.
 

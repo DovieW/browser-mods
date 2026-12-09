@@ -105,6 +105,24 @@ a {
 .workspace-input::placeholder {
   color: var(--workspace-muted);
 }
+.mod-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.mod-label > span {
+  min-width: 0;
+}
+.mod-icon {
+  display: inline-block;
+  flex: none;
+  object-fit: contain;
+  vertical-align: middle;
+}
 .workspace-toolbar .workspace-input {
   flex: 1;
   background: var(--workspace-bg);

@@ -55,6 +55,7 @@ export function useGroupPicker(
           {
             id: `restore-group-${id}`,
             label: `Reopen ${name}`,
+            icon: "tab-groups",
             detail: `${color} · ${tabCount(count)} · Opens a new group in this window`,
             group: "Saved tab groups",
             run: () => port.changeSavedGroup({ action: "restore", id }),
@@ -62,6 +63,7 @@ export function useGroupPicker(
           {
             id: `remove-group-${id}`,
             label: `Remove saved ${name}`,
+            icon: "tab-groups",
             detail: "Removes the saved copy and keeps open tabs",
             group: "Saved tab groups",
             stay: true,
@@ -82,6 +84,7 @@ export function useGroupPicker(
             {
               id: `jump-group-${id}`,
               label: `Jump to ${title}`,
+              icon: "tab-groups",
               detail,
               group: "Tab groups",
               run: () => port.groupAction(id, windowId, "jump"),
@@ -89,6 +92,7 @@ export function useGroupPicker(
             {
               id: `new-in-group-${id}`,
               label: `Open new tab in ${title}`,
+              icon: "tab-groups",
               detail,
               group: "Tab groups",
               run: () => port.groupAction(id, windowId, "new-tab"),
@@ -98,6 +102,7 @@ export function useGroupPicker(
             groupResults.push({
               id: `save-group-${id}`,
               label: `Save tab group ${title}`,
+              icon: "tab-groups",
               detail: `${detail} · Saves a copy on this device`,
               group: "Tab groups",
               stay: true,

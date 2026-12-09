@@ -2,6 +2,7 @@ import type { BookmarkScope } from "../../../contracts/quick-bookmark";
 import { useEffect, useRef, useState } from "react";
 import { commands, type CommandId } from "../../../core/actions/catalog";
 import { shortCommandLabel } from "../../../ui/shortcut-labels";
+import { ModIcon } from "../../../ui/mod-icon";
 import type { Tab } from "../../../contracts/browser";
 import type { PopupData } from "../adapters/popup-data";
 import {
@@ -14,6 +15,7 @@ import {
 import type { WorkspacePort } from "../adapters/browser";
 import { actionSection, type Preferences } from "../domain/preferences";
 import { optionsHash } from "./model";
+import { commandIcons } from "./mod-icons";
 import { SettingsButtons } from "./settings-buttons";
 import { WorkspaceBrand } from "./workspace-brand";
 import { commandErrorMessage } from "../../../core/actions/errors";
@@ -364,10 +366,13 @@ export function ToolbarPopup({
                 disabled={busy}
                 onClick={() => void activate(command)}
               >
-                {shortCommandLabel({
-                  name: id,
-                  description: commands[command].description,
-                })}
+                <span className="mod-label">
+                  <ModIcon name={commandIcons[command]} />
+                  {shortCommandLabel({
+                    name: id,
+                    description: commands[command].description,
+                  })}
+                </span>
               </button>
             );
           })}

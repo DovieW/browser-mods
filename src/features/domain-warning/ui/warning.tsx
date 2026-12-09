@@ -1,3 +1,4 @@
+import { ModIcon } from "../../../ui/mod-icon";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { domainWarningRequest } from "../adapters/client";
@@ -41,7 +42,12 @@ function Warning({ token }: { token: string }) {
         <img src="logo48.png" width="24" height="24" alt="" />
         <span>Dovie’s Browser Mods</span>
       </header>
-      <h1>Unicode in this hostname</h1>
+      <h1>
+        <span className="mod-label">
+          <ModIcon name="unicode-warning" size={24} />
+          Unicode in this hostname
+        </span>
+      </h1>
       {host && (
         <>
           <p>

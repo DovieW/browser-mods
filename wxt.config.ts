@@ -9,6 +9,7 @@ import {
   isAssignableCommand,
 } from "./src/core/actions/catalog";
 import { validateShortcutSnapshot } from "./src/features/shortcut-setup/adapters/snapshots";
+import { modIconNames } from "./src/ui/mod-icon-names";
 import { verifyOutput } from "./scripts/checks/wxt-output.mjs";
 
 const { manifest_version: manifestVersion, ...manifest } = sourceManifest;
@@ -103,6 +104,13 @@ export default defineConfig({
   }),
   hooks: {
     "build:publicAssets": (_wxt, files) => {
+      for (const name of modIconNames) {
+        const relativeDest = `mod-icons/${name}.png`;
+        files.push({
+          absoluteSrc: resolve("src/ui", relativeDest),
+          relativeDest,
+        });
+      }
       for (const name of Object.values(newTabFavicons))
         files.push({
           absoluteSrc: resolve("src/features/new-tab/ui", name),

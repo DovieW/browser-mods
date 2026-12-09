@@ -1,8 +1,10 @@
 import type { BookmarkPlacement } from "../../../contracts/quick-bookmark";
+import type { ModIconName } from "../../../ui/mod-icon-names";
 
 export type Result = {
   id: string;
   label: string;
+  icon: ModIconName;
   description?: string;
   detail?: string;
   group: string;
@@ -40,6 +42,7 @@ type SettingsSection = (typeof sections)[number];
 
 type SettingsPageDetails = {
   section: SettingsSection;
+  icon: ModIconName;
   feature?: keyof typeof featureRoutes;
   heading?: string;
   source?: true | string;
@@ -49,6 +52,7 @@ type SettingsPageDetails = {
 // These keys are the stable names used by saved routes and existing links.
 const settingsCatalog = {
   "Tab switching": {
+    icon: "tab-switching",
     section: "Features",
     feature: "Tabs",
     heading: "mod-settings",
@@ -63,6 +67,7 @@ const settingsCatalog = {
     ],
   },
   Screenshots: {
+    icon: "screenshots",
     section: "Features",
     feature: "Clipboard",
     search: [
@@ -81,6 +86,7 @@ const settingsCatalog = {
     ],
   },
   "Quick Bookmark": {
+    icon: "quick-bookmark",
     section: "Features",
     feature: "Bookmarks",
     heading: "quick-bookmark-settings",
@@ -90,6 +96,7 @@ const settingsCatalog = {
     ],
   },
   "Media controls": {
+    icon: "media-controls",
     section: "Features",
     feature: "Media",
     search: [
@@ -98,10 +105,12 @@ const settingsCatalog = {
     ],
   },
   "Video saving": {
+    icon: "video-saving",
     section: "Features",
     search: [["video-saving", "Save direct videos and HLS streams"]],
   },
   "Meeting notes": {
+    icon: "meeting-notes",
     section: "Features",
     heading: "meeting-notes-settings",
     search: [
@@ -112,6 +121,7 @@ const settingsCatalog = {
     ],
   },
   "RDP download helper": {
+    icon: "rdp",
     section: "Features",
     feature: "RDP",
     source: true,
@@ -129,6 +139,7 @@ const settingsCatalog = {
     ],
   },
   Performance: {
+    icon: "performance",
     section: "Features",
     feature: "Performance",
     search: [
@@ -144,6 +155,7 @@ const settingsCatalog = {
     ],
   },
   "Tab Discarder": {
+    icon: "tab-discarder",
     section: "Features",
     heading: "tab-discarder-settings",
     search: [
@@ -154,10 +166,12 @@ const settingsCatalog = {
     ],
   },
   Rules: {
+    icon: "rules",
     section: "Features",
     search: [["test-url", "Test a URL across link, navigation and page rules"]],
   },
   "Link opening rules": {
+    icon: "link-opening",
     section: "Features",
     source: "new-link-rule",
     search: [
@@ -169,6 +183,7 @@ const settingsCatalog = {
     ],
   },
   "URL rules": {
+    icon: "url-rules",
     section: "Features",
     search: [
       [
@@ -178,10 +193,12 @@ const settingsCatalog = {
     ],
   },
   "Pin rules": {
+    icon: "pin-rules",
     section: "Features",
     search: [["pin-rules", "Automatically pin tabs by domain or URL"]],
   },
   "Page rules": {
+    icon: "page-rules",
     section: "Features",
     source: true,
     search: [
@@ -193,12 +210,14 @@ const settingsCatalog = {
     ],
   },
   "Copy root domain": {
+    icon: "root-domain",
     section: "Features",
     search: [
       ["copy-root-domain", "Copy Root Domain from the link context menu"],
     ],
   },
   "Dark mode": {
+    icon: "dark-mode",
     section: "Features",
     search: [
       ["native-dark-mode", "Native site dark themes"],
@@ -207,6 +226,7 @@ const settingsCatalog = {
     ],
   },
   "B&H search": {
+    icon: "bh-search",
     section: "Features",
     search: [
       [
@@ -216,12 +236,14 @@ const settingsCatalog = {
     ],
   },
   "WebMCP inspector": {
+    icon: "webmcp",
     section: "Features",
     search: [
       ["webmcp-settings", "WebMCP tool notices, descriptions and inputs"],
     ],
   },
   "Virtual desktops": {
+    icon: "virtual-desktops",
     section: "Features",
     search: [
       [
@@ -231,16 +253,19 @@ const settingsCatalog = {
     ],
   },
   "Selection highlighting": {
+    icon: "selection-highlighting",
     section: "Features",
     search: [
       ["selection-highlight-settings", "Highlight selected text on websites"],
     ],
   },
   "ChatGPT tabs": {
+    icon: "chatgpt-tabs",
     section: "Features",
     search: [["chatgpt-activity-settings", "ChatGPT responding indicator"]],
   },
   "Middle-click search": {
+    icon: "middle-click-search",
     section: "Features",
     heading: "middle-click-search",
     search: [
@@ -249,6 +274,7 @@ const settingsCatalog = {
     ],
   },
   "Unicode domain warning": {
+    icon: "unicode-warning",
     section: "Features",
     heading: "domain-warning-settings",
     search: [
@@ -259,16 +285,19 @@ const settingsCatalog = {
     ],
   },
   "Keyboard shortcuts": {
+    icon: "keyboard-shortcuts",
     section: "Shortcuts",
     heading: "shortcut-settings",
     search: [["shortcut-settings", "Keyboard shortcuts"]],
   },
   "Assignment history": {
+    icon: "assignment-history",
     section: "Shortcuts",
     heading: "shortcut-history",
     search: [["shortcut-history", "Shortcut assignment history and recovery"]],
   },
   "Toolbar popup": {
+    icon: "toolbar-popup",
     section: "Appearance & controls",
     search: [
       ["popup-width", "Popup width"],
@@ -276,6 +305,7 @@ const settingsCatalog = {
     ],
   },
   "Command palette": {
+    icon: "command-palette",
     section: "Appearance & controls",
     search: [
       ["launch-palette", "Open command palette"],
@@ -286,6 +316,7 @@ const settingsCatalog = {
     ],
   },
   "Chrome theme": {
+    icon: "chrome-theme",
     section: "Appearance & controls",
     heading: "chrome-theme",
     search: [
@@ -293,6 +324,7 @@ const settingsCatalog = {
     ],
   },
   "AI provider": {
+    icon: "ai-provider",
     section: "Maintenance",
     search: [
       ["ai-provider", "AI provider setup for OpenAI and compatible providers"],
@@ -303,12 +335,14 @@ const settingsCatalog = {
     ],
   },
   "Extension manager": {
+    icon: "extension-manager",
     section: "Maintenance",
     search: [
       ["extension-manager", "Search extensions, profiles, always-on and undo"],
     ],
   },
   "Extension ZIP export": {
+    icon: "zip-export",
     section: "Maintenance",
     search: [
       [
@@ -318,6 +352,7 @@ const settingsCatalog = {
     ],
   },
   Profiles: {
+    icon: "profiles",
     section: "Maintenance",
     search: [
       [
@@ -327,6 +362,7 @@ const settingsCatalog = {
     ],
   },
   Backups: {
+    icon: "backups",
     section: "Maintenance",
     search: [
       ["backup-settings", "Sync, import and export"],
@@ -334,6 +370,7 @@ const settingsCatalog = {
     ],
   },
   "Site access": {
+    icon: "site-access",
     section: "Maintenance",
     heading: "site-settings",
     search: [
@@ -342,6 +379,7 @@ const settingsCatalog = {
     ],
   },
   Logs: {
+    icon: "logs",
     section: "Maintenance",
     heading: "action-logs",
     search: [["action-logs", "Logs and errors"]],

@@ -20,15 +20,19 @@ The toolbar item picker uses the shadcn Command and Popover pattern with pinned 
 
 ## Icons and remaining gaps
 
-Lucide is the standard for extension UI icons. Browser Mods pins
+Lucide is the standard for controls such as close, reorder, and disclosure. Browser Mods pins
 `lucide-react` 1.84.0 and imports individual named icons. The Vite React alias
 renders them through Redact. Preserve visible labels on navigation and
 accessible names on icon-only controls. The toolbar wrench precedes the gear.
-The shared form indicators and Options navigation use the same icon set.
+The shared form indicators and Options section controls use Lucide.
 The packaged build passed the renderer and context checks. On the IdeaPad,
 15 shortcut-only popup opens per package measured first opens at 142.8 ms on
 0.8.7 and 149.2 ms on 0.8.8. Warm p95 measured 113.5 ms and 127.1 ms.
 [Lucide React guide](https://lucide.dev/guide/react/)
+
+Feature pictograms are packaged 64 px transparent PNGs generated with the installed `imagegen` CLI. The icon names and renderer live in `src/ui/`. Settings declare their icon alongside each route, and the workspace maps command IDs and mini views to the same set. Visible labels provide the accessible name. The images load from the extension package with fixed dimensions. Long lists use browser lazy loading.
+
+The 43 PNGs total 72 kB. In the 15-sample shortcut popup benchmark on the IdeaPad with Chromium 153, first open measured 193 ms in 0.12.12 and 171 ms in 0.12.13. Warm median measured 110 and 114 ms, and warm p95 measured 157 and 146 ms. Asset loading is scoped to the open extension surfaces.
 
 - **Tooltips become more useful as icon actions spread.** Evaluate Radix
   Tooltip when multiple toolbars need consistent hover and keyboard discovery.

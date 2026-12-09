@@ -1,3 +1,4 @@
+import { ModIcon } from "../../../ui/mod-icon";
 import { useEffect, useState } from "react";
 import type { MeetingState } from "../../../contracts/meeting";
 import {
@@ -103,7 +104,12 @@ export function MeetingPage({ panel }: { panel: boolean }) {
       style={{ margin: "auto", padding: "24px 16px", maxWidth: "54rem" }}
     >
       <header className="workspace-toolbar" style={{ flexWrap: "wrap" }}>
-        <h1 style={{ margin: 0 }}>Meeting notes</h1>
+        <h1 style={{ margin: 0 }}>
+          <span className="mod-label">
+            <ModIcon name="meeting-notes" size={24} />
+            Meeting notes
+          </span>
+        </h1>
         <button
           type="button"
           onClick={() => {

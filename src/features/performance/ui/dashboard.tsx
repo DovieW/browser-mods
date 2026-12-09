@@ -1,3 +1,4 @@
+import { ModIcon } from "../../../ui/mod-icon";
 import { createChartCursor } from "@tanstack/charts/cursor";
 import { createRoot } from "react-dom/client";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -415,7 +416,12 @@ function Dashboard() {
       </header>
       <section className="perf-hero">
         <div>
-          <h1>Browser performance</h1>
+          <h1>
+            <span className="mod-label">
+              <ModIcon name="performance" size={24} />
+              Browser performance
+            </span>
+          </h1>
           <p className="muted">
             See how Chrome and your computer are doing, and catch sustained
             resource pressure.
@@ -805,7 +811,12 @@ export function mountPerformance() {
   createRoot(container).render(
     port.privateMode() ? (
       <main className="performance">
-        <h1>Browser performance</h1>
+        <h1>
+          <span className="mod-label">
+            <ModIcon name="performance" size={24} />
+            Browser performance
+          </span>
+        </h1>
         <p>Open this dashboard in a regular Chrome window.</p>
       </main>
     ) : (

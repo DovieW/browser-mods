@@ -1,3 +1,4 @@
+import { ModIcon } from "../../../ui/mod-icon";
 import { useEffect, useRef, useState } from "react";
 import { Input } from "../../../ui/input";
 import {
@@ -86,7 +87,12 @@ export function SaveVideoPage({ token }: { token: string }) {
       className="workspace workflow-settings"
       style={{ maxWidth: "46rem", margin: "8vh auto", paddingInline: "16px" }}
     >
-      <h1>Save video</h1>
+      <h1>
+        <span className="mod-label">
+          <ModIcon name="video-saving" size={24} />
+          Save video
+        </span>
+      </h1>
       {loading && <p role="status">Looking for videos…</p>}
       {protectedMedia && <p>This page uses protected media playback.</p>}
       {!loading && !protectedMedia && (

@@ -165,6 +165,30 @@ const { execFileSync } = require("node:child_process");
       await heading(leaf).waitFor();
     };
     await heading("Toolbar popup").waitFor();
+    const destinations = nav.locator("a[href]");
+    const destinationIcons = await destinations.evaluateAll((links) =>
+      links.map((link) =>
+        link.querySelector("img.mod-icon")?.getAttribute("src"),
+      ),
+    );
+    assert.ok(destinationIcons.length > 30);
+    assert.equal(new Set(destinationIcons).size, destinationIcons.length);
+    assert.ok(
+      destinationIcons.every((url) => /^\/mod-icons\/[a-z-]+\.png$/.test(url)),
+    );
+    assert.ok(
+      await options.evaluate(async (sources) => {
+        const dimensions = await Promise.all(
+          sources.map(async (source) => {
+            const icon = new Image();
+            icon.src = source;
+            await icon.decode();
+            return icon.naturalWidth === 64 && icon.naturalHeight === 64;
+          }),
+        );
+        return dimensions.every(Boolean);
+      }, destinationIcons),
+    );
     const settingsHeader = options.getByRole("banner");
     const brand = settingsHeader.getByRole("heading", {
       name: "Dovie’s Browser Mods",
@@ -384,6 +408,12 @@ const { execFileSync } = require("node:child_process");
       "Pin / unpin tabs",
       "Copy screenshot with URL",
     ]);
+    await popup.waitForFunction(() => {
+      const icons = [...document.querySelectorAll(".result > .mod-label img")];
+      return (
+        icons.length === 2 && icons.every((icon) => icon.naturalWidth === 64)
+      );
+    });
     assert.equal(await popup.locator("kbd, nav, input").count(), 0);
     assert.equal(
       await popup

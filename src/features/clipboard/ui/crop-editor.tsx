@@ -1,3 +1,4 @@
+import { ModIcon } from "../../../ui/mod-icon";
 import { captureId } from "../../../contracts/full-page-messages";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createRoot } from "react-dom/client";
@@ -58,7 +59,12 @@ function CropEditor({ id }: { id: string }) {
   if (!image || !box)
     return (
       <main style={{ padding: 22 }}>
-        <h1>Crop screenshot</h1>
+        <h1>
+          <span className="mod-label">
+            <ModIcon name="screenshots" size={24} />
+            Crop screenshot
+          </span>
+        </h1>
         <p role="status">{feedback || "Loading capture…"}</p>
       </main>
     );
@@ -149,7 +155,12 @@ function CropEditor({ id }: { id: string }) {
           paddingBlock: 10,
         }}
       >
-        <h1>Crop screenshot</h1>
+        <h1>
+          <span className="mod-label">
+            <ModIcon name="screenshots" size={24} />
+            Crop screenshot
+          </span>
+        </h1>
         <p className="muted">
           {preview.width} × {preview.height} px · Drag on the preview or enter
           crop bounds.
@@ -279,7 +290,12 @@ export function mountCropEditor() {
       <CropEditor id={id.data} />
     ) : (
       <main style={{ padding: 22 }}>
-        <h1>Crop screenshot</h1>
+        <h1>
+          <span className="mod-label">
+            <ModIcon name="screenshots" size={24} />
+            Crop screenshot
+          </span>
+        </h1>
         <p role="status">No screenshot selected.</p>
         <p>
           Capture a full page, then choose Open crop editor from the screenshot

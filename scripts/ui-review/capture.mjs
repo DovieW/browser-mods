@@ -67,6 +67,27 @@ export async function capture(extension, output, label) {
     const save = async (page, id, title, surface, variant, terms = []) => {
       if (cases.some((item) => item.id === id))
         throw Error(`Duplicate review case ${id}`);
+      await page.evaluate(async () => {
+        const visible = Array.from(
+          document.querySelectorAll("img.mod-icon"),
+        ).filter((icon) => {
+          const rect = icon.getBoundingClientRect();
+          return (
+            rect.width > 0 &&
+            rect.height > 0 &&
+            rect.right > 0 &&
+            rect.left < innerWidth &&
+            rect.bottom > 0 &&
+            rect.top < innerHeight
+          );
+        });
+        await Promise.all(
+          visible.map((icon) => {
+            icon.loading = "eager";
+            return icon.decode();
+          }),
+        );
+      });
       const screenshot = await page.screenshot({
         path: join(output, "images", `${id}.png`),
         animations: "disabled",
