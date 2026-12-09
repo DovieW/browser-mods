@@ -112,7 +112,9 @@ export function Options({
   const { page, control } = route;
   const details = settingsPage(page);
   const [shortcutQuery, setShortcutQuery] = useState("");
+  const [actionQuery, setActionQuery] = useState("");
   const [compactNavigationOpen, setCompactNavigationOpen] = useState(false);
+  const navigationToggle = useRef<HTMLButtonElement>(null);
   const pageHeading = useRef<HTMLHeadingElement>(null);
   const content = useRef<HTMLElement>(null);
   const [muting, setMuting] = useState(false);
@@ -143,6 +145,7 @@ export function Options({
         history.replaceState(history.state, "", optionsHash(next.page));
       port.rememberOptionsPage(next.page);
       setRoute(next);
+      setCompactNavigationOpen(false);
       const section = settingsPage(next.page).section;
       setExpanded((previous) =>
         previous.includes(section) ? previous : [...previous, section],
@@ -289,6 +292,17 @@ export function Options({
         return searchTerms.every((term) => text.includes(term));
       })
     : [];
+  const actionSearch = actionQuery.trim().toLowerCase();
+  const matchingActions =
+    page === "Command palette"
+      ? enabled
+          .filter((action) =>
+            `${action.label} ${workflow(action)} ${action.description ?? ""}`
+              .toLowerCase()
+              .includes(actionSearch),
+          )
+          .sort(byOrder)
+      : [];
 
   return (
     <>
@@ -302,6 +316,7 @@ export function Options({
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
+            if (event.target.value.trim()) setCompactNavigationOpen(false);
           }}
         />
       </header>
@@ -309,6 +324,7 @@ export function Options({
         <button
           type="button"
           className="settings-nav-toggle"
+          ref={navigationToggle}
           aria-controls="options-navigation"
           aria-expanded={compactNavigationOpen}
           onClick={() => {
@@ -316,12 +332,18 @@ export function Options({
           }}
         >
           Browse settings
+          <ChevronDown aria-hidden="true" size={14} />
         </button>
         <nav
           id="options-navigation"
           aria-label="Options sections"
           className="navigation"
           data-compact-open={compactNavigationOpen}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || !compactNavigationOpen) return;
+            setCompactNavigationOpen(false);
+            navigationToggle.current?.focus();
+          }}
         >
           {optionsSections.map(([section, children], index) => {
             const open = expanded.includes(section);
@@ -350,9 +372,9 @@ export function Options({
                   <SectionIcon aria-hidden="true" size={16} />
                   {section}
                 </button>
-                <ul id={id} hidden={!open}>
+                <ul id={id} hidden={!open && details.section !== section}>
                   {children.map((child) => (
-                    <li key={child}>
+                    <li key={child} hidden={!open && page !== child}>
                       <a
                         href={optionsHash(child)}
                         aria-current={page === child ? "page" : undefined}
@@ -520,10 +542,26 @@ export function Options({
                   <h3 id="action-order" tabIndex={-1}>
                     Actions
                   </h3>
-                  {enabled.sort(byOrder).map((r) => (
+                  <label className="field">
+                    Find a palette action
+                    <Input
+                      type="search"
+                      value={actionQuery}
+                      onChange={(event) => {
+                        setActionQuery(event.target.value);
+                      }}
+                    />
+                  </label>
+                  {matchingActions.length === 0 && (
+                    <p className="muted" role="status">
+                      No matching actions.
+                    </p>
+                  )}
+                  {matchingActions.map((r) => (
                     <div className="custom-row" key={r.id}>
                       <span>{r.label}</span>
                       <button
+                        aria-label={`Hide ${r.label}`}
                         aria-pressed={prefs.hidden.includes(r.id)}
                         onClick={() => {
                           toggleVisibility(r.id);

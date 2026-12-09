@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Content, Portal, Root, Trigger } from "@radix-ui/react-popover";
 import { Command } from "cmdk";
 import { Select } from "../../../ui/select";
 import {
+  hasPopupPresentation,
   isContextualTool,
   isPopupTool,
   popupPresentation,
@@ -37,12 +38,17 @@ export function PopupItems({
   const presentation = prefs.popupModes;
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
+  const [search, setSearch] = useState("");
   const [candidate, setCandidate] = useState<PopupTool>();
   const [kind, setKind] = useState<"all" | "views" | "shortcuts">("all");
   const [candidateMode, setCandidateMode] = useState<"compact" | "expanded">(
     "compact",
   );
   const drag = useRef<string | undefined>(undefined);
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open && !candidate) searchInput.current?.focus();
+  }, [open, candidate]);
   const available = [
     ...actions
       .filter(({ id }) => id !== "open-palette")
@@ -89,6 +95,7 @@ export function PopupItems({
   function close() {
     setOpen(false);
     setCandidate(undefined);
+    setSearch("");
   }
   function choose(id: string) {
     if (isPopupTool(id)) {
@@ -134,6 +141,11 @@ export function PopupItems({
                 align="end"
                 sideOffset={4}
                 collisionPadding={8}
+                onEscapeKeyDown={(event) => {
+                  if (!candidate) return;
+                  event.preventDefault();
+                  setCandidate(undefined);
+                }}
               >
                 {candidate ? (
                   <div className="popup-candidate">
@@ -141,24 +153,26 @@ export function PopupItems({
                     <p className="muted">
                       Sample only. Use these actions from the toolbar popup.
                     </p>
-                    <div
-                      className="popup-mini-actions popup-preview-size"
-                      role="group"
-                      aria-label="Preview size"
-                    >
-                      {modes.map(([value, label]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          aria-pressed={candidateMode === value}
-                          onClick={() => {
-                            setCandidateMode(value);
-                          }}
-                        >
-                          Start {label.toLowerCase()}
-                        </button>
-                      ))}
-                    </div>
+                    {hasPopupPresentation(candidate) && (
+                      <div
+                        className="popup-mini-actions popup-preview-size"
+                        role="group"
+                        aria-label="Start with details"
+                      >
+                        {modes.map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            aria-pressed={candidateMode === value}
+                            onClick={() => {
+                              setCandidateMode(value);
+                            }}
+                          >
+                            Start {label.toLowerCase()}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <div inert>
                       <PopupMiniView
                         id={candidate}
@@ -231,7 +245,12 @@ export function PopupItems({
                         );
                       }}
                     >
-                      <Command.Input placeholder="Search popup items…" />
+                      <Command.Input
+                        ref={searchInput}
+                        placeholder="Search popup items…"
+                        value={search}
+                        onValueChange={setSearch}
+                      />
                       <Command.List label="Available popup items">
                         <Command.Empty>No matching items.</Command.Empty>
                         {groups.map((section) => (
@@ -302,7 +321,7 @@ export function PopupItems({
                     <span className="popup-editor-grip" aria-hidden="true" />
                     <strong>{label}</strong>
                   </div>
-                  {isPopupTool(id) ? (
+                  {isPopupTool(id) && hasPopupPresentation(id) ? (
                     <Select
                       aria-label={`${label} presentation`}
                       value={
@@ -325,7 +344,7 @@ export function PopupItems({
                     />
                   ) : (
                     <span className="popup-editor-shortcut muted">
-                      Shortcut
+                      {isPopupTool(id) ? "Mini view" : "Shortcut"}
                     </span>
                   )}
                   <div className="popup-editor-controls">

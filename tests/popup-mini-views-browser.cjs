@@ -42,11 +42,12 @@ const path = require("node:path");
     const editor = await context.newPage();
     await editor.goto(base + "/options.html#Toolbar%20popup");
     const preview = editor.getByRole("region", { name: "Popup preview" });
+    const pickerSearch = editor.getByRole("combobox", {
+      name: "Search popup items",
+    });
     const add = async (label, expanded = false) => {
       await editor.getByRole("button", { name: "Add an item" }).click();
-      await editor
-        .getByRole("combobox", { name: "Search popup items" })
-        .fill(label);
+      await pickerSearch.fill(label);
       await editor.getByRole("option", { name: label, exact: true }).click();
       await editor
         .getByRole("heading", { name: "Preview " + label, exact: true })
@@ -58,9 +59,26 @@ const path = require("node:path");
       }
       await editor.getByRole("button", { name: "Add mini view" }).click();
       await editor
-        .getByRole("combobox", { name: label + " presentation" })
+        .getByRole("list", { name: "Popup item order" })
+        .getByText(label, { exact: true })
         .waitFor();
     };
+    await editor.getByRole("button", { name: "Add an item" }).click();
+    await pickerSearch.fill("quick");
+    await editor
+      .getByRole("option", { name: "Quick Bookmark", exact: true })
+      .click();
+    await editor
+      .getByRole("button", { name: "Add mini view", exact: true })
+      .press("Escape");
+    assert.equal(await pickerSearch.inputValue(), "quick");
+    await editor.waitForFunction(
+      () =>
+        document.activeElement?.getAttribute("placeholder") ===
+        "Search popup items…",
+    );
+    await pickerSearch.press("Escape");
+    await pickerSearch.waitFor({ state: "detached" });
     await add("Performance", true);
     await add("Screenshots");
     assert.deepEqual(await getSync("popupModes"), {
@@ -144,6 +162,15 @@ const path = require("node:path");
     assert.equal((await getSync("popupModes"))["screenshot-tools"], "expanded");
     await mini("quick-bookmark")
       .getByRole("button", { name: "Save bookmark", exact: true })
+      .waitFor();
+    assert.equal(
+      await mini("quick-bookmark")
+        .getByRole("button", { name: "Quick Bookmark", exact: true })
+        .count(),
+      0,
+    );
+    await mini("quick-bookmark")
+      .getByRole("button", { name: "Save bookmark", exact: true })
       .click();
     await popup
       .getByRole("combobox", { name: "Search folders", exact: true })
@@ -160,7 +187,16 @@ const path = require("node:path");
       .getByRole("button", { name: "Unload from 127.0.0.1…", exact: true })
       .click();
     await discard.getByText("previewed", { exact: true }).waitFor();
+    assert.equal(
+      await discard
+        .getByRole("button", { name: "Unload in this window…" })
+        .isVisible(),
+      false,
+    );
     await discard.getByRole("button", { name: "Cancel preview" }).click();
+    await popup.waitForFunction(
+      () => document.activeElement?.textContent === "Unload from 127.0.0.1…",
+    );
     await discard
       .getByRole("button", { name: "Unload in this window…" })
       .click();

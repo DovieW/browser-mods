@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import type { CommandId } from "../../../core/actions/catalog";
 import type { ScreenshotLabelStyle } from "../../../core/clipboard/screenshot-label";
 import type { PopupDiscardSource } from "../../../contracts/tab-discard";
@@ -111,6 +112,16 @@ export function PopupMiniView({
   const [expanded, setExpanded] = useState(mode === "expanded");
   const [updating, setUpdating] = useState(false);
   const [updateError, setUpdateError] = useState("");
+  const expandable =
+    id === "tab-switching" ||
+    id === "screenshot-tools" ||
+    id === "middle-click-search" ||
+    (id === "tab-discarder" && Boolean(data)) ||
+    (id === "playlist-duration" && Boolean(data?.playlist)) ||
+    Boolean(data?.recorderAction) ||
+    Boolean(data?.details?.length) ||
+    (data?.media?.length ?? 0) > 1;
+  const Chevron = expanded ? ChevronDown : ChevronRight;
   useEffect(() => {
     setExpanded(mode === "expanded");
   }, [mode]);
@@ -296,18 +307,22 @@ export function PopupMiniView({
       data-popup-item={id}
     >
       <h2>
-        <button
-          className="popup-mini-toggle"
-          type="button"
-          aria-expanded={expanded}
-          aria-controls={body}
-          onClick={() => {
-            setExpanded(!expanded);
-          }}
-        >
-          {tool.label}
-          <span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
-        </button>
+        {expandable ? (
+          <button
+            className="popup-mini-toggle"
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={body}
+            onClick={() => {
+              setExpanded((open) => !open);
+            }}
+          >
+            {tool.label}
+            <Chevron aria-hidden="true" size={14} />
+          </button>
+        ) : (
+          <span className="popup-mini-title">{tool.label}</span>
+        )}
       </h2>
       {data?.summary && (
         <p className="popup-mini-summary">
@@ -332,7 +347,7 @@ export function PopupMiniView({
         {id === "screenshot-tools" && expanded && (
           <ScreenshotExample style={style} />
         )}
-        {id === "media-controls" && (
+        {id === "media-controls" && Boolean(data?.media?.length) && (
           <ul className="popup-mini-details">
             {data?.media?.slice(0, expanded ? undefined : 1).map((tab) => (
               <li className="popup-mini-audio" key={tab.id}>
@@ -373,8 +388,8 @@ export function PopupMiniView({
             expanded={expanded}
           />
         )}
+        {controls && <div className="popup-mini-actions">{controls}</div>}
       </div>
-      {controls && <div className="popup-mini-actions">{controls}</div>}
       {updateError && (
         <p role="alert" className="error">
           {updateError}
@@ -402,7 +417,16 @@ function DiscardPreview({
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
+  const reviewHeading = useRef<HTMLParagraphElement>(null);
+  const scopeTrigger = useRef<HTMLButtonElement>(null);
   const step = 12;
+  useEffect(() => {
+    if (preview && !sample) reviewHeading.current?.focus();
+  }, [preview, sample]);
+  function closeReview() {
+    setPreview(undefined);
+    requestAnimationFrame(() => scopeTrigger.current?.focus());
+  }
   async function load(scope: PopupDiscardSource["scope"]) {
     if (!actions) return;
     setBusy(true);
@@ -430,28 +454,44 @@ function DiscardPreview({
       );
     } finally {
       setBusy(false);
-      setPreview(undefined);
+      closeReview();
     }
   }
   const scopeButton = (scope: PopupDiscardSource["scope"], label: string) => (
-    <button type="button" disabled={busy} onClick={() => void load(scope)}>
+    <button
+      type="button"
+      disabled={busy}
+      onClick={(event) => {
+        scopeTrigger.current = event.currentTarget;
+        void load(scope);
+      }}
+    >
       {label}
     </button>
   );
   return (
     <>
-      <div className="popup-mini-actions">
-        {scopeButton("window", "Unload in this window…")}
-        {host && scopeButton("domain", `Unload from ${host}…`)}
-        {expanded && host && scopeButton("current", "Unload current tab…")}
-        {expanded &&
-          host &&
-          scopeButton("subdomains", "Unload domain and subdomains…")}
-        {expanded && scopeButton("browser", "Unload across all windows…")}
+      <div hidden={Boolean(preview)}>
+        <div className="popup-mini-actions">
+          {scopeButton("window", "Unload in this window…")}
+          {host && scopeButton("domain", `Unload from ${host}…`)}
+          {expanded && host && scopeButton("current", "Unload current tab…")}
+          {expanded &&
+            host &&
+            scopeButton("subdomains", "Unload domain and subdomains…")}
+          {expanded && scopeButton("browser", "Unload across all windows…")}
+        </div>
       </div>
       {preview && (
-        <div className="popup-mini-confirm">
-          <p>
+        <div
+          className="popup-mini-confirm"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || busy) return;
+            event.preventDefault();
+            closeReview();
+          }}
+        >
+          <p ref={reviewHeading} tabIndex={-1}>
             {preview.tabs.length
               ? `Unload ${discardScopeLabels[preview.source.scope]}?`
               : "No eligible tabs"}
@@ -503,13 +543,7 @@ function DiscardPreview({
                 {preview.tabs.length === 1 ? "tab" : "tabs"}
               </button>
             )}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setPreview(undefined);
-              }}
-            >
+            <button type="button" disabled={busy} onClick={closeReview}>
               Cancel preview
             </button>
           </div>

@@ -80,3 +80,7 @@ export function isContextualTool(id: PopupTool) {
 export function popupPresentation(id: PopupTool, modes: PopupModes) {
   return modes[id] ?? (id === "playlist-duration" ? "expanded" : "compact");
 }
+
+export function hasPopupPresentation(id: PopupTool) {
+  return id !== "full-page-screenshots" && id !== "quick-bookmark";
+}

@@ -149,21 +149,37 @@ export async function capture(extension, output, label) {
     await sizePopup();
     await save(popup, "popup-empty", "Empty toolbar popup", "Toolbar", "Popup");
     await options.bringToFront();
+    await options.setViewportSize(narrow);
+    const addItem = options.getByRole("button", { name: "Add an item" });
+    const itemSearch = options.getByRole("combobox", {
+      name: "Search popup items",
+    });
+    await addItem.click();
+    await itemSearch.fill("bookmark");
+    await options
+      .getByRole("option", { name: "Quick Bookmark", exact: true })
+      .waitFor();
+    await save(
+      options,
+      "popup-item-picker-narrow",
+      "Find a popup item",
+      "Toolbar",
+      "Narrow",
+    );
+    await itemSearch.press("Escape");
+    await options.setViewportSize(desktop);
+    const itemOrder = options.getByRole("list", { name: "Popup item order" });
     for (const title of [
       "Screenshots",
       "Quick Bookmark",
       "Media controls",
       "Tab Discarder",
     ]) {
-      await options.getByRole("button", { name: "Add an item" }).click();
-      await options
-        .getByRole("combobox", { name: "Search popup items" })
-        .fill(title);
+      await addItem.click();
+      await itemSearch.fill(title);
       await options.getByRole("option", { name: title, exact: true }).click();
       await options.getByRole("button", { name: "Add mini view" }).click();
-      await options
-        .getByRole("combobox", { name: title + " presentation" })
-        .waitFor();
+      await itemOrder.getByText(title, { exact: true }).waitFor();
     }
     await save(
       options,

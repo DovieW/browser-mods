@@ -474,15 +474,24 @@ function App({
     "saved-tab-groups": "restore snapshot reopen saved tab group",
     "save-bookmark": "add bookmark folder quick bookmark",
   };
-  const terms = query.toLocaleLowerCase().trim().split(/\s+/);
-  if (!bookmarkScope && !groupScope)
-    results = results.filter((r) =>
-      terms.every((t) =>
-        `${r.label} ${r.description ?? ""} ${r.detail ?? ""} ${r.id} ${workflow(r)} ${aliases[r.id] ?? ""}`
-          .toLocaleLowerCase()
-          .includes(t),
-      ),
-    );
+  const search = query.toLocaleLowerCase().trim();
+  if (search && !bookmarkScope && !groupScope) {
+    const terms = search.split(/\s+/);
+    const matches: [Result[], Result[], Result[], Result[]] = [[], [], [], []];
+    for (const result of results) {
+      const label = result.label.toLocaleLowerCase();
+      if (label === search) matches[0].push(result);
+      else if (label.startsWith(search)) matches[1].push(result);
+      else if (terms.every((term) => label.includes(term)))
+        matches[2].push(result);
+      else {
+        const text =
+          `${label} ${result.description ?? ""} ${result.detail ?? ""} ${result.id} ${workflow(result)} ${aliases[result.id] ?? ""}`.toLocaleLowerCase();
+        if (terms.every((term) => text.includes(term))) matches[3].push(result);
+      }
+    }
+    results = matches.flat();
+  }
   results = results.slice(0, 100);
   async function activate(r: Result, placement?: BookmarkPlacement) {
     if (busy) return;

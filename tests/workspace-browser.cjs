@@ -126,6 +126,10 @@ const { execFileSync } = require("node:child_process");
       name: "Search Browser Mods",
     });
     await fullPageSearch.fill("find tab");
+    assert.equal(
+      await popup.getByRole("option").first().innerText(),
+      "Find tab",
+    );
     await popup.getByRole("option", { name: "Find tab", exact: true }).click();
     const tabSearch = popup.getByRole("combobox", { name: "Search tabs" });
     await tabSearch.fill("example");
@@ -396,6 +400,20 @@ const { execFileSync } = require("node:child_process");
       ),
     );
     await open("Appearance & controls", "Command palette");
+    const findAction = options.getByRole("searchbox", {
+      name: "Find a palette action",
+    });
+    await findAction.fill("pin / unpin");
+    await options
+      .getByRole("button", { name: "Hide Pin / unpin tabs" })
+      .waitFor();
+    assert.equal(
+      await options
+        .getByRole("button", { name: "Hide Copy screenshot with URL" })
+        .count(),
+      0,
+    );
+    await findAction.clear();
     await options.getByLabel("Search settings").fill("open command");
     await options
       .getByRole("button", { name: /^Open command palette/ })
@@ -588,7 +606,29 @@ const { execFileSync } = require("node:child_process");
     await options.waitForFunction(
       () => document.activeElement?.textContent === "Quick Bookmark",
     );
+    await browse.click();
+    const featureNav = nav.getByRole("button", {
+      name: "Features",
+      exact: true,
+    });
+    await featureNav.click();
+    assert.equal(
+      await nav
+        .getByRole("link", { name: "Quick Bookmark", exact: true })
+        .isVisible(),
+      true,
+    );
+    assert.equal(
+      await nav
+        .getByRole("link", { name: "Screenshots", exact: true })
+        .isVisible(),
+      false,
+    );
+    await featureNav.press("Escape");
+    assert.equal(await nav.isVisible(), false);
+    await browse.click();
     await searchSettings.fill("github dark");
+    assert.equal(await nav.isVisible(), false);
     await options
       .getByRole("button", { name: /GitHub Dark Default Chrome theme/ })
       .click();

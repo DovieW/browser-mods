@@ -432,9 +432,14 @@ kbd {
     grid-template-columns: minmax(0, 1fr);
   }
   .settings-nav-toggle {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     justify-self: start;
     margin-top: 12px;
+  }
+  .settings-nav-toggle[aria-expanded="true"] svg {
+    rotate: 180deg;
   }
   .settings-layout > .navigation[data-compact-open="false"] {
     display: none;
@@ -588,16 +593,24 @@ kbd {
 }
 
 .popup-item-picker[data-state="open"] {
+  display: flex;
+  flex-direction: column;
   z-index: 10;
   width: min(23rem, var(--radix-popover-content-available-width));
   max-height: var(--radix-popover-content-available-height);
-  overflow: auto;
+  overflow: hidden;
   border: 1px solid var(--workspace-border);
   border-radius: 8px;
   background: var(--workspace-panel);
   box-shadow: 0 8px 24px #0006;
 }
+.popup-item-picker [cmdk-root] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 .popup-item-picker [cmdk-input] {
+  flex: none;
   width: 100%;
   padding: 10px;
   border: 0;
@@ -606,12 +619,15 @@ kbd {
   outline-offset: -2px;
 }
 .popup-item-picker [cmdk-list] {
-  max-height: min(
-    19rem,
-    calc(var(--radix-popover-content-available-height) - 42px)
-  );
+  min-height: 0;
+  max-height: 19rem;
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 4px;
+}
+.popup-item-picker .popup-candidate {
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 .popup-item-picker [cmdk-group-heading],
 .popup-item-picker [cmdk-empty] {
@@ -1017,14 +1033,23 @@ button.popup-editor-add:hover {
 
 .popup-mini-toggle {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   padding: 2px 0;
   border: 0;
   background: none;
   text-align: left;
+  color: var(--workspace-text);
+  font-weight: 650;
+}
+.popup-mini-toggle svg {
+  flex: none;
+  color: var(--workspace-muted);
+}
+.popup-mini-title {
+  display: block;
+  padding-block: 2px;
   color: var(--workspace-text);
   font-weight: 650;
 }
@@ -1070,6 +1095,10 @@ button.popup-editor-add:hover {
   margin-top: 8px;
   padding-top: 7px;
   border-top: 1px solid var(--workspace-border);
+}
+.popup-mini-confirm .popup-mini-details {
+  max-height: none;
+  overflow-wrap: anywhere;
 }
 
 .popup-mini .playlist-duration {
