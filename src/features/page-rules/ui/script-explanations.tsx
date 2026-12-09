@@ -243,6 +243,7 @@ export function useScriptExplanations(
 
   return {
     running,
+    profile,
     results,
     destination,
     start,

@@ -1467,3 +1467,43 @@ button.workspace-icon-button {
   padding-block: 6px;
   border-block-end: 1px solid var(--workspace-border);
 }
+
+.script-search-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 8px;
+}
+
+.script-search-filters .field {
+  margin: 4px 0;
+  min-width: 0;
+}
+
+.script-ai {
+  margin: 8px 0;
+}
+
+.script-ai > summary {
+  cursor: pointer;
+  color: var(--workspace-accent);
+}
+
+.script-ai-results {
+  padding-inline-start: 24px;
+}
+
+.script-ai-results p {
+  margin-block: 4px 8px;
+}
+
+.script-source-match {
+  margin-inline: 0;
+}
+
+.script-source-match pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 6px;
+}

@@ -2,6 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { matchesScope } from "../../../core/rules/scope";
 import { ChevronRight, CodeXml, FileCode2, Search } from "lucide-react";
 import { explanationSections, scriptInventory } from "./script-inventory";
+import { Select } from "../../../ui/select";
+import {
+  literalMatchers,
+  matchingExcerpt,
+  type Excerpt,
+} from "../domain/script-search";
+import {
+  ScriptAiSearch,
+  ScriptExcerpt,
+  useScriptSearch,
+} from "./script-search";
 import { Input } from "../../../ui/input";
 import {
   inspectScripts,
@@ -58,7 +69,13 @@ export function ScriptInspector({
       )
       .map((rule) => rule.detail),
   );
-  const filter = query.trim().toLowerCase();
+  const [scope, setScope] = useState("Details");
+  const [site, setSite] = useState("All");
+  const [method, setMethod] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [evidence, setEvidence] = useState<Excerpt>();
+  const jump = useRef<HTMLButtonElement>(null);
+  const [jumpId, setJumpId] = useState("");
   const scan = inspection?.state === "ready" ? inspection.scan : undefined;
   const [kind, setKind] = useState<"All" | "Inline" | "External">("All");
   const [selected, setSelected] = useState("");
@@ -68,11 +85,28 @@ export function ScriptInspector({
     [scan, page.origin],
   );
   const explanations = useScriptExplanations(source, scan, cacheRevision);
-  const matches = inventory.filter(({ row, name, origin, description }) => {
-    if (kind !== "All" && row.type !== kind.toLowerCase()) return false;
-    if (!filter) return true;
+  const search = useScriptSearch(source, scan, explanations.profile);
+  useEffect(() => {
+    if (search.stale) setEvidence(undefined);
+  }, [search.stale]);
+  const terms = useMemo(() => literalMatchers(query), [query]);
+  const sites = [...new Set(inventory.map(({ site }) => site))].sort();
+  const methods = [
+    ...new Set(inventory.flatMap(({ discovery }) => discovery)),
+  ].sort();
+  const matches = inventory.flatMap((item) => {
+    const { row, name, origin, description } = item;
+    if (kind !== "All" && row.type !== kind.toLowerCase()) return [];
+    if (site !== "All" && item.site !== site) return [];
+    if (method !== "All" && !item.discovery.includes(method)) return [];
+    if (
+      statusFilter !== "All" &&
+      (row.type !== "external" ||
+        blocked.has(row.id) !== (statusFilter === "Blocked"))
+    )
+      return [];
     const result = explanations.results[row.id];
-    return [
+    const metadata = [
       name,
       origin,
       description,
@@ -83,8 +117,44 @@ export function ScriptInspector({
       result?.error && `Failed ${result.error}`,
       blocked.has(row.id) ? "Blocked" : "",
       ...(result?.facts ?? []),
-    ].some((value) => value?.toLowerCase().includes(filter));
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const text = scope === "Details" ? undefined : search.read?.(row.id);
+    const snippet = text ? matchingExcerpt(text, terms) : undefined;
+    if (
+      terms.length &&
+      !snippet &&
+      (scope === "Source" || !terms.every((term) => term.test(metadata)))
+    )
+      return [];
+    if (!terms.length && scope === "Source" && !text) return [];
+    return [{ ...item, snippet }];
   });
+  function clearFilters() {
+    setQuery("");
+    setKind("All");
+    setScope("Details");
+    setSite("All");
+    setMethod("All");
+    setStatusFilter("All");
+    setPageIndex(0);
+  }
+  function reveal(id: string, snippet?: Excerpt) {
+    clearFilters();
+    setSelected(id);
+    setEvidence(snippet);
+    setPageIndex(
+      Math.floor(inventory.findIndex((item) => item.row.id === id) / pageSize),
+    );
+    setJumpId(id);
+  }
+  useEffect(() => {
+    if (!jumpId) return;
+    jump.current?.focus();
+    jump.current?.scrollIntoView({ block: "nearest" });
+    setJumpId("");
+  }, [jumpId]);
   const pageSize = 12;
   const lastPage = Math.max(0, Math.ceil(matches.length / pageSize) - 1);
   const offset = Math.min(pageIndex, lastPage) * pageSize;
@@ -135,6 +205,10 @@ export function ScriptInspector({
               disabled={busy || explanations.running}
               onClick={() =>
                 void act(async () => {
+                  setInspection(undefined);
+                  clearFilters();
+                  setSelected("");
+                  setEvidence(undefined);
                   setInspection(await readScripts(source, needsAccess));
                 })
               }
@@ -189,6 +263,7 @@ export function ScriptInspector({
               <Search size={15} aria-hidden="true" />
               <Input
                 type="search"
+                maxLength={500}
                 aria-label="Filter scripts"
                 placeholder="Find a script or explanation…"
                 value={query}
@@ -199,6 +274,109 @@ export function ScriptInspector({
               />
             </label>
           </div>
+          <div className="script-search-filters">
+            {(
+              [
+                ["Search in", scope, ["Details", "Source", "Both"], setScope],
+                ["Script origin", site, ["All", ...sites], setSite],
+                ["Discovery", method, ["All", ...methods], setMethod],
+                [
+                  "Block status",
+                  statusFilter,
+                  ["All", "Blocked", "Unblocked"],
+                  setStatusFilter,
+                ],
+              ] as const
+            ).map(([label, value, options, set]) => (
+              <label className="field" key={label}>
+                {label}
+                <Select
+                  aria-label={label}
+                  value={value}
+                  options={options.map((option) => [option, option])}
+                  onValueChange={(next) => {
+                    set(next);
+                    setPageIndex(0);
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="script-batch">
+            <span role="status">
+              {matches.length} of {inventory.length} scripts
+            </span>
+            <button type="button" onClick={clearFilters}>
+              Clear filters
+            </button>
+            <button
+              type="button"
+              disabled={
+                Boolean(search.busy) || !search.ready || !inventory.length
+              }
+              onClick={() => {
+                if (scope === "Details") setScope("Both");
+                setPageIndex(0);
+                search.indexSources(inventory);
+              }}
+            >
+              Search source
+            </button>
+            {!!search.hosts.length && (
+              <button
+                type="button"
+                disabled={Boolean(search.busy)}
+                onClick={() => {
+                  search.indexSources(inventory, true);
+                }}
+              >
+                Allow script hosts ({search.hosts.length})
+              </button>
+            )}
+            {search.busy && (
+              <button type="button" onClick={search.cancel}>
+                Cancel search
+              </button>
+            )}
+            <span role="status">
+              {search.busy === "source"
+                ? "Indexing source… "
+                : search.busy === "ai"
+                  ? "Searching with AI… "
+                  : ""}
+              {search.coverage
+                ? `${search.coverage.indexed} of ${inventory.length} indexed · ${search.coverage.inaccessible} inaccessible · ${search.coverage.failed} failed · ${search.coverage.limited} size-limited`
+                : ""}
+              {search.message}
+            </span>
+          </div>
+          {search.stale && (
+            <p role="status">
+              The original page or its site access changed. Scan again to search
+              source or use AI Search.
+            </p>
+          )}
+          {search.error && (
+            <p role="alert" className="error">
+              {search.error}
+            </p>
+          )}
+          <ScriptAiSearch
+            profile={explanations.profile}
+            search={search}
+            count={inventory.length}
+            run={(question) => {
+              search.ask(
+                question,
+                inventory.map((item) => ({
+                  ...item,
+                  blocked: blocked.has(item.row.id),
+                  facts: explanations.results[item.row.id]?.facts,
+                })),
+              );
+            }}
+            reveal={reveal}
+          />
           <div className="script-batch">
             <button
               type="button"
@@ -234,7 +412,7 @@ export function ScriptInspector({
             <ul className="script-list" aria-label="Scripts">
               {matches
                 .slice(offset, offset + pageSize)
-                .map(({ row, name, description, origin }) => {
+                .map(({ row, name, description, origin, snippet }) => {
                   const result = explanations.results[row.id];
                   const open = row.id === selected;
                   const isBlocked =
@@ -255,6 +433,7 @@ export function ScriptInspector({
                     sections.find((section) => section.label === "Purpose")
                       ?.text || sections[0]?.text;
                   const fingerprint = result?.fingerprint || row.fingerprint;
+                  const visibleExcerpt = evidence ?? snippet;
                   return (
                     <li
                       key={row.id}
@@ -263,9 +442,11 @@ export function ScriptInspector({
                       <button
                         className="script-toggle"
                         type="button"
+                        ref={jumpId === row.id ? jump : undefined}
                         aria-expanded={open}
                         onClick={() => {
                           setSelected(open ? "" : row.id);
+                          setEvidence(undefined);
                         }}
                       >
                         {row.type === "inline" ? (
@@ -284,7 +465,11 @@ export function ScriptInspector({
                               : "script-state"
                           }
                         >
-                          {[isBlocked && "Blocked", status]
+                          {[
+                            isBlocked && "Blocked",
+                            snippet && "Source match",
+                            status,
+                          ]
                             .filter(Boolean)
                             .join(" · ")}
                         </span>
@@ -297,6 +482,9 @@ export function ScriptInspector({
                       {open && (
                         <div className="script-body">
                           <p className="script-origin">{description}</p>
+                          {visibleExcerpt && (
+                            <ScriptExcerpt snippet={visibleExcerpt} />
+                          )}
                           <ScriptDetails
                             row={row}
                             result={result}

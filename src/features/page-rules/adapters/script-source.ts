@@ -6,6 +6,12 @@ export type ScriptRow =
   | { id: string; type: "external"; url: string; fingerprint: "" };
 const sourceLimit = 2 * 1024 * 1024;
 
+export class ScriptSourceLimitError extends Error {
+  constructor() {
+    super("The script exceeds 2 MiB.");
+  }
+}
+
 export function scriptOrigin(value: string) {
   const url = new URL(value);
   return `${url.protocol}//${url.hostname}/*`;
@@ -31,13 +37,12 @@ export async function readScriptSource(
       return text.length <= limit &&
         new TextEncoder().encode(text).length <= limit
         ? text
-        : null;
+        : false;
     },
   });
-  if (result?.result === null || result?.result === undefined)
-    throw Error(
-      "The script changed or exceeds 2 MiB. Scan again to refresh the list.",
-    );
+  if (result?.result === false) throw new ScriptSourceLimitError();
+  if (result?.result == null)
+    throw Error("The script changed. Scan again to refresh the list.");
   let text = result.result;
   if (row.type === "external") {
     if (
@@ -68,7 +73,7 @@ export async function readScriptSource(
         const chunk = await reader.read();
         if (chunk.done) break;
         total += chunk.value.byteLength;
-        if (total > sourceLimit) throw Error("The script exceeds 2 MiB.");
+        if (total > sourceLimit) throw new ScriptSourceLimitError();
         text += decoder.decode(chunk.value, { stream: true });
       }
       text += decoder.decode();
@@ -110,4 +115,11 @@ export function hasScriptAccess(origin: string) {
 
 export function requestScriptAccess(origins: string[]) {
   return chrome.permissions.request({ origins });
+}
+
+export function watchScriptAccess(invalidate: () => void) {
+  chrome.permissions.onRemoved.addListener(invalidate);
+  return () => {
+    chrome.permissions.onRemoved.removeListener(invalidate);
+  };
 }

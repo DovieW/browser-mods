@@ -6,6 +6,8 @@ export type InventoryItem = {
   name: string;
   origin: string;
   description: string;
+  site: string;
+  discovery: string[];
 };
 
 export function scriptInventory(
@@ -17,6 +19,8 @@ export function scriptInventory(
       row: { type: "inline", id: `inline-${index}`, index, fingerprint },
       name: `Inline script ${index}`,
       origin: location,
+      site: pageOrigin,
+      discovery: ["Script tag"],
       description: `${type} · ${length.toLocaleString()} characters`,
     }),
   );
@@ -26,6 +30,8 @@ export function scriptInventory(
       row: { type: "external", id: url, url, fingerprint: "" },
       name: address.pathname.split("/").filter(Boolean).at(-1) ?? address.host,
       origin: address.host,
+      site: address.origin,
+      discovery: scan.discovery[url] ?? [],
       description: [
         address.origin === pageOrigin ? "Same origin" : "Cross origin",
         ...(scan.discovery[url] ?? []),

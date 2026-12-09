@@ -321,6 +321,146 @@ async function select(page, name, value) {
       `chrome-extension://${new URL(worker.url()).host}/options.html#AI%20provider`,
     );
     const prefs = options.getByRole("region", { name: "AI provider settings" });
+    const ai = scripts.locator(".script-ai");
+    const aiResults = ai.getByRole("region", { name: "AI Search results" });
+    async function exerciseAi(url, api) {
+      let toolTurns = 0;
+      await context.route(url, async (route) => {
+        const payload = route.request().postDataJSON();
+        assert.deepEqual(
+          payload.tools.map((tool) => tool.name ?? tool.function.name),
+          ["search_scripts", "get_script_details", "read_script_excerpt"],
+        );
+        const history = api === "chat" ? payload.messages : payload.input;
+        if (!toolTurns++) {
+          assert.ok(!JSON.stringify(history).includes("script.onload"));
+          const requests = [
+            ["search_scripts", { query: '"script.onload"', source: true }],
+            ["get_script_details", { id: "999" }],
+            ["read_script_excerpt", { id: "1", offset: 0, length: 500 }],
+          ];
+          const calls = requests.map(([name, args], i) => ({
+            type: "function_call",
+            call_id: "call_" + i,
+            name,
+            arguments: JSON.stringify(args),
+          }));
+          await route.fulfill({
+            json:
+              api === "chat"
+                ? {
+                    choices: [
+                      {
+                        finish_reason: "tool_calls",
+                        message: {
+                          role: "assistant",
+                          content: null,
+                          tool_calls: calls.map(
+                            ({ call_id, name, arguments: args }) => ({
+                              type: "function",
+                              id: call_id,
+                              function: { name, arguments: args },
+                            }),
+                          ),
+                        },
+                      },
+                    ],
+                  }
+                : { status: "completed", output: calls },
+          });
+          return;
+        }
+        const returned = history
+          .filter(
+            (item) =>
+              item.type === "function_call_output" || item.role === "tool",
+          )
+          .map((item) => JSON.parse(item.output ?? item.content));
+        assert.match(returned[0].matches[0].match.text, /script.onload/);
+        assert.equal(returned[1].error, "Script is outside the scan");
+        assert.match(returned[2].match.text, /script.onload/);
+        const answer = JSON.stringify({
+          summary: "One fixture script uses the load handler.",
+          matches: [
+            {
+              id: "1",
+              reason: "Registers the load handler.",
+              inference: false,
+              evidence: [returned[2].match.evidence, "fabricated"],
+            },
+            {
+              id: "999",
+              reason: "Fabricated script",
+              inference: false,
+              evidence: [],
+            },
+          ],
+        });
+        await route.fulfill({
+          json:
+            api === "chat"
+              ? {
+                  choices: [
+                    {
+                      finish_reason: "stop",
+                      message: { role: "assistant", content: answer },
+                    },
+                  ],
+                }
+              : {
+                  status: "completed",
+                  output: [
+                    {
+                      type: "message",
+                      content: [{ type: "output_text", text: answer }],
+                    },
+                  ],
+                },
+        });
+      });
+      try {
+        await inspector.bringToFront();
+        await filter.fill("hidden from local search");
+        await ai.locator("summary").click();
+        await ai
+          .getByLabel("Ask about the scripts on this page")
+          .fill("Which script uses the load handler?");
+        await ai.getByRole("button", { name: "Search with AI" }).click();
+        await aiResults
+          .getByText("One fixture script uses the load handler.")
+          .waitFor();
+        assert.equal(await aiResults.getByRole("listitem").count(), 1);
+        if (folder && api === "chat") {
+          await inspector.setViewportSize({ width: 390, height: 844 });
+          assert.ok(
+            await scripts.evaluate(
+              (item) => item.scrollWidth <= item.clientWidth,
+            ),
+          );
+          await scripts.screenshot({
+            path: path.join(folder, "ai-script-search-narrow.png"),
+          });
+          await inspector.setViewportSize({ width: 1280, height: 900 });
+        }
+        const evidence = aiResults.getByRole("button", {
+          name: /^View evidence/,
+        });
+        assert.equal(await evidence.count(), 1);
+        await evidence.click();
+        await inline
+          .locator(".script-source-match code")
+          .getByText("script.onload", { exact: false })
+          .waitFor();
+        assert.equal(await filter.inputValue(), "");
+        assert.equal(toolTurns, 2);
+      } finally {
+        await context.unroute(url);
+        await ai.locator("summary").click();
+        if ((await toggle.getAttribute("aria-expanded")) === "true")
+          await toggle.click();
+      }
+    }
+
     async function chooseProvider(name) {
       const provider = prefs.getByRole("combobox", {
         name: "Provider",
@@ -362,6 +502,7 @@ async function select(page, name, value) {
       await tier.elementHandle(),
     );
     assert.ok(await tier.evaluate((el) => el === document.activeElement));
+    await select(options, "API format", "Chat Completions");
     await prefs.getByLabel("API base URL").fill(base + "/mock/v1");
     await prefs.getByLabel("Custom model ID").fill("fixture-model");
     await prefs.getByRole("button", { name: "Save provider" }).click();
@@ -414,6 +555,53 @@ async function select(page, name, value) {
     assert.equal(await rows.locator(":scope > li").count(), 1);
     await filter.clear();
     await scripts.getByRole("button", { name: /^All \d+$/ }).click();
+    await scripts
+      .getByRole("button", { name: "Search source", exact: true })
+      .click();
+    await scripts.getByText(/\d+ of \d+ indexed/).waitFor();
+    await select(inspector, "Search in", "Source");
+    await select(inspector, "Discovery", "Script tag");
+    await filter.fill('"script.onload" remove');
+    await rows.getByRole("button", { name: /^Inline script/ }).waitFor();
+    assert.equal(await rows.locator(":scope > li").count(), 1);
+    await scripts.getByRole("button", { name: "Clear filters" }).click();
+    await exerciseAi(base + "/mock/v1/chat/completions", "chat");
+    await options.bringToFront();
+    await select(options, "API format", "Responses");
+    await prefs.getByRole("button", { name: "Save provider" }).click();
+    await prefs.getByText("Provider settings saved.").waitFor();
+    await exerciseAi(base + "/mock/v1/responses", "responses");
+    await context.route(base + "/mock/v1/responses", (route) =>
+      route.fulfill({
+        status: 400,
+        json: { error: { message: "Tools are unsupported in this fixture" } },
+      }),
+    );
+    await ai.locator("summary").click();
+    await ai.getByRole("button", { name: "Search with AI" }).click();
+    await scripts
+      .getByRole("alert")
+      .filter({
+        hasText: "requires a model and endpoint with function calling",
+      })
+      .waitFor();
+    await context.unroute(base + "/mock/v1/responses");
+    let finishPendingAi;
+    const pendingAi = new Promise((resolve) => {
+      finishPendingAi = resolve;
+    });
+    await context.route(base + "/mock/v1/responses", async (route) => {
+      await pendingAi;
+      await route.abort().catch(() => {});
+    });
+    await ai.getByRole("button", { name: "Search with AI" }).click();
+    await scripts.getByRole("button", { name: "Cancel search" }).click();
+    finishPendingAi();
+    await scripts.getByText("Search cancelled.", { exact: false }).waitFor();
+    await context.unroute(base + "/mock/v1/responses");
+    await ai.locator("summary").click();
+
+    await toggle.click();
     let openaiCalls = 0;
     let finishCanceledRequest;
     let waitForCancel = false;
@@ -474,7 +662,10 @@ async function select(page, name, value) {
       .fill("fixture-openai-key");
     await prefs.getByRole("button", { name: "Save API key" }).click();
     await prefs.getByText("API key saved.", { exact: true }).waitFor();
-    await scripts.getByText("api.openai.com").waitFor();
+    await scripts
+      .getByTitle("AI provider settings")
+      .filter({ hasText: "api.openai.com" })
+      .waitFor();
     await inspector.bringToFront();
     await inline.getByRole("button", { name: "Explain with AI" }).click();
     await inline
@@ -537,6 +728,7 @@ async function select(page, name, value) {
       .waitFor();
     await scripts.getByRole("searchbox", { name: "Filter scripts" }).clear();
     await context.unroute(mockOpenAI);
+    await exerciseAi(mockOpenAI, "responses");
     assert.equal(
       await inline.getByText("script.onload", { exact: false }).count(),
       0,

@@ -1,3 +1,4 @@
+import type { ResponseCreateParamsNonStreaming } from "openai/resources/responses/responses";
 import type { AiProviderSettings } from "../domain/settings";
 import { readAiProviderProfile, readProviderKey } from "./settings";
 
@@ -15,9 +16,8 @@ export function aiProviderOrigin(settings: AiProviderSettings) {
   return `${endpoint.protocol}//${endpoint.hostname}/*`;
 }
 
-export async function requestAiText(
+async function openProvider(
   { id, settings }: AiProviderProfile,
-  { instructions, input, maxOutputTokens = 4096 }: AiTextRequest,
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
@@ -40,13 +40,21 @@ export async function requestAiText(
   const effort = settings.effort === "provider" ? undefined : settings.effort;
   const responses = {
     model: settings.model,
-    instructions,
-    input,
-    max_output_tokens: maxOutputTokens,
     ...(tier ? { service_tier: tier } : {}),
     ...(effort ? { reasoning: { effort } } : {}),
   };
-  let text: unknown;
+  const chat = {
+    model: settings.model,
+    reasoning_effort: effort,
+    service_tier: tier,
+  };
+  const api = settings.provider === "openai" ? "responses" : settings.api;
+  const fetchOptions = {
+    credentials: "omit",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    cache: "no-store",
+  } as const;
   if (settings.provider === "openai") {
     const { default: OpenAI } = await import("openai");
     signal.throwIfAborted();
@@ -57,85 +65,113 @@ export async function requestAiText(
       maxRetries: 0,
       logLevel: "off",
       timeout: 90000,
-      fetchOptions: {
-        credentials: "omit",
-        redirect: "error",
-        referrerPolicy: "no-referrer",
-        cache: "no-store",
-      },
+      fetchOptions,
     });
-    const result = await client.responses
-      .create({ ...responses, store: false }, { signal })
-      .catch((error: unknown) => {
-        throw providerFailure(
-          error && typeof error === "object" && "status" in error
-            ? error.status
-            : undefined,
-        );
-      });
-    if (result.status === "completed") text = result.output_text;
-  } else {
-    const body =
-      settings.api === "responses"
-        ? responses
-        : {
-            model: settings.model,
-            messages: [
-              { role: "system", content: instructions },
-              { role: "user", content: input },
-            ],
-            reasoning_effort: effort,
-            service_tier: tier,
-          };
-    const reply = await fetch(
-      settings.base +
-        (settings.api === "responses" ? "/responses" : "/chat/completions"),
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(key ? { Authorization: `Bearer ${key}` } : {}),
-        },
-        body: JSON.stringify(body),
-        redirect: "error",
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-        cache: "no-store",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
-      },
-    );
-    if (!reply.ok) throw providerFailure(reply.status);
-    const result = (await reply.json()) as {
-      status?: string;
-      output_text?: string;
-      output?: {
-        type?: string;
-        content?: { type?: string; text?: string }[];
-      }[];
-      choices?: { finish_reason?: string; message?: { content?: string } }[];
+    return {
+      api,
+      responses,
+      chat,
+      send: (
+        body: ResponseCreateParamsNonStreaming | Record<string, unknown>,
+      ) =>
+        client.responses
+          .create(body as ResponseCreateParamsNonStreaming, { signal })
+          .catch((error: unknown) => {
+            signal.throwIfAborted();
+            throw providerFailure(
+              error && typeof error === "object" && "status" in error
+                ? error.status
+                : undefined,
+            );
+          }),
     };
-    if (settings.api === "chat") {
-      const choice = result.choices?.[0];
-      if (choice?.finish_reason === "stop" || !choice?.finish_reason)
-        text = choice?.message?.content;
-    } else if (!result.status || result.status === "completed") {
-      text =
-        result.output_text ??
-        result.output
-          ?.flatMap((item) =>
-            item.type === "message"
-              ? (item.content ?? [])
-                  .filter((part) => part.type === "output_text")
-                  .map((part) => part.text)
-              : [],
-          )
-          .join("\n");
-    }
+  }
+  return {
+    api,
+    responses,
+    chat,
+    async send(
+      body: ResponseCreateParamsNonStreaming | Record<string, unknown>,
+    ): Promise<unknown> {
+      signal.throwIfAborted();
+      const reply = await fetch(
+        settings.base +
+          (api === "responses" ? "/responses" : "/chat/completions"),
+        {
+          ...fetchOptions,
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(key ? { Authorization: `Bearer ${key}` } : {}),
+          },
+          body: JSON.stringify(body),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
+        },
+      );
+      if (!reply.ok) throw providerFailure(reply.status);
+      return reply.json();
+    },
+  };
+}
+
+export async function requestAiText(
+  profile: AiProviderProfile,
+  { instructions, input, maxOutputTokens = 4096 }: AiTextRequest,
+  signal: AbortSignal,
+) {
+  const provider = await openProvider(profile, signal);
+  const body =
+    provider.api === "responses"
+      ? {
+          ...provider.responses,
+          instructions,
+          input,
+          max_output_tokens: maxOutputTokens,
+          ...(profile.settings.provider === "openai" ? { store: false } : {}),
+        }
+      : {
+          ...provider.chat,
+          messages: [
+            { role: "system", content: instructions },
+            { role: "user", content: input },
+          ],
+        };
+  const result = (await provider.send(body)) as {
+    status?: string;
+    output_text?: string;
+    output?: {
+      type?: string;
+      content?: { type?: string; text?: string }[];
+    }[];
+    choices?: { finish_reason?: string; message?: { content?: string } }[];
+  };
+  let text: unknown;
+  if (provider.api === "chat") {
+    const choice = result.choices?.[0];
+    if (choice?.finish_reason === "stop" || !choice?.finish_reason)
+      text = choice?.message?.content;
+  } else if (
+    result.status === "completed" ||
+    (!result.status && profile.settings.provider !== "openai")
+  ) {
+    text =
+      result.output_text ??
+      result.output
+        ?.flatMap((item) =>
+          item.type === "message"
+            ? (item.content ?? [])
+                .filter((part) => part.type === "output_text")
+                .map((part) => part.text)
+            : [],
+        )
+        .join("\n");
   }
   if (typeof text !== "string" || !text.trim())
     throw Error("The provider did not return a complete reply.");
   return text.trim().slice(0, 12000);
 }
+export { openProvider };
+
 function providerFailure(status: unknown) {
   if (status === 401 || status === 403)
     return Error("The provider rejected the API key or model access.");

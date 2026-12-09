@@ -7,3 +7,4 @@ export {
   requestAiText,
   type AiProviderProfile,
 } from "./adapters/text";
+export { requestAiTools } from "./adapters/tools";
