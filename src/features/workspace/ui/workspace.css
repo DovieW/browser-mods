@@ -885,14 +885,15 @@ button.popup-editor-add:hover {
   margin: 8px 0 0;
 }
 
-.popup-item-list {
+.reorder-list {
+  position: relative;
   margin: 0;
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--workspace-border);
 }
 
-.popup-item-list:empty {
+.reorder-list:empty {
   border: 0;
 }
 
@@ -921,18 +922,115 @@ button.popup-editor-add:hover {
   overflow-wrap: anywhere;
 }
 
-.popup-editor-grip {
-  flex: none;
-  width: 12px;
-  height: 18px;
-  cursor: grab;
+.reorder-row {
+  position: relative;
+  scroll-margin-top: calc(var(--settings-header-height, 0px) + 12px);
+}
+
+.reorder-row:is(:hover, :focus-within) {
+  background: var(--workspace-panel);
+}
+
+.reorder-row:has(.reorder-grip:focus-visible) {
+  outline: 2px solid var(--workspace-accent);
+  outline-offset: -2px;
+}
+
+button.reorder-grip {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  align-self: stretch;
+  min-height: 32px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
   color: var(--workspace-muted);
-  background: radial-gradient(
-      circle at 3px 3px,
-      currentColor 1px,
-      transparent 1.5px
-    )
-    0 0 / 6px 6px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+button.reorder-grip:is(:hover, :focus-visible) {
+  background: var(--workspace-hover);
+  color: var(--workspace-accent);
+}
+
+button.reorder-grip:focus-visible {
+  outline: none;
+}
+
+button.reorder-grip:disabled {
+  cursor: default;
+}
+
+.reorder-grip svg,
+.popup-editor-reorder svg {
+  width: 16px;
+  height: 16px;
+}
+
+.reorder-dragging,
+.reorder-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.reorder-row[data-reorder-active] {
+  translate: 0 var(--reorder-translate, 0px);
+  z-index: 2;
+  background: var(--workspace-panel);
+  border-radius: 7px;
+  box-shadow:
+    0 8px 28px #0009,
+    0 0 0 1px var(--workspace-accent);
+}
+
+.reorder-list[data-reorder-target]::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: var(--reorder-marker) 4px auto;
+  translate: 0 -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--workspace-accent);
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .reorder-list[data-reorder-target]::after {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
+.reorder-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.palette-order-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 43px;
+  padding: 3px 5px 3px 0;
+  border-bottom: 1px solid var(--workspace-border);
+}
+
+.palette-order-row .popup-editor-controls > button {
+  width: auto;
+  min-width: 52px;
+  padding-inline: 6px;
+}
+
+.palette-order-row .popup-editor-controls > button[aria-pressed="true"] {
+  color: var(--workspace-muted);
 }
 
 .popup-editor-item strong {

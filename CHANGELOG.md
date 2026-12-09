@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.16 — 2026-12-09
+
+- Reorder toolbar popup items and command palette actions with drag handles, an insertion indicator, auto-scroll, and keyboard controls.
+- Let Page Scripts AI Search use up to 64 tool calls and answer with the evidence it found when it reaches its investigation budget.
+
 ## 0.12.15 — 2026-12-09
 
 - Add Playback Speed for video and audio, with remappable speed and seek shortcuts, toolbar controls, and a brief bottom-center indicator.

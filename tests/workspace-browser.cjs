@@ -412,6 +412,103 @@ const { execFileSync } = require("node:child_process");
       .click();
     const order = ["pin-tab", "copy-screenshot", "rdp-tools"];
     await until(() => readSync(curatedKey), order);
+    const reorderReview = process.env.MODS_REORDER_ARTIFACTS;
+    if (reorderReview) await fs.mkdir(reorderReview, { recursive: true });
+    async function dragRow(scope, id, target, fraction, escape = false) {
+      const grip = scope.locator(
+        `[data-reorder-item="${id}"] [data-reorder-grip]`,
+      );
+      const destination = scope.locator(`[data-reorder-item="${target}"]`);
+      await destination.scrollIntoViewIfNeeded();
+      await grip.scrollIntoViewIfNeeded();
+      const grab = await grip.boundingBox();
+      const drop = await destination.boundingBox();
+      assert(grab && drop);
+      await options.mouse.move(
+        grab.x + grab.width / 2,
+        grab.y + grab.height / 2,
+      );
+      await options.mouse.down();
+      await options.mouse.move(
+        grab.x + grab.width / 2,
+        drop.y + drop.height * fraction,
+        { steps: 12 },
+      );
+      await scope.locator("[data-reorder-active]").waitFor();
+      await scope.and(options.locator("[data-reorder-target]")).waitFor();
+      if (escape && reorderReview)
+        await options.screenshot({
+          path: path.join(reorderReview, "toolbar-drag.png"),
+        });
+      if (escape) await options.keyboard.press("Escape");
+      await options.mouse.up();
+      await scope
+        .locator("[data-reorder-active]")
+        .waitFor({ state: "detached" });
+    }
+    const popupOrder = options.getByRole("list", { name: "Popup item order" });
+    await dragRow(popupOrder, "rdp-tools", "pin-tab", 0.15, true);
+    assert.deepEqual(await readSync(curatedKey), order);
+    await dragRow(popupOrder, "rdp-tools", "pin-tab", 0.15);
+    await until(
+      () => readSync(curatedKey),
+      ["rdp-tools", "pin-tab", "copy-screenshot"],
+    );
+    await dragRow(popupOrder, "rdp-tools", "copy-screenshot", 0.85);
+    await until(() => readSync(curatedKey), order);
+    await options.emulateMedia({ reducedMotion: "reduce" });
+    await open("Appearance & controls", "Command palette");
+    const actionSearch = options.getByRole("searchbox", {
+      name: "Find a palette action",
+    });
+    await actionSearch.fill("playback");
+    const paletteOrder = options.getByRole("list", {
+      name: "Palette action order",
+    });
+    const actionIds = () =>
+      paletteOrder
+        .locator(":scope > li")
+        .evaluateAll((rows) => rows.map((row) => row.dataset.reorderItem));
+    const previous = await actionIds();
+    assert(previous.length >= 4);
+    await dragRow(paletteOrder, previous[0], previous[2], 0.85);
+    const first = previous[0];
+    const moved = [previous[1], previous[2], first, ...previous.slice(3)];
+    await until(actionIds, moved);
+    const saved = await readSync("mods.ui.v1.order");
+    assert.deepEqual(
+      saved.filter((id) => moved.includes(id)),
+      moved,
+    );
+    const grip = paletteOrder.locator(
+      `[data-reorder-item="${first}"] [data-reorder-grip]`,
+    );
+    await grip.press("Alt+ArrowUp");
+    const keyboardOrder = [
+      previous[1],
+      first,
+      previous[2],
+      ...previous.slice(3),
+    ];
+    await until(actionIds, keyboardOrder);
+    assert(await grip.evaluate((button) => button === document.activeElement));
+    if (reorderReview) {
+      await options.screenshot({
+        path: path.join(reorderReview, "palette-actions.png"),
+      });
+      await options.setViewportSize({ width: 460, height: 760 });
+      assert(
+        await options.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await options.screenshot({
+        path: path.join(reorderReview, "palette-narrow.png"),
+      });
+      await options.setViewportSize({ width: 1280, height: 720 });
+    }
+    await open("Appearance & controls", "Toolbar popup");
+    await options.emulateMedia({ reducedMotion: "no-preference" });
     popup = await page(base + "popup.html");
     await popup.locator(".result").nth(1).waitFor();
     const commands = () => popup.locator(".result").allTextContents();
@@ -492,10 +589,12 @@ const { execFileSync } = require("node:child_process");
       assert.deepEqual(await horizontalLayout(), closed);
     }
     await options.setViewportSize(originalViewport);
-    const visibility = options
-      .locator(".custom-row")
-      .filter({ hasText: "Copy screenshot with URL" });
-    await visibility.getByRole("button", { name: "Hide" }).click();
+    await options
+      .getByRole("button", {
+        name: "Hide Copy screenshot with URL",
+        exact: true,
+      })
+      .click();
     await until(() => readSync("mods.ui.v1.hidden"), ["copy-screenshot"]);
     assert.deepEqual(await commands(), [
       "Pin / unpin tabs",
@@ -521,7 +620,12 @@ const { execFileSync } = require("node:child_process");
       name: /Copy screenshot with URL/,
     });
     assert.equal(await screenshotCommand.count(), 0);
-    await visibility.getByRole("button", { name: "Hide" }).click();
+    await options
+      .getByRole("button", {
+        name: "Hide Copy screenshot with URL",
+        exact: true,
+      })
+      .click();
     await screenshotCommand.waitFor();
     await input.press("ArrowDown");
     assert.equal(await palette.locator("[aria-selected=true]").count(), 1);

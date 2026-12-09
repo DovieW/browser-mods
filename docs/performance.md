@@ -258,3 +258,11 @@ rules enabled for the trigger perform no pin-specific Chrome calls.
 The inspector searches the bounded scan in memory, renders twelve results per page, and mounts one expanded analysis. It uses Redact, the shared search input, and local text formatting. Pagination bounds the rendered list without a virtualization or Markdown dependency. Opening a row and filtering the list perform no browser scan, network request, or storage write. The change adds no permission or background activity.
 
 In packaged Chromium 153.0.8010.12 on the Kubuntu IdeaPad at 1280 × 900, the same long fixture answer with its fingerprint visible used a 1,646 CSS-pixel row in 0.12.7. Its metadata column measured zero pixels wide. In 0.12.8 the row used 556 pixels and the fingerprint had 812 pixels of width. These are single layout measurements. The browser fixture also checks a 390-pixel viewport, batch results across pages, and keyboard access. AI responses in the fixture come from a local mock.
+
+### Options reordering and Page Scripts AI Search in 0.12.16
+
+The toolbar and palette editors attach drag listeners only while their lists are mounted. Pointer tracking schedules animation frames during a drag and removes them on release, cancellation, or unmount. Each successful reorder writes the existing profile setting once. The shared component adds about 5.7 kB to the Options entrypoint. The popup and worker gain no drag listeners.
+
+The packaged shortcut-layout benchmark used 15 popup opens per build in Chromium 153.0.8010.12 on the IdeaPad. From the 0.12.15 release to the 0.12.16 build, first open measured 181 and 183 ms, warm median 108 and 124 ms, and warm p95 136 and 148 ms. The packaged Options fixture covers drag in both lists, a cancelled drop, a keyboard move, and an editor filtered to matching actions.
+
+AI Search work starts on submit and stops on cancel. Its session caps tool execution at 64 calls and 32 rounds, with 64 KiB of source and 160 KiB of tool output, reserving a final answer. The packaged Page Scripts test checks the final answer after parallel batches cross the tool limit on Responses, and checks ordinary tool calls on Chat Completions.

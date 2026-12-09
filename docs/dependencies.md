@@ -38,10 +38,7 @@ The 43 PNGs total 72 kB. In the 15-sample shortcut popup benchmark on the IdeaPa
   Tooltip when multiple toolbars need consistent hover and keyboard discovery.
   Keep accessible names on the buttons themselves.
   [Radix Tooltip](https://www.radix-ui.com/primitives/docs/components/tooltip)
-- **Reordering already has move buttons.** Evaluate Pragmatic Drag and Drop
-  if more surfaces need dragging, scrolling or cross-list moves. Preserve the
-  keyboard alternative and focus behavior.
-  [Pragmatic Drag and Drop accessibility](https://atlassian.design/components/pragmatic-drag-and-drop/accessibility-guidelines)
+- **Options list reordering** uses native Pointer Events, capture, and keyed Redact rows. The toolbar and palette editors share the same single-axis interaction, with persistent move buttons and an announced position change. Pragmatic Drag and Drop was evaluated for its framework-independent element and auto-scroll adapters. Both lists require a small, touch-capable gesture with the real row as the preview. Revisit the package when cross-list moves or cross-window drag become necessary. [Pragmatic Drag and Drop](https://atlassian.design/components/pragmatic-drag-and-drop/core-package)
 
 ## TanStack and Zod in 0.8.9
 

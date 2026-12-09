@@ -129,7 +129,7 @@ export function useScriptSearch(
     void run("ai", async (signal) => {
       setAnswer(undefined);
       if (!(await allowed)) throw Error("Provider access was declined.");
-      const deadline = AbortSignal.timeout(90000);
+      const deadline = AbortSignal.timeout(240_000);
       try {
         const result = await searchScriptsWithAi(
           profile,
@@ -226,6 +226,12 @@ export function ScriptAiSearch({
       {search.answer && (
         <section aria-label="AI Search results">
           <p>{search.answer.summary}</p>
+          {search.answer.limited && (
+            <p className="muted">
+              Search reached its investigation budget. The answer uses the
+              evidence collected so far.
+            </p>
+          )}
           <ol className="script-ai-results">
             {search.answer.matches.map((result) => (
               <li key={result.rowId}>

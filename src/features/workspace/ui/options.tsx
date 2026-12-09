@@ -1,3 +1,4 @@
+import { ReorderList } from "./reorder-list";
 import { PlaybackSpeedSettings } from "../../playback-speed/public-options";
 import {
   Blocks,
@@ -115,6 +116,8 @@ export function Options({
   const details = settingsPage(page);
   const [shortcutQuery, setShortcutQuery] = useState("");
   const [actionQuery, setActionQuery] = useState("");
+  const [actionOrderSaving, setActionOrderSaving] = useState(false);
+  const actionOrderWriting = useRef(false);
   const [compactNavigationOpen, setCompactNavigationOpen] = useState(false);
   const navigationToggle = useRef<HTMLButtonElement>(null);
   const pageHeading = useRef<HTMLHeadingElement>(null);
@@ -251,15 +254,6 @@ export function Options({
         ? prefs[key].filter((x) => x !== id)
         : [...prefs[key], id],
     );
-  }
-  function reorder(id: string, delta: number) {
-    const ids = [...enabled].sort(byOrder).map((a) => a.id);
-    const index = ids.indexOf(id),
-      next = index + delta;
-    if (index < 0 || next < 0 || next >= ids.length) return;
-    ids.splice(index, 1);
-    ids.splice(next, 0, id);
-    void save("order", ids);
   }
   const select = (
     label: string,
@@ -568,39 +562,67 @@ export function Options({
                       No matching actions.
                     </p>
                   )}
-                  {matchingActions.map((r) => (
-                    <div className="custom-row" key={r.id}>
-                      <span className="mod-label">
-                        <ModIcon name={r.icon} lazy />
-                        {r.label}
-                      </span>
-                      <button
-                        aria-label={`Hide ${r.label}`}
-                        aria-pressed={prefs.hidden.includes(r.id)}
-                        onClick={() => {
-                          toggleVisibility(r.id);
-                        }}
-                      >
-                        Hide
-                      </button>
-                      <button
-                        aria-label={`Move ${r.label} up`}
-                        onClick={() => {
-                          reorder(r.id, -1);
-                        }}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        aria-label={`Move ${r.label} down`}
-                        onClick={() => {
-                          reorder(r.id, 1);
-                        }}
-                      >
-                        ↓
-                      </button>
-                    </div>
-                  ))}
+                  <ReorderList
+                    items={matchingActions}
+                    label="Palette action order"
+                    rowClass="palette-order-row"
+                    disabled={actionOrderSaving}
+                    move={async (id, position) => {
+                      if (actionOrderWriting.current) return false;
+                      const visible = matchingActions.map(
+                        (action) => action.id,
+                      );
+                      const matched = new Set(visible);
+                      visible.splice(visible.indexOf(id), 1);
+                      visible.splice(position, 0, id);
+                      const order = allActions
+                        .filter((action) => action.id !== "open-palette")
+                        .sort(byOrder)
+                        .map((action) =>
+                          matched.has(action.id)
+                            ? (visible.shift() ?? action.id)
+                            : action.id,
+                        );
+                      actionOrderWriting.current = true;
+                      setActionOrderSaving(true);
+                      try {
+                        await port.savePreference("order", order);
+                        return true;
+                      } catch (cause) {
+                        fail(cause);
+                        return false;
+                      } finally {
+                        actionOrderWriting.current = false;
+                        setActionOrderSaving(false);
+                      }
+                    }}
+                    render={(action, { grip, arrows }) => (
+                      <>
+                        <div className="popup-editor-item">
+                          {grip}
+                          <span className="mod-label">
+                            <ModIcon name={action.icon} lazy />
+                            {action.label}
+                          </span>
+                        </div>
+                        <div className="popup-editor-controls">
+                          <button
+                            type="button"
+                            aria-label={`Hide ${action.label}`}
+                            aria-pressed={prefs.hidden.includes(action.id)}
+                            onClick={() => {
+                              toggleVisibility(action.id);
+                            }}
+                          >
+                            {prefs.hidden.includes(action.id)
+                              ? "Hidden"
+                              : "Hide"}
+                          </button>
+                          {arrows}
+                        </div>
+                      </>
+                    )}
+                  />
                 </>
               )}
               {page === "Keyboard shortcuts" && (

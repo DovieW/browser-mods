@@ -1,3 +1,4 @@
+import { ReorderList } from "./reorder-list";
 import { useEffect, useRef, useState } from "react";
 import { Content, Portal, Root, Trigger } from "@radix-ui/react-popover";
 import { Command } from "cmdk";
@@ -46,7 +47,7 @@ export function PopupItems({
   const [candidateMode, setCandidateMode] = useState<"compact" | "expanded">(
     "compact",
   );
-  const drag = useRef<string | undefined>(undefined);
+  const writing = useRef(false);
   const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (open && !candidate) searchInput.current?.focus();
@@ -71,28 +72,19 @@ export function PopupItems({
         : ["Mini views", ...workflows];
   const itemFor = (id: string) => available.find((item) => item.id === id);
   async function update(next: string[], settings = presentation) {
+    if (writing.current) return false;
+    writing.current = true;
     setPending(true);
     try {
       await save(next, settings);
+      return true;
     } catch (error) {
       fail(error);
+      return false;
     } finally {
+      writing.current = false;
       setPending(false);
     }
-  }
-  function move(id: string, position: number) {
-    const from = items.indexOf(id);
-    if (
-      from < 0 ||
-      position < 0 ||
-      position >= items.length ||
-      from === position ||
-      pending
-    )
-      return;
-    const next = items.filter((item) => item !== id);
-    next.splice(position, 0, id);
-    void update(next);
   }
   function close() {
     setOpen(false);
@@ -292,39 +284,25 @@ export function PopupItems({
               Add a mini view or shortcut to customize your popup.
             </p>
           )}
-          <ol className="popup-item-list" aria-label="Popup item order">
-            {items.map((id, index) => {
+          <ReorderList
+            items={items.map((id) => ({ id, label: itemFor(id)?.label ?? id }))}
+            label="Popup item order"
+            rowClass="popup-editor-row"
+            disabled={pending}
+            move={(id, index) => {
+              const next = items.filter((item) => item !== id);
+              next.splice(index, 0, id);
+              return update(next);
+            }}
+            render={({ id, label }, { grip, arrows }) => {
               const item = itemFor(id);
-              const label = item?.label ?? id;
               const legacyLink =
                 (id === "tab-discarder" || id === "rdp-tools") &&
                 presentation[id] === undefined;
               return (
-                <li
-                  className="popup-editor-row"
-                  key={id}
-                  draggable={!pending}
-                  onDragStart={(event) => {
-                    drag.current = id;
-                    event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData("text/plain", label);
-                  }}
-                  onDragEnd={() => {
-                    drag.current = undefined;
-                  }}
-                  onDragOver={(event) => {
-                    if (!drag.current || pending) return;
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = "move";
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    if (drag.current) move(drag.current, index);
-                    drag.current = undefined;
-                  }}
-                >
+                <>
                   <div className="popup-editor-item">
-                    <span className="popup-editor-grip" aria-hidden="true" />
+                    {grip}
                     <strong className="mod-label">
                       {item && <ModIcon name={item.icon} lazy />}
                       {label}
@@ -357,26 +335,7 @@ export function PopupItems({
                     </span>
                   )}
                   <div className="popup-editor-controls">
-                    <div className="popup-editor-reorder">
-                      <button
-                        disabled={pending || index === 0}
-                        aria-label={`Move ${label} up`}
-                        onClick={() => {
-                          move(id, index - 1);
-                        }}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        disabled={pending || index === items.length - 1}
-                        aria-label={`Move ${label} down`}
-                        onClick={() => {
-                          move(id, index + 1);
-                        }}
-                      >
-                        ↓
-                      </button>
-                    </div>
+                    {arrows}
                     <button
                       className="popup-editor-remove"
                       disabled={pending}
@@ -397,10 +356,10 @@ export function PopupItems({
                       <span aria-hidden="true">×</span>
                     </button>
                   </div>
-                </li>
+                </>
               );
-            })}
-          </ol>
+            }}
+          />
         </section>
 
         <section className="popup-editor-preview" aria-label="Popup preview">

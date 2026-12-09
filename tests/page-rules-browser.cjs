@@ -327,12 +327,33 @@ async function select(page, name, value) {
       let toolTurns = 0;
       await context.route(url, async (route) => {
         const payload = route.request().postDataJSON();
-        assert.deepEqual(
-          payload.tools.map((tool) => tool.name ?? tool.function.name),
-          ["search_scripts", "get_script_details", "read_script_excerpt"],
-        );
+        const turn = toolTurns++;
+        const final = api === "responses" && turn === 3;
+        if (!final)
+          assert.deepEqual(
+            payload.tools.map((tool) => tool.name ?? tool.function.name),
+            ["search_scripts", "get_script_details", "read_script_excerpt"],
+          );
+        else {
+          assert.equal(payload.tools, undefined);
+          assert.match(payload.instructions, /Answer now/);
+        }
         const history = api === "chat" ? payload.messages : payload.input;
-        if (!toolTurns++) {
+        if (api === "responses" && (turn === 1 || turn === 2)) {
+          await route.fulfill({
+            json: {
+              status: "completed",
+              output: Array.from({ length: 32 }, (_, i) => ({
+                type: "function_call",
+                call_id: `wide_${turn}_${i}`,
+                name: "get_script_details",
+                arguments: JSON.stringify({ id: String(100 + i + turn * 32) }),
+              })),
+            },
+          });
+          return;
+        }
+        if (turn === 0) {
           assert.ok(!JSON.stringify(history).includes("script.onload"));
           const requests = [
             ["search_scripts", { query: '"script.onload"', source: true }],
@@ -376,6 +397,15 @@ async function select(page, name, value) {
               item.type === "function_call_output" || item.role === "tool",
           )
           .map((item) => JSON.parse(item.output ?? item.content));
+        if (final) {
+          assert.equal(returned.length, 67);
+          assert.deepEqual(
+            returned.slice(-3).map((item) => item.error),
+            Array(3).fill(
+              "Investigation budget exhausted. Use prior tool results.",
+            ),
+          );
+        }
         assert.match(returned[0].matches[0].match.text, /script.onload/);
         assert.equal(returned[1].error, "Script is outside the scan");
         assert.match(returned[2].match.text, /script.onload/);
@@ -452,7 +482,11 @@ async function select(page, name, value) {
           .getByText("script.onload", { exact: false })
           .waitFor();
         assert.equal(await filter.inputValue(), "");
-        assert.equal(toolTurns, 2);
+        assert.equal(toolTurns, api === "responses" ? 4 : 2);
+        if (api === "responses")
+          await aiResults
+            .getByText(/Search reached its investigation budget/)
+            .waitFor();
       } finally {
         await context.unroute(url);
         await ai.locator("summary").click();

@@ -11,7 +11,7 @@ const call = z.object({
   name: z.string().max(96),
   arguments: z.string().max(4096),
 });
-const responseOutput = z.array(z.looseObject({ type: z.string() })).max(32);
+const responseOutput = z.array(z.looseObject({ type: z.string() })).max(64);
 const response = z.object({
   status: z.string().optional(),
   output: responseOutput,
@@ -33,7 +33,7 @@ const chat = z.object({
                 function: call,
               }),
             )
-            .max(8)
+            .max(32)
             .optional(),
         }),
       }),
@@ -44,11 +44,24 @@ const responseCall = call.extend({ call_id: z.string().min(1).max(256) });
 const outputText = z.object({
   content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
 });
-const toolLimit = 8;
+type ToolBudget = {
+  calls: number;
+  rounds: number;
+  sourceBytes: number;
+  outputBytes: number;
+  explorationMs: number;
+};
+const finalInstruction =
+  "The investigation budget has ended. Answer now using the tool results already provided. State any limits in the evidence or coverage.";
 
 export async function requestAiTools(
   profile: AiProviderProfile,
-  task: { instructions: string; input: string; tools: Tool[] },
+  task: {
+    instructions: string;
+    input: string;
+    tools: Tool[];
+    budget: ToolBudget;
+  },
   execute: (
     name: string,
     args: string,
@@ -57,44 +70,55 @@ export async function requestAiTools(
   signal: AbortSignal,
 ) {
   const provider = await openProvider(profile, signal);
-  const { instructions, input, tools } = task;
+  const { instructions, input, tools, budget } = task;
   const history: Record<string, unknown>[] = [{ role: "user", content: input }];
   let calls = 0;
-  let pendingSource = 0;
-  let remainingSource = 24 * 1024;
+  let rounds = 0;
+  let remainingSource = budget.sourceBytes;
+  let remainingOutput = budget.outputBytes;
+  const explorationEnd = performance.now() + budget.explorationMs;
   const callIds = new Set<string>();
+  const completed = new Set<string>();
+  const encoder = new TextEncoder();
   for (;;) {
     signal.throwIfAborted();
-    if (pendingSource > remainingSource)
-      throw Error(
-        "AI Search reached its source-sharing limit. Try a narrower question.",
-      );
-    remainingSource -= pendingSource;
+    const final =
+      calls >= budget.calls ||
+      rounds >= budget.rounds ||
+      remainingOutput <= 0 ||
+      performance.now() >= explorationEnd;
+    const guidance = final
+      ? instructions + "\n" + finalInstruction
+      : instructions;
     const raw = await provider
       .send(
         provider.api === "responses"
           ? {
               ...provider.responses,
-              instructions,
+              instructions: guidance,
               input: history,
-              max_output_tokens: 2400,
+              max_output_tokens: final ? 4000 : 2800,
               store: false,
               ...(profile.settings.provider === "openai"
                 ? { include: ["reasoning.encrypted_content"] }
                 : {}),
-              tools: tools.map((tool) => ({
-                ...tool,
-                type: "function",
-                strict: true,
-              })),
+              ...(!final && {
+                tools: tools.map((tool) => ({
+                  ...tool,
+                  type: "function",
+                  strict: true,
+                })),
+              }),
             }
           : {
               ...provider.chat,
-              messages: [{ role: "system", content: instructions }, ...history],
-              tools: tools.map((tool) => ({
-                type: "function",
-                function: tool,
-              })),
+              messages: [{ role: "system", content: guidance }, ...history],
+              ...(!final && {
+                tools: tools.map((tool) => ({
+                  type: "function",
+                  function: tool,
+                })),
+              }),
             },
       )
       .catch((error: unknown) => {
@@ -152,25 +176,51 @@ export async function requestAiTools(
     if (!queued.length) {
       if (!text?.trim() || text.length > 16000)
         throw Error("The provider did not return usable AI Search results.");
-      return text.trim();
+      return { text: text.trim(), limited: final };
     }
-    if (calls + queued.length > toolLimit)
-      throw Error("AI Search reached its tool limit. Try a narrower question.");
-    calls += queued.length;
+    if (final)
+      throw Error(
+        "The provider requested tools after the final answer was requested.",
+      );
+    rounds++;
     for (const next of queued) {
       signal.throwIfAborted();
       if (callIds.has(next.id))
         throw Error("The provider repeated a tool call ID.");
       callIds.add(next.id);
-      const available = Math.max(0, remainingSource - pendingSource);
-      const answer = tools.some((tool) => tool.name === next.name)
-        ? await execute(next.name, next.arguments, available)
-        : { output: { error: "Unknown tool" } };
-      const bytes = answer.sourceBytes ?? 0;
-      if (bytes > available)
-        throw Error("AI Search reached its source-sharing limit.");
-      pendingSource += bytes;
-      const content = JSON.stringify(answer.output);
+      const key = JSON.stringify([next.name, next.arguments]);
+      let content = JSON.stringify({
+        error: "Investigation budget exhausted. Use prior tool results.",
+      });
+      if (
+        calls < budget.calls &&
+        remainingOutput > 0 &&
+        performance.now() < explorationEnd
+      ) {
+        calls++;
+        const answer = completed.has(key)
+          ? {
+              output: {
+                error: "This tool request already ran. Use the earlier result.",
+              },
+            }
+          : tools.some((tool) => tool.name === next.name)
+            ? await execute(
+                next.name,
+                next.arguments,
+                Math.min(remainingSource, remainingOutput),
+              )
+            : { output: { error: "Unknown tool" } };
+        const encoded = JSON.stringify(answer.output);
+        const outputBytes = encoder.encode(encoded).length;
+        const sourceBytes = answer.sourceBytes ?? 0;
+        if (outputBytes <= remainingOutput && sourceBytes <= remainingSource) {
+          content = encoded;
+          remainingOutput -= outputBytes;
+          remainingSource -= sourceBytes;
+          completed.add(key);
+        } else remainingOutput = 0;
+      }
       history.push(
         provider.api === "responses"
           ? { type: "function_call_output", call_id: next.id, output: content }
