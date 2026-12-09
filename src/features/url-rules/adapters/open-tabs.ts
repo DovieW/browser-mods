@@ -31,6 +31,7 @@ export async function allowUrlRuleNavigation(
   const url = httpUrl(source);
   return (
     !!rule?.enabled &&
+    !rule.linksOnly &&
     !!url &&
     nextNavigationStep([rule], url)?.href === destination &&
     (await chrome.permissions.contains({ origins: [originPattern(rule)] }))
@@ -48,6 +49,7 @@ export async function runOnOpenTabs(
     throw Error("Fix the redirect loop before running URL rules.");
   const rule = rules.find(({ id }) => id === ruleId);
   if (!rule?.enabled) throw Error("Enable the URL rule before running it.");
+  if (rule.linksOnly) throw Error("This rule runs when you follow a link.");
   const pattern = originPattern(rule);
   if (!(await api.permissions.contains({ origins: [pattern] })))
     throw Error("Allow site access before running this rule.");
@@ -80,7 +82,9 @@ export function registerUrlRuleActivations(api: BrowserPort) {
   async function onActivated(tabId: number, windowId: number) {
     const snapshot = (saved ??= loadUrlRules()
       .then((rules) => {
-        const optedIn = orderedRules(rules).filter((rule) => rule.onActivate);
+        const optedIn = orderedRules(rules).filter(
+          (rule) => rule.onActivate && !rule.linksOnly,
+        );
         return optedIn.length && cyclicRules(rules) ? [] : optedIn;
       })
       .catch((error: unknown) => {

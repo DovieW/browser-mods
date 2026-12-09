@@ -9,7 +9,7 @@ import { isOptionsSender } from "../../../platform/chrome/options-sender";
 import {
   cyclicRules,
   maxNavigationRules,
-  networkRule,
+  compileNavigationRule,
   normaliseRule,
   orderedRules,
   originPattern,
@@ -24,6 +24,7 @@ import {
   ownedRule,
   urlRulesKey,
 } from "./storage";
+import { applyPageUrlRules } from "./register-page-rules";
 import { registerUrlRuleActivations, runOnOpenTabs } from "./open-tabs";
 
 async function apply(rules: NavigationRule[]) {
@@ -35,18 +36,24 @@ async function apply(rules: NavigationRule[]) {
   const ordered = orderedRules(rules);
   const addRules = ordered.flatMap((rule, index) => {
     if (!grants.has(originPattern(rule))) return [];
-    const compiled = networkRule(
+    return compileNavigationRule(
       rule,
-      firstRuleId + index,
+      firstRuleId + index * 3,
       300 + ordered.length - index,
     );
-    return compiled ? [compiled] : [];
   });
-  if (!current.length && !addRules.length) return;
-  await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: current.map(({ id }) => id),
-    addRules,
-  });
+  if (current.length || addRules.length)
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: current.map(({ id }) => id),
+      addRules,
+    });
+  await applyPageUrlRules(
+    ordered.filter(
+      (rule) =>
+        (rule.kind === "title" || rule.linksOnly) &&
+        grants.has(originPattern(rule)),
+    ),
+  );
 }
 
 export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
@@ -76,7 +83,11 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
       throw Error("Enter a valid HTTP or HTTPS rule and check all fields.");
     if (!id && before.length >= maxNavigationRules)
       throw Error(`You can save up to ${maxNavigationRules} URL rules.`);
-    if (!networkRule(rule, firstRuleId, 1))
+    if (
+      rule.kind !== "title" &&
+      !rule.linksOnly &&
+      !compileNavigationRule(rule, firstRuleId, 3).length
+    )
       throw Error(
         "This exact address has none of the query parameters the rule removes.",
       );
@@ -102,6 +113,9 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
       await apply(next);
     } catch {
       await chrome.storage.local.set({ [urlRulesKey]: before });
+      await apply(before).catch(() => {
+        reconcile();
+      });
       throw Error(
         "Chrome could not apply the URL rules. Your previous rules were kept.",
       );

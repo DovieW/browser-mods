@@ -1,7 +1,7 @@
 import { CHATGPT_ORIGIN } from "../../../contracts/chatgpt-screenshot";
 import { activeKey, activityKey, activityOptions } from "./settings";
 
-const marker = "◌ ";
+import { setTitleDecoration } from "../../../platform/chrome/document-title";
 const slot = Symbol.for("dovies-browser-mods.chatgpt-activity");
 const composerForms =
   'form[data-chatgpt-composer], form[data-thread-find-composer="true"]';
@@ -72,7 +72,7 @@ export function startChatgptActivity() {
   const ancestors = new Set<Node>();
   let findOnUpdate = true;
   let remountTimer: number | undefined;
-  let owned: { original: string; marked: string } | undefined;
+  let marked = false;
   let enabled = false;
   let queued = false;
   let revision = 0;
@@ -105,9 +105,8 @@ export function startChatgptActivity() {
 
   function clearTitle() {
     cancelRemountTimer();
-    if (owned && document.title === owned.marked)
-      document.title = owned.original;
-    owned = undefined;
+    if (marked) setTitleDecoration({ responding: false });
+    marked = false;
   }
 
   function observeComposers() {
@@ -159,7 +158,7 @@ export function startChatgptActivity() {
     if (!enabled) return;
     if (findOnUpdate) observeComposers();
     if (!hasVisibleControl(composers, stop)) {
-      if (!owned) return;
+      if (!marked) return;
       if (afterRemountGrace || hasVisibleControl(composers, idle)) clearTitle();
       else
         remountTimer ??= window.setTimeout(() => {
@@ -168,10 +167,8 @@ export function startChatgptActivity() {
       return;
     }
     cancelRemountTimer();
-    if (owned?.marked === document.title || document.title.startsWith(marker))
-      return;
-    owned = { original: document.title, marked: marker + document.title };
-    document.title = owned.marked;
+    marked = true;
+    setTitleDecoration({ responding: true });
   }
 
   function schedule() {

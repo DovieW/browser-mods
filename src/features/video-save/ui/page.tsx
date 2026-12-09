@@ -125,7 +125,7 @@ export function SaveVideoPage({ token }: { token: string }) {
             </fieldset>
           )}
           <label className="field">
-            Video or HLS playlist URL
+            Video, HLS or DASH URL
             <Input
               type="url"
               value={draft}
@@ -136,7 +136,9 @@ export function SaveVideoPage({ token }: { token: string }) {
             />
           </label>
           {draft && !video && (
-            <p className="muted">Enter a direct video file or .m3u8 address.</p>
+            <p className="muted">
+              Enter a direct video file, .m3u8 playlist, or .mpd manifest.
+            </p>
           )}
           {video && (
             <div className="settings-actions">
@@ -153,7 +155,7 @@ export function SaveVideoPage({ token }: { token: string }) {
                   Save video file
                 </button>
               )}
-              {video.kind === "hls" && !stream && (
+              {video.kind !== "file" && !stream && (
                 <button
                   disabled={!!work}
                   onClick={() => {
@@ -184,7 +186,7 @@ export function SaveVideoPage({ token }: { token: string }) {
                   Save {stream.extension === "ts" ? "MPEG-TS" : "MP4"}
                 </button>
               )}
-              {work && video.kind === "hls" && (
+              {work && video.kind !== "file" && (
                 <button onClick={() => task.current?.abort()}>Cancel</button>
               )}
             </div>

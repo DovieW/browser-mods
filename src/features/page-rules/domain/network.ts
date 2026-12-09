@@ -46,7 +46,12 @@ export function pageNetworkRules(rules: PageRule[], blockedPage: string) {
           },
         ];
       }
-      if (rule.action === "hide-element") return [];
+      if (
+        rule.action === "hide-element" ||
+        rule.action === "dark-element" ||
+        rule.action === "protect-shortcut"
+      )
+        return [];
       const condition: chrome.declarativeNetRequest.RuleCondition = {
         resourceTypes: ["main_frame"],
         regexFilter: scopeRegex(rule) + (rule.scope === "exact" ? "$" : ""),

@@ -187,8 +187,9 @@ const settingsCatalog = {
     search: [
       [
         "page-rules",
-        "Site blocker, block images, external scripts and element rules",
+        "Site blocker, block images, external scripts, element rules and shortcut protection",
       ],
+      ["dark-element-picker", "Pick an element to darken"],
     ],
   },
   "Copy root domain": {

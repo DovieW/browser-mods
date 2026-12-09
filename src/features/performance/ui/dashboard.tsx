@@ -17,6 +17,7 @@ import {
   type InventoryTab,
 } from "../adapters/dashboard";
 import { eventTotals, mergeSamples, percent } from "../domain/history";
+import { ExtensionComparison } from "./comparison";
 import { Graph, colors, type Trace } from "./graph";
 import { Profiler } from "./profiler";
 import { RecorderControls } from "./recorder";
@@ -778,6 +779,7 @@ function Dashboard() {
           run(() => port.focus(id));
         }}
       />
+      <ExtensionComparison samples={samples} profile={config?.profile} />
       <Profiler
         profile={config?.profile}
         seconds={config?.seconds ?? 30}

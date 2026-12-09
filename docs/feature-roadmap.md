@@ -80,13 +80,19 @@ The OpenAI key belongs to the desktop helper. The initial sources are playback a
 
 **Implemented in 0.9.0** under **URL rules**. Match an exact address, a URL prefix, or a domain with optional subdomains. Preview and toggle each rule. More specific scopes take precedence, and rules that can loop are rejected.
 
-Investigate per-rule trigger filters for link clicks, address-bar navigation, bookmarks, history, reloads and site redirects where Chrome can distinguish them reliably.
+**0.12.9** adds **On same-site links only** on Chrome 135+. Broader trigger filters require a reliable signal before navigation. [Decision and browser checks](decisions/2026-12-08-roadmap-rules-and-media.md)
 
 ### Automatic URL stripping
 
 **Implemented in 0.9.0** under **URL rules**. Remove named query parameters or the entire query from matching navigations. Rules support scope, domain exceptions and a local preview. Named rules can keep specific parameters.
 
-Revisit parameter-name prefixes, fragment and path stripping, and the trigger filters proposed for redirects.
+**0.12.9** adds parameter-name prefixes. Fragment and path stripping are follow-ups.
+
+### Rewrite tab titles by URL
+
+**Implemented in 0.12.9** as **Add tab title rule** in **URL rules**. Set a custom title for tabs that match an exact URL, path prefix, or domain. Reuse rule exceptions, precedence, and preview so you can see the resulting title before enabling the rule. For example, label a work portal tab “Work RDP.”
+
+Verify that the title stays applied when a matching site updates it, restores the page's title when the tab stops matching or the rule is disabled, and works alongside the ChatGPT responding indicator.
 
 ### Pin tabs by address
 
@@ -98,7 +104,7 @@ exclusions. [Pin rules decision](decisions/2026-12-02-pin-rules.md)
 
 **Implemented for ordinary links in 0.9.0** under [Link opening rules](ui-interaction.md). Enable it globally or for selected source sites. Explicit Chrome gestures and matching link-opening rules take precedence.
 
-Investigate behavior for tabs opened by page scripts. Verify focus and sign-in and payment windows before extending the scope.
+The browser test showed tabs opened by scripts can already be active when the extension receives the navigation target. [Probe and remaining Chrome API limitation](decisions/2026-12-08-roadmap-rules-and-media.md#browser-checks-and-boundaries)
 
 ### Block injected scripts and content on selected pages
 
@@ -124,7 +130,7 @@ Share the scope validator, matching logic, preview, and editor controls. Keep re
 
 ### Shortcut stealer blocker
 
-Choose which keyboard shortcuts to protect on a site when the page intercepts them. Start by reproducing the conflict in Google Messages. Save the protected key combinations using the shared site and page scopes, and let the user disable the rule when they want the site's shortcuts back.
+**0.12.9** adds **Protect a shortcut** in Page rules. The packaged fixture reproduces an early window keydown listener. The live Google Messages conflict still needs site-specific verification. Save the protected key combinations using the shared site and page scopes, and let the user disable the rule when they want the site's shortcuts back.
 
 Verify which browser and extension shortcuts can be restored after a page intercepts them. Check that protecting one combination preserves normal typing, text editing, and unrelated shortcuts.
 
@@ -140,7 +146,7 @@ For an unfamiliar bright site, optionally enable **Find dark mode with AI** in t
 
 ### Paint a selected page element dark
 
-Pick a bright panel or other element directly on the page, preview a dark background with readable text, and save the change as a page rule. Use the shared rule scopes so the style can return on refresh and future visits to the chosen page, path, or site. Let the user edit, disable, or remove the rule in **Page rules**.
+**0.12.9** adds **Pick an element to darken** in Page rules. Click a bright panel to preview its colors and confirm the selection before saving the rule. Use the shared rule scopes so the style can return on refresh and future visits to the chosen page, path, or site. Let the user edit, disable, or remove the rule in **Page rules**.
 
 ### Detect WebMCP tools on a page
 
@@ -154,7 +160,7 @@ Show an on-page alert in the active tab when Browser Mods detects a Chrome perfo
 
 Use the Performance page to inspect CPU, memory, background activity, and page responsiveness. Explore opt-in alerts for sustained resource use or unusually frequent activity, with configurable thresholds and cooldowns. Include the measured signal and time window. Measure the monitoring overhead before enabling ongoing collection.
 
-Per-extension profiling is one diagnostic option. Explore a timeline of activity that can be reliably attributed to an installed extension and compare a repeatable browsing task with that extension enabled and disabled.
+**0.12.9** adds a comparison of two repeatable browsing runs with an extension enabled and disabled. It uses Chrome-wide resource measurements and the tab profiler. A timeline that attributes activity to individual extensions remains a separate diagnostic question.
 
 ### Full image clipboard and large-page PDF
 
@@ -216,11 +222,13 @@ The 0.9.0 probe crashed Chromium while discarding a loading tab. The current que
 
 **Implemented for open groups in 0.9.0** with **Find tab groups** in the command palette. Fuzzy search covers open windows. Jump to a group, open a tab in it, or review flags for matching names and shared tab addresses.
 
-Revisit what Chrome exposes for saved groups that are closed or synced from another device, including whether the palette can list and reopen them. [Chrome tab groups API](https://developer.chrome.com/docs/extensions/reference/api/tabGroups#method-query) · [Chrome group assignment](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-group)
+The Chromium 153 probe and API review found no closed saved group identity that an extension can reopen. Revisit this when Chrome exposes its saved or synced group registry. [Chrome tab groups API](https://developer.chrome.com/docs/extensions/reference/api/tabGroups#method-query) · [Chrome group assignment](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-group)
 
 ### Separate sign-ins for tabs on the same site
 
 Research whether two tabs in one Chrome window can stay signed in to different accounts in the same web app. Check what Browser Mods can isolate, look for existing tools that handle account separation, and compare separate Chrome profiles as a fallback.
+
+The local two-account probe found that Chrome tabs in one profile shared cookies and local storage. Separate browser contexts preserved both sessions. [Findings and options](decisions/2026-12-08-roadmap-rules-and-media.md#browser-checks-and-boundaries)
 
 Test with two accounts in the same app. Verify that cookies and other site data stay separate through reloads and single sign-on redirects, and that signing out in one tab leaves the other signed in. Check whether a link opened from an isolated tab can inherit its session. Record the setup and permissions each viable approach requires.
 
@@ -259,7 +267,7 @@ Sources: [management and gesture requirements](https://developer.chrome.com/docs
 
 ### One usable video file
 
-Enable **Video saving** in Options for **Save video…** in the right-click menu. Direct files and finished, unencrypted HLS save to a single file. Mediabunny combines supported separate audio and video renditions into MP4. DASH remains on the roadmap.
+Enable **Video saving** in Options for **Save video…** in the right-click menu. Direct files and finished, unencrypted HLS save to a single file. Mediabunny combines supported separate audio and video renditions into MP4. **0.12.9** adds single-period static DASH with separate unencrypted fragmented MP4 audio and video and a supported segment timeline.
 
 Start with a source-discovery and output feasibility slice before building a downloader UI. A direct file may already be the desired artifact. HLS/DASH may need segment fetching, separate audio/video track selection, timestamp handling and remuxing into one container. Preserve the original quality by preferring remuxing over re-encoding; do not force MP4 when a suitable source/container combination can avoid costly transcoding.
 

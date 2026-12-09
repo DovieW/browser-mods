@@ -20,6 +20,8 @@ export const pageActions = {
   "allow-images": "Allow images",
   "block-script": "Block an external script",
   "hide-element": "Hide an element",
+  "dark-element": "Darken an element",
+  "protect-shortcut": "Protect a shortcut",
 } as const;
 
 const ruleSchema = z.object({
@@ -32,6 +34,8 @@ const ruleSchema = z.object({
     "allow-images",
     "block-script",
     "hide-element",
+    "dark-element",
+    "protect-shortcut",
   ]),
   name: z.string().check(z.maxLength(120)),
   detail: z.string().check(z.maxLength(1024)),
@@ -55,8 +59,17 @@ export function validatePageRule(value: unknown): PageDraft | undefined {
     const script = httpUrl(detail);
     if (!script || detail.includes("#")) return;
     detail = script.href;
-  } else if (rule.action === "hide-element") {
-    if (!detail || /[{}@;\\<>]|\/\*/.test(detail)) return;
+  } else if (rule.action === "protect-shortcut") {
+    detail = detail.toLowerCase().replace(/\s+/g, "");
+    if (
+      !/^(?=.*(?:ctrl|alt|meta)\+)(?:ctrl\+)?(?:alt\+)?(?:shift\+)?(?:meta\+)?(?:[a-z0-9]|f(?:[1-9]|1[0-2]))$/.test(
+        detail,
+      ) ||
+      rule.scope === "any"
+    )
+      return;
+  } else if (rule.action === "hide-element" || rule.action === "dark-element") {
+    if (!detail || /[{}@;\\<]|\/\*/.test(detail)) return;
   } else if (rule.action !== "block-site") {
     detail = "";
   }
@@ -122,5 +135,10 @@ export function isStyleRelevant(rule: PageRule, page: URL) {
 }
 
 export function needsPageStyle(rule: PageRule) {
-  return rule.action === "hide-images" || rule.action === "hide-element";
+  return (
+    rule.action === "hide-images" ||
+    rule.action === "hide-element" ||
+    rule.action === "dark-element" ||
+    rule.action === "protect-shortcut"
+  );
 }

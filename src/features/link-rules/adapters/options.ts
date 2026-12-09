@@ -118,6 +118,7 @@ export async function previewLinkRules(
     const { mode, placement, pin, group } = choice;
     return {
       behavior: modes[mode],
+      opensInCurrentTab: mode === "current",
       detail:
         mode === "current"
           ? undefined
@@ -128,6 +129,7 @@ export async function previewLinkRules(
     };
   }
   return {
+    opensInCurrentTab: gesture === "link",
     behavior: backgroundActive
       ? "New tab in the background"
       : gesture === "new-tab"

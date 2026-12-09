@@ -8,9 +8,10 @@ import {
 } from "../domain/rules";
 
 export const urlRulesKey = "mods.urlRules.v1";
+export const activePageUrlRulesKey = "mods.urlRules.activePage.v1";
 export const firstRuleId = 31001;
 export const ownedRule = (id: number) =>
-  id >= firstRuleId && id < firstRuleId + maxEffectiveRules;
+  id >= firstRuleId && id < firstRuleId + 3 * maxEffectiveRules;
 
 export async function loadUrlRules(edit?: string) {
   const stored = await readSettings("local", urlRulesKey, edit);

@@ -312,6 +312,30 @@ const { chromium } = require("playwright");
     }
 
     await dashboard
+      .getByText("Compare Chrome with an extension on and off", { exact: true })
+      .click();
+    for (const state of ["on", "off"]) {
+      await dashboard
+        .getByRole("button", { name: `Start with extension ${state}` })
+        .click();
+      await dashboard.getByRole("button", { name: "Finish run" }).click();
+      await dashboard
+        .getByRole("columnheader", { name: `Extension ${state}` })
+        .waitFor();
+    }
+    if (process.env.MODS_ROADMAP_SCREENSHOTS) {
+      await fs.mkdir(process.env.MODS_ROADMAP_SCREENSHOTS, { recursive: true });
+      await dashboard
+        .locator("details")
+        .filter({ hasText: "Compare Chrome with an extension on and off" })
+        .screenshot({
+          path: path.join(
+            process.env.MODS_ROADMAP_SCREENSHOTS,
+            "performance-comparison.png",
+          ),
+        });
+    }
+    await dashboard
       .getByRole("searchbox", { name: "Filter open tabs" })
       .fill("Profiler fixture");
     await dashboard.getByRole("button", { name: "Profiler fixture" }).waitFor();

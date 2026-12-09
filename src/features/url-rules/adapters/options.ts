@@ -48,10 +48,29 @@ export async function readUrlRulePreview() {
   const rules = await loadUrlRules();
   const grants = await allowedPatterns(rules);
   const ordered = orderedRules(rules);
-  const active = ordered.filter((rule) => grants.has(originPattern(rule)));
-  const missing = ordered.filter((rule) => !grants.has(originPattern(rule)));
+  const active = ordered.filter(
+    (rule) => !rule.linksOnly && grants.has(originPattern(rule)),
+  );
+  const missing = ordered.filter(
+    (rule) => !rule.linksOnly && !grants.has(originPattern(rule)),
+  );
   return {
     maxHops: maxPreviewHops,
+    sameSiteLink(url: URL) {
+      const linkRules = ordered.filter((rule) => rule.linksOnly);
+      const step = nextNavigationStep(
+        linkRules.filter((rule) => grants.has(originPattern(rule))),
+        url,
+      );
+      const ungranted = nextNavigationStep(
+        linkRules.filter((rule) => !grants.has(originPattern(rule))),
+        url,
+      );
+      return {
+        step: step && { label: "Rewrite same-site link", href: step.href },
+        missing: ungranted?.rule.source,
+      };
+    },
     next(url: URL) {
       const step = nextNavigationStep(active, url);
       const ungranted = nextNavigationStep(missing, url);

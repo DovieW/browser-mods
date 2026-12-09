@@ -11,10 +11,15 @@ export function videoAddress(value: string) {
     return;
   url.hash = "";
   const suffix = url.pathname.split(".").at(-1)?.toLowerCase();
-  if (suffix === "m3u8" || (suffix && formats.has(suffix)))
+  if (suffix === "mpd" || suffix === "m3u8" || (suffix && formats.has(suffix)))
     return {
       url,
-      kind: suffix === "m3u8" ? ("hls" as const) : ("file" as const),
+      kind:
+        suffix === "mpd"
+          ? ("dash" as const)
+          : suffix === "m3u8"
+            ? ("hls" as const)
+            : ("file" as const),
       suffix,
     };
 }

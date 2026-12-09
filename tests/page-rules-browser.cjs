@@ -95,6 +95,16 @@ async function select(page, name, value) {
         </script>`
       : "";
     response.end(`<title>Rule fixture</title>
+      ${
+        request.url.startsWith("/shortcut-protection")
+          ? `<script>
+        window.addEventListener("keydown", event => {
+          if (event.ctrlKey && event.shiftKey && /^[a-z]$/i.test(event.key))
+            document.body.dataset.intercepted = event.key.toLowerCase();
+        }, true);
+      </script>`
+          : ""
+      }
       <a href="/closed">Blocked navigation</a>
       <div class="ad">Sponsored</div>
       <img id="image" src="${origin}/pic-inline?${key}">
@@ -648,6 +658,65 @@ async function select(page, name, value) {
       .filter({ hasText: "The original tab changed or closed" })
       .waitFor();
     await rule.getByRole("button", { name: "Turn on" }).waitFor();
+    await source.goto(base + "/script-picker");
+    await inspector
+      .getByRole("button", { name: "Pick an element to darken" })
+      .click();
+    await source
+      .getByText("Click a panel to preview dark colors.", { exact: false })
+      .waitFor();
+    await source.locator(".ad").click();
+    assert.equal(
+      await source
+        .locator(".ad")
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+      "rgb(23, 27, 35)",
+    );
+    if (folder)
+      await source.screenshot({
+        path: path.join(folder, "dark-element-preview.png"),
+      });
+    await source.getByRole("button", { name: "Use this element" }).click();
+    await inspector
+      .getByRole("button", { name: "Save rule", exact: true })
+      .click();
+    await inspector.getByText("Page rule saved.").waitFor();
+    await source.reload();
+    await source.waitForFunction(
+      () =>
+        getComputedStyle(document.querySelector(".ad")).backgroundColor ===
+        "rgb(23, 27, 35)",
+    );
+    await inspector
+      .getByRole("button", { name: "Add rule", exact: true })
+      .click();
+    await select(inspector, "Rule action", "Protect a shortcut");
+    await inspector.getByLabel("Rule name").fill("Keep Ctrl+Shift+K");
+    await select(inspector, "Page rule match type", "Domain");
+    await inspector.getByLabel("Matching domain").fill("127.0.0.1");
+    await inspector.getByLabel("Key combination").fill("Ctrl+Shift+K");
+    await inspector
+      .getByRole("button", { name: "Save rule", exact: true })
+      .click();
+    await inspector.getByText("Page rule saved.").waitFor();
+    await source.goto(base + "/shortcut-protection");
+    await source.evaluate(() => {
+      const input = document.createElement("input");
+      document.body.append(input);
+      input.focus();
+    });
+    await source.keyboard.press("Control+Shift+K");
+    assert.equal(
+      await source.locator("body").getAttribute("data-intercepted"),
+      null,
+    );
+    await source.keyboard.press("Control+Shift+L");
+    assert.equal(
+      await source.locator("body").getAttribute("data-intercepted"),
+      "l",
+    );
+    await source.keyboard.type("normal");
+    assert.equal(await source.locator("input").inputValue(), "normal");
     console.log(
       "Page rules preserve exceptions and existing CSP. The toolbar lists external scripts and blocks one exact URL on the selected site after reload.",
     );

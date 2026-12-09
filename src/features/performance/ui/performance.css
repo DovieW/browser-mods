@@ -275,3 +275,28 @@
     min-width: 480px;
   }
 }
+
+.perf-comparison > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.perf-comparison table {
+  width: 100%;
+  max-width: 42rem;
+  margin-block: 12px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.perf-comparison th,
+.perf-comparison td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--workspace-border);
+  text-align: start;
+}
+
+.perf-comparison td {
+  white-space: nowrap;
+}

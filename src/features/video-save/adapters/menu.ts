@@ -51,7 +51,7 @@ export function registerVideoSave() {
                   .map(({ src }) => src),
               ]),
               ...entries
-                .filter(({ name }) => /\.m3u8(?:[?#]|$)/i.test(name))
+                .filter(({ name }) => /\.(?:m3u8|mpd)(?:[?#]|$)/i.test(name))
                 .map(({ name }) => name),
             ],
           };

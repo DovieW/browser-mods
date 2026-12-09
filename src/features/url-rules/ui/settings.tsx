@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
+import { httpUrl } from "../../../core/rules/scope";
 import { Checkbox } from "../../../ui/checkbox";
 import { RuleScopeFields } from "../../../ui/rule-scope-fields";
 import { Input } from "../../../ui/input";
 import { Select } from "../../../ui/select";
 import { urlRulesOptions as port } from "../adapters/options";
 import {
+  matchingTitle,
+  nextNavigationStep,
+  orderedRules,
   normaliseRule,
   originPattern,
   previewNavigation,
@@ -17,20 +21,23 @@ import {
 } from "../domain/rules";
 
 type Draft = {
-  kind: "redirect" | "strip";
+  kind: "redirect" | "strip" | "title";
+  title: string;
   scope: UrlScope;
   source: string;
   subdomains: boolean;
   exceptions: string;
   destination: string;
-  query: "names" | "all";
+  query: "names" | "prefixes" | "all";
   names: string;
   keep: string;
   enabled: boolean;
   onActivate: boolean;
+  linksOnly: boolean;
 };
 const empty: Draft = {
   kind: "redirect",
+  title: "",
   scope: "prefix",
   source: "",
   subdomains: false,
@@ -41,6 +48,7 @@ const empty: Draft = {
   keep: "",
   enabled: true,
   onActivate: false,
+  linksOnly: false,
 };
 const tokens = (text: string) => text.split(/[\s,]+/).filter(Boolean);
 
@@ -52,6 +60,7 @@ function asDraft(rule: NavigationRule): Draft {
     names: rule.kind === "strip" ? rule.names.join(", ") : "",
     keep: rule.kind === "strip" ? rule.keep.join(", ") : "",
     onActivate: rule.onActivate === true,
+    linksOnly: rule.linksOnly === true,
   };
 }
 
@@ -60,7 +69,7 @@ function validate(draft: Draft) {
     ...draft,
     exceptions: tokens(draft.exceptions),
     names: tokens(draft.names),
-    keep: tokens(draft.keep),
+    keep: draft.query === "prefixes" ? [] : tokens(draft.keep),
   });
 }
 
@@ -84,7 +93,13 @@ export function UrlRulesSettings() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [sample, setSample] = useState("");
-  const [preview, setPreview] = useState<{ before: string; after: string }>();
+  const [sampleFromLink, setSampleFromLink] = useState(false);
+  const linkTriggerAvailable = "sourceElement" in NavigateEvent.prototype;
+  const [preview, setPreview] = useState<{
+    before: string;
+    after: string;
+    title?: string | undefined;
+  }>();
   useEffect(() => {
     let mounted = true;
     void port.read().then(
@@ -162,12 +177,18 @@ export function UrlRulesSettings() {
       }
       rules = putNavigationRule(rules, rule, draftId);
     }
-    const result = previewNavigation(
-      rules.filter(
-        (rule) => rule.id === draftId || state?.grants.has(originPattern(rule)),
-      ),
-      sample,
+    const available = rules.filter(
+      (rule) => rule.id === draftId || state?.grants.has(originPattern(rule)),
     );
+    const sampleUrl = httpUrl(sample.trim());
+    const linkStep =
+      sampleFromLink && sampleUrl
+        ? nextNavigationStep(
+            orderedRules(available).filter((rule) => rule.linksOnly),
+            sampleUrl,
+          )
+        : undefined;
+    const result = previewNavigation(available, linkStep?.href ?? sample);
     if (!result || result.loop) {
       setError(
         result?.loop
@@ -176,12 +197,17 @@ export function UrlRulesSettings() {
       );
       return;
     }
-    setPreview({ before: sample.trim(), after: result.href });
+    const address = httpUrl(result.href);
+    setPreview({
+      before: sample.trim(),
+      after: result.href,
+      title: address && matchingTitle(available, address),
+    });
   }
 
   const draft = editor?.draft;
   const scopeOptions = Object.entries(scopes).filter(
-    ([key]) => key !== "any" || draft?.kind === "strip",
+    ([key]) => key !== "any" || (draft?.kind === "strip" && !draft.linksOnly),
   );
   return (
     <section
@@ -191,8 +217,8 @@ export function UrlRulesSettings() {
       tabIndex={-1}
     >
       <p>
-        Redirect matching site addresses or remove query parameters when a page
-        opens. Each rule runs after you grant access to its site.
+        Redirect matching addresses, remove query parameters, or rename tabs
+        when a page opens. Each rule runs after you grant access to its site.
       </p>
       <p id="url-rule-open-tab-help" className="muted">
         Running a rule on a loaded tab opens the updated address in that tab.
@@ -219,11 +245,24 @@ export function UrlRulesSettings() {
         >
           Add query cleanup
         </button>
+        <button
+          type="button"
+          disabled={busy || !state}
+          onClick={() => {
+            edit({ id: null, draft: { ...empty, kind: "title" } });
+          }}
+        >
+          Add tab title rule
+        </button>
       </div>
       {editor && draft && (
         <form
           aria-label={
-            draft.kind === "redirect" ? "Redirect rule" : "Query cleanup rule"
+            draft.kind === "title"
+              ? "Tab title rule"
+              : draft.kind === "redirect"
+                ? "Redirect rule"
+                : "Query cleanup rule"
           }
           onSubmit={(event) => {
             event.preventDefault();
@@ -243,7 +282,11 @@ export function UrlRulesSettings() {
           <fieldset disabled={busy}>
             <legend>
               {editor.id ? "Edit" : "New"}{" "}
-              {draft.kind === "redirect" ? "redirect" : "query cleanup"}
+              {draft.kind === "title"
+                ? "tab title rule"
+                : draft.kind === "redirect"
+                  ? "redirect"
+                  : "query cleanup"}
             </legend>
             <RuleScopeFields
               typeLabel="URL rule match type"
@@ -268,7 +311,19 @@ export function UrlRulesSettings() {
                 setPreview(undefined);
               }}
             />
-            {draft.kind === "redirect" ? (
+            {draft.kind === "title" ? (
+              <label className="field">
+                Tab title
+                <Input
+                  required
+                  maxLength={240}
+                  value={draft.title}
+                  onChange={(event) => {
+                    field("title", event.currentTarget.value);
+                  }}
+                />
+              </label>
+            ) : draft.kind === "redirect" ? (
               <label className="field">
                 Destination URL
                 <Input
@@ -291,38 +346,52 @@ export function UrlRulesSettings() {
                     value={draft.query}
                     options={[
                       ["names", "Named parameters"],
+                      ["prefixes", "Parameter prefixes"],
                       ["all", "Entire query string"],
                     ]}
                     disabled={busy}
                     onValueChange={(value) => {
-                      field("query", value === "all" ? "all" : "names");
+                      if (
+                        value === "names" ||
+                        value === "prefixes" ||
+                        value === "all"
+                      )
+                        field("query", value);
                     }}
                   />
                 </label>
-                {draft.query === "names" && (
+                {draft.query !== "all" && (
                   <>
                     <label className="field">
-                      Parameter names to remove
+                      {draft.query === "prefixes"
+                        ? "Parameter prefixes to remove"
+                        : "Parameter names to remove"}
                       <Input
                         name="parameters"
                         required
-                        placeholder="utm_source, utm_campaign"
+                        placeholder={
+                          draft.query === "prefixes"
+                            ? "utm_, tracking_"
+                            : "utm_source, utm_campaign"
+                        }
                         value={draft.names}
                         onChange={(event) => {
                           field("names", event.target.value);
                         }}
                       />
                     </label>
-                    <label className="field">
-                      Parameter names to keep
-                      <Input
-                        name="keep"
-                        value={draft.keep}
-                        onChange={(event) => {
-                          field("keep", event.target.value);
-                        }}
-                      />
-                    </label>
+                    {draft.query === "names" && (
+                      <label className="field">
+                        Parameter names to keep
+                        <Input
+                          name="keep"
+                          value={draft.keep}
+                          onChange={(event) => {
+                            field("keep", event.target.value);
+                          }}
+                        />
+                      </label>
+                    )}
                   </>
                 )}
               </>
@@ -337,17 +406,56 @@ export function UrlRulesSettings() {
               />
               Enable this rule
             </label>
-            <label className="check">
-              <Checkbox
-                aria-describedby="url-rule-open-tab-help"
-                disabled={busy}
-                checked={draft.onActivate}
-                onCheckedChange={(value) => {
-                  field("onActivate", value === true);
-                }}
-              />
-              Also run when a loaded tab becomes active
-            </label>
+            {draft.kind !== "title" && (
+              <label className="field">
+                Run this rule
+                <Select
+                  aria-label="Run this rule"
+                  value={draft.linksOnly ? "link" : "navigation"}
+                  options={[
+                    ["navigation", "On navigation"],
+                    ["link", "On same-site links only"],
+                  ]}
+                  onValueChange={(value) => {
+                    setEditor(
+                      (current) =>
+                        current && {
+                          ...current,
+                          draft: {
+                            ...current.draft,
+                            linksOnly: value === "link",
+                            scope:
+                              value === "link" && current.draft.scope === "any"
+                                ? "domain"
+                                : current.draft.scope,
+                          },
+                        },
+                    );
+                    setPreview(undefined);
+                  }}
+                />
+                {draft.linksOnly && (
+                  <small className="muted">
+                    {linkTriggerAvailable
+                      ? "Applies to ordinary links that open in the same tab from a page on the same site."
+                      : "This trigger requires Chrome 135 or later."}
+                  </small>
+                )}
+              </label>
+            )}
+            {draft.kind !== "title" && !draft.linksOnly && (
+              <label className="check">
+                <Checkbox
+                  aria-describedby="url-rule-open-tab-help"
+                  disabled={busy}
+                  checked={draft.onActivate}
+                  onCheckedChange={(value) => {
+                    field("onActivate", value === true);
+                  }}
+                />
+                Also run when a loaded tab becomes active
+              </label>
+            )}
             <div className="settings-actions">
               <button type="submit">Save URL rule</button>
               <button
@@ -383,6 +491,16 @@ export function UrlRulesSettings() {
             }}
           />
         </label>
+        <label className="check">
+          <Checkbox
+            checked={sampleFromLink}
+            onCheckedChange={(value) => {
+              setSampleFromLink(value === true);
+              setPreview(undefined);
+            }}
+          />
+          Preview a click from the same site
+        </label>
         <button type="submit">Preview URL result</button>
       </form>
       {preview && (
@@ -391,6 +509,12 @@ export function UrlRulesSettings() {
           <dd>{preview.before}</dd>
           <dt>After</dt>
           <dd>{preview.after}</dd>
+          {preview.title && (
+            <>
+              <dt>Tab title</dt>
+              <dd>{preview.title}</dd>
+            </>
+          )}
         </dl>
       )}
       {error && <p role="alert">{error}</p>}
@@ -407,24 +531,32 @@ export function UrlRulesSettings() {
               <span>
                 <strong>{label}</strong>
                 <small>
-                  {rule.kind === "redirect"
-                    ? `Redirect to ${rule.destination}`
-                    : rule.query === "all"
-                      ? "Remove the entire query"
-                      : `Remove ${rule.names.filter((name) => !rule.keep.includes(name)).join(", ")}`}
+                  {rule.kind === "title"
+                    ? `Tab title: ${rule.title}`
+                    : rule.kind === "redirect"
+                      ? `Redirect to ${rule.destination}`
+                      : rule.query === "all"
+                        ? "Remove the entire query"
+                        : rule.query === "prefixes"
+                          ? `Remove parameters starting with ${rule.names.join(", ")}`
+                          : `Remove ${rule.names.filter((name) => !rule.keep.includes(name)).join(", ")}`}
                 </small>
                 <small>
                   {active
-                    ? rule.onActivate
-                      ? "On navigation and tab activation"
-                      : "On navigation"
+                    ? rule.linksOnly
+                      ? linkTriggerAvailable
+                        ? "On same-site links only"
+                        : "Requires Chrome 135"
+                      : rule.onActivate
+                        ? "On navigation and tab activation"
+                        : "On navigation"
                     : rule.enabled
                       ? "Site access needed"
                       : "Disabled"}
                 </small>
               </span>
               <div className="settings-actions">
-                {active && (
+                {active && rule.kind !== "title" && !rule.linksOnly && (
                   <button
                     type="button"
                     disabled={busy}

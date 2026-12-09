@@ -52,6 +52,10 @@ For a new tab, each rule also sets placement, pinning, and grouping. Use the slo
 
 **Features → Rules → Test a URL** previews the saved link, URL, and Page rules together. Choose how the navigation starts and supply a source address for a link. The preview follows redirects and query cleanup to the destination, including site blocks along the way. Enter a script URL to test it as a resource of the destination page. The preview identifies effects that need another page load and matching rules that need access. It uses the current grants and models ordinary HTTP(S) GET navigation. Server responses and site click handlers are outside the preview. The three editors are available from the same screen.
 
+**Features → URL rules → Add tab title rule** replaces a matching page's title and restores the site's latest title when the rule no longer matches. Open the URL preview to check the label. **Add query cleanup → Parameter prefixes** removes matching query keys. **On same-site links only** applies a redirect or cleanup from an ordinary link in the current tab on Chrome 135 or later. Preview that trigger with **Preview a click from the same site**.
+
+Open **Page rules** from the extension on a website, then choose **Pick an element to darken**. Click the panel and accept the preview to fill the rule editor. Save the rule and reload the site to see the selected style persist. **Protect a shortcut** is a Page rules action for specified key combinations that a site intercepts. Use a shortcut with Ctrl, Alt, or Meta and a letter, digit, or function key.
+
 **Features → Pin rules** pins matching tabs by domain or URL. Each saved
 rule offers **Run on open tabs** in the same browsing mode. Pinning on
 navigation starts enabled, and pinning when switching to an already loaded

@@ -66,6 +66,8 @@ async function capture(page, name) {
     }
     response.end(`<title>${url.pathname.slice(1) || "fixture"}</title>
       <a href="/opened" target="_blank">Open another tab</a>
+      <a href="/link-before">Same-site link</a>
+      <a href="/link-before" referrerpolicy="no-referrer">Privacy-sensitive link</a>
       <p id="term">alpha</p><p>alpha Alpha alphabet</p>`);
   });
   let context;
@@ -147,6 +149,87 @@ async function capture(page, name) {
         /selection-highlight|chatgpt-activity|link-opening-rules/.test(id),
       ),
     );
+    const titled = await context.newPage();
+    await titled.goto(base + "/renamed");
+    await routeOptions("URL rules");
+    await options.getByRole("button", { name: "Add tab title rule" }).click();
+    await options.getByLabel("Matching URL").fill(base + "/renamed");
+    await options.getByLabel("Tab title", { exact: true }).fill("Work portal");
+    await options.getByLabel("Example URL").fill(base + "/renamed");
+    await options.getByRole("button", { name: "Preview URL result" }).click();
+    await options.locator("dd").getByText("Work portal").waitFor();
+    await options.getByRole("button", { name: "Save URL rule" }).click();
+    await titled.waitForFunction(() => document.title === "Work portal");
+    await titled.evaluate(() => {
+      document.title = "Site updated";
+    });
+    await titled.waitForFunction(() => document.title === "Work portal");
+    await options
+      .getByRole("button", {
+        name: "Disable " + base + "/renamed",
+        exact: true,
+      })
+      .click();
+    await titled.waitForFunction(() => document.title === "Site updated");
+    await options
+      .getByRole("button", { name: "Remove " + base + "/renamed", exact: true })
+      .click();
+    await titled.close();
+
+    await options.getByRole("button", { name: "Add query cleanup" }).click();
+    await select(options, "URL rule match type", "URL prefix");
+    await options.getByLabel("Matching URL").fill(base + "/prefix-clean");
+    await select(options, "Query cleanup mode", "Parameter prefixes");
+    await options.getByLabel("Parameter prefixes to remove").fill("utm_");
+    await options.getByRole("button", { name: "Save URL rule" }).click();
+    await options.getByText("URL rule saved.", { exact: true }).waitFor();
+    const prefixTab = await context.newPage();
+    await prefixTab.goto(
+      base +
+        "/prefix-clean?utm_first=A%26B&keep=A%20B&utm_other&sort=%2F&utm_last=1#anchor",
+    );
+    assert.equal(
+      prefixTab.url(),
+      base + "/prefix-clean?keep=A%20B&sort=%2F#anchor",
+    );
+    await prefixTab.goto(base + "/prefix-clean?utm_first=3&utm_other#anchor");
+    assert.equal(prefixTab.url(), base + "/prefix-clean#anchor");
+    await options
+      .getByRole("button", {
+        name: "Remove " + base + "/prefix-clean",
+        exact: true,
+      })
+      .click();
+    await prefixTab.close();
+    await options.getByRole("button", { name: "Add redirect" }).click();
+    await options.getByLabel("Matching URL").fill(base + "/link-before");
+    await options.getByLabel("Destination URL").fill(base + "/link-after");
+    await select(options, "Run this rule", "On same-site links only");
+    await options.getByRole("button", { name: "Save URL rule" }).click();
+    await options.getByText("URL rule saved.", { exact: true }).waitFor();
+    const linkTriggerPage = await context.newPage();
+    await linkTriggerPage.goto(base + "/link-before");
+    assert.equal(linkTriggerPage.url(), base + "/link-before");
+    await linkTriggerPage.goto(base + "/link-trigger-source");
+    const originalRequests = hits.get("/link-before");
+    await Promise.all([
+      linkTriggerPage.waitForURL(base + "/link-after"),
+      linkTriggerPage
+        .getByRole("link", { name: "Same-site link", exact: true })
+        .click(),
+    ]);
+    assert.equal(hits.get("/link-before"), originalRequests);
+    await linkTriggerPage
+      .getByRole("link", { name: "Privacy-sensitive link" })
+      .click();
+    await linkTriggerPage.waitForURL(base + "/link-before");
+    await options
+      .getByRole("button", {
+        name: "Remove " + base + "/link-before",
+        exact: true,
+      })
+      .click();
+    await linkTriggerPage.close();
     const loaded = await context.newPage();
     const secondLoaded = await context.newPage();
     const unmatched = await context.newPage();
@@ -707,6 +790,22 @@ async function capture(page, name) {
     await chat.waitForFunction(
       () => document.title === "◌ New conversation name",
     );
+    await routeOptions("URL rules");
+    await options.getByRole("button", { name: "Add tab title rule" }).click();
+    const conversation = "https://chatgpt.com/c/roadmap-one";
+    await options.getByLabel("Matching URL").fill(conversation);
+    await options.getByLabel("Tab title", { exact: true }).fill("Release chat");
+    await options.getByRole("button", { name: "Save URL rule" }).click();
+    await chat.waitForFunction(() => document.title === "◌ Release chat");
+    await generation(chat, "send-button");
+    await chat.waitForFunction(() => document.title === "Release chat");
+    await options
+      .getByRole("button", { name: "Remove " + conversation, exact: true })
+      .click();
+    await chat.waitForFunction(
+      () => document.title === "New conversation name",
+    );
+    await routeOptions("ChatGPT tabs");
     await generation(chat, "send-button");
     await chat.waitForFunction(
       () => document.title === "New conversation name",

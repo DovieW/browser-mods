@@ -38,6 +38,19 @@ export async function testUrl(input: RulePreviewInput) {
   const seen = new Set<string>();
   let current = address;
   const sameDocument = link?.sameDocument === true;
+  if (
+    input.gesture === "link" &&
+    link?.opensInCurrentTab &&
+    !sameDocument &&
+    source?.origin === address.origin
+  ) {
+    const rewrite = urlRules.sameSiteLink(address);
+    if (rewrite.missing) missing.add(`URL rule for ${rewrite.missing}`);
+    if (rewrite.step) {
+      steps.push(rewrite.step);
+      current = new URL(rewrite.step.href);
+    }
+  }
   for (let hop = 0; hop < urlRules.maxHops && !seen.has(current.href); hop++) {
     seen.add(current.href);
     const page = pageRules.at(current, script);

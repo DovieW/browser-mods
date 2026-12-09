@@ -28,10 +28,16 @@ export type UrlScope = keyof typeof scopes;
 const base = {
   enabled: z.boolean(),
   onActivate: z.optional(z.boolean()),
+  linksOnly: z.optional(z.boolean()),
   ...scopeFields,
   scope: z.literal(["exact", "prefix", "domain", "any"]),
 };
 const draftSchema = z.discriminatedUnion("kind", [
+  z.object({
+    ...base,
+    kind: z.literal("title"),
+    title: z.string().check(z.maxLength(240)),
+  }),
   z.object({
     ...base,
     kind: z.literal("redirect"),
@@ -40,7 +46,7 @@ const draftSchema = z.discriminatedUnion("kind", [
   z.object({
     ...base,
     kind: z.literal("strip"),
-    query: z.literal(["names", "all"]),
+    query: z.literal(["names", "prefixes", "all"]),
     names: z.array(z.string()).check(z.maxLength(24)),
     keep: z.array(z.string()).check(z.maxLength(24)),
   }),
@@ -65,6 +71,15 @@ export function normaliseRule(value: unknown): NavigationRuleDraft | undefined {
   if (!parsed.success) return;
   const rule = normalizeScope(parsed.data);
   if (!rule) return;
+  if (rule.linksOnly) {
+    if (rule.scope === "any" || rule.kind === "title") return;
+    rule.onActivate = false;
+  }
+  if (rule.kind === "title") {
+    const title = rule.title.trim();
+    if (!title || rule.scope === "any") return;
+    return { ...rule, title, onActivate: false };
+  }
   if (rule.kind === "redirect") {
     const target = httpUrl(rule.destination.trim());
     if (!target || rule.scope === "any") return;
@@ -83,7 +98,7 @@ export function normaliseRule(value: unknown): NavigationRuleDraft | undefined {
     !names.some((name) => !keep.includes(name))
   )
     return;
-  return { ...rule, names, keep };
+  return { ...rule, names, keep: rule.query === "prefixes" ? [] : keep };
 }
 
 export function readNavigationRules(value: unknown): NavigationRule[] {
@@ -138,7 +153,12 @@ function clean(
       : url.search
           .slice(1)
           .split("&")
-          .filter((param) => !remove.has(param.split("=", 1)[0] ?? ""))
+          .filter((param) => {
+            const name = param.split("=", 1)[0] ?? "";
+            return rule.query === "prefixes"
+              ? !rule.names.some((prefix) => name.startsWith(prefix))
+              : !remove.has(name);
+          })
           .join("&");
   return next.href;
 }
@@ -148,11 +168,17 @@ export function nextNavigationStep<T extends NavigationRuleDraft>(
   current: URL,
 ) {
   for (const rule of ordered) {
-    if (!matches(rule, current)) continue;
+    if (rule.kind === "title" || !matches(rule, current)) continue;
     const href =
       rule.kind === "redirect" ? rule.destination : clean(current, rule);
     if (href !== current.href) return { href, rule };
   }
+}
+
+export function matchingTitle(rules: NavigationRuleDraft[], url: URL) {
+  return orderedRules(rules)
+    .filter((rule) => rule.kind === "title")
+    .find((rule) => matches(rule, url))?.title;
 }
 
 export const maxPreviewHops = 16;
@@ -160,7 +186,7 @@ export const maxPreviewHops = 16;
 export function previewNavigation(rules: NavigationRuleDraft[], raw: string) {
   const url = httpUrl(raw.trim());
   if (!url) return;
-  const order = orderedRules(rules);
+  const order = orderedRules(rules).filter((rule) => !rule.linksOnly);
   const seen = new Set<string>();
   let href = url.href;
   // Chrome bounds redirect chains. Refuse rules whose combined effect needs
@@ -180,6 +206,7 @@ export function cyclicRules(rules: NavigationRuleDraft[]) {
     (rule) =>
       rule.enabled &&
       rule.kind === "redirect" &&
+      !rule.linksOnly &&
       (previewNavigation(rules, rule.destination)?.loop ||
         (rule.scope === "exact" &&
           rule.source.split("#", 1)[0] === rule.destination.split("#", 1)[0])),
@@ -191,6 +218,7 @@ export function cyclicRules(rules: NavigationRuleDraft[]) {
     (rule) =>
       rule.enabled &&
       rule.kind === "redirect" &&
+      !rule.linksOnly &&
       matches(rule, new URL(rule.destination)),
   );
 }
@@ -206,11 +234,16 @@ export function compatibleProfileRules(rules: NavigationRule[]) {
   return compatible;
 }
 
-export function networkRule(
+function networkRule(
   rule: NavigationRuleDraft,
   id: number,
   priority: number,
 ): chrome.declarativeNetRequest.Rule | undefined {
+  if (
+    rule.kind === "title" ||
+    (rule.kind === "strip" && rule.query === "prefixes")
+  )
+    return;
   let regexFilter = scopeRegex(rule);
   let redirect: chrome.declarativeNetRequest.Redirect;
   if (rule.kind === "redirect") redirect = { url: rule.destination };
@@ -248,4 +281,58 @@ export function networkRule(
       requestMethods: ["get"],
     },
   };
+}
+
+// Prefix cleanup removes a contiguous run of matching parameters on each
+// redirect. Kept parameters retain their order and original encoding.
+export function compileNavigationRule(
+  rule: NavigationRuleDraft,
+  id: number,
+  priority: number,
+) {
+  if (rule.linksOnly) return [];
+  if (rule.kind !== "strip" || rule.query !== "prefixes") {
+    const compiled = networkRule(rule, id, priority);
+    return compiled ? [compiled] : [];
+  }
+  const condition = {
+    isUrlFilterCaseSensitive: true,
+    resourceTypes: ["main_frame" as const],
+    requestMethods: ["get" as const],
+    ...(rule.exceptions.length
+      ? { excludedRequestDomains: rule.exceptions }
+      : {}),
+  };
+  if (rule.scope === "exact") {
+    const url = clean(new URL(rule.source), rule);
+    return url === rule.source
+      ? []
+      : [
+          {
+            id,
+            priority,
+            condition: {
+              ...condition,
+              regexFilter: scopeRegex(rule) + "(?:#.*)?$",
+            },
+            action: { type: "redirect" as const, redirect: { url } },
+          },
+        ];
+  }
+  const stem = scopeRegex(rule) + "[^?#]*";
+  const parameter = `(?:${rule.names.map(re).join("|")})[^&=#]*(?:=[^&#]*)?`;
+  const variants = [
+    [`(${stem})\\?(?:${parameter}&)*${parameter}(#.*)?$`, "\\1\\2"],
+    [`(${stem}\\?)(?:${parameter}&)+([^#]+)(#.*)?$`, "\\1\\2\\3"],
+    [
+      `(${stem}\\?[^#]+)&${parameter}(?:&${parameter})*(&[^#]*)?(#.*)?$`,
+      "\\1\\2\\3",
+    ],
+  ];
+  return variants.map(([regexFilter = "", regexSubstitution = ""], offset) => ({
+    id: id + offset,
+    priority,
+    condition: { ...condition, regexFilter },
+    action: { type: "redirect" as const, redirect: { regexSubstitution } },
+  }));
 }

@@ -105,6 +105,8 @@ const describesEffect = {
   "allow-images": "Allow image requests under Page rules",
   "block-script": "Block external script",
   "hide-element": "Hide matching elements",
+  "dark-element": "Darken matching elements",
+  "protect-shortcut": "Protect a shortcut",
 } as const;
 
 export async function readPageRulePreview() {
@@ -129,11 +131,17 @@ export async function readPageRulePreview() {
       name: rule.name,
       action: describesEffect[rule.action],
       reload:
-        rule.action === "hide-images" || rule.action === "hide-element"
+        rule.action === "hide-images" ||
+        rule.action === "hide-element" ||
+        rule.action === "dark-element" ||
+        rule.action === "protect-shortcut"
           ? "Reload if the page is already open and the rule has yet to apply."
           : "Applies on the next page load.",
       detail:
-        rule.action === "block-script" || rule.action === "hide-element"
+        rule.action === "block-script" ||
+        rule.action === "hide-element" ||
+        rule.action === "dark-element" ||
+        rule.action === "protect-shortcut"
           ? rule.detail
           : undefined,
     };

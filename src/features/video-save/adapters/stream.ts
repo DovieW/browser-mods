@@ -14,7 +14,7 @@ async function read(url: string, signal: AbortSignal) {
   return response.body;
 }
 
-async function readPlaylist(address: URL, signal: AbortSignal) {
+async function readManifest(address: URL, signal: AbortSignal) {
   const body = (await read(address.href, signal)).getReader();
   const decode = new TextDecoder();
   let size = 0;
@@ -28,17 +28,26 @@ async function readPlaylist(address: URL, signal: AbortSignal) {
       text += decode.decode(value, { stream: true });
     }
     text += decode.decode();
-    return { plan: parseHls(text, address), text };
+    return text;
   } finally {
     await body.cancel().catch(() => {});
     body.releaseLock();
   }
 }
 
+async function readPlaylist(address: URL, signal: AbortSignal) {
+  const text = await readManifest(address, signal);
+  return { plan: parseHls(text, address), text };
+}
+
 export async function prepareStream(
   address: URL,
   signal: AbortSignal,
 ): Promise<VideoStream | SplitStream> {
+  if (/\.mpd$/i.test(address.pathname)) {
+    const { dashPlan } = await import("./dash");
+    return dashPlan(await readManifest(address, signal), address);
+  }
   const { plan } = await readPlaylist(address, signal);
   if (plan.parts) return plan;
   if (!plan.variant) throw Error("This playlist has no supported stream.");

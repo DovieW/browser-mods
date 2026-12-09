@@ -14,6 +14,7 @@ import {
   type PageDraft,
   type PageRule,
 } from "../domain/rules";
+import { chooseDarkElement } from "../adapters/pick-element";
 import { ScriptInspector } from "./script-inspector";
 
 type Draft = Omit<PageDraft, "exceptions"> & { exceptions: string };
@@ -44,6 +45,10 @@ const notes: Record<PageDraft["action"], string> = {
   "block-script":
     "Blocks a network script by its exact resource URL on the requesting domain and its subdomains. Reload to apply. Inline and extension-injected scripts are outside this rule’s scope.",
   "hide-element": "Hides elements matching a CSS selector on this page.",
+  "dark-element":
+    "Applies a dark background and light text to matching elements.",
+  "protect-shortcut":
+    "Use a combination such as Ctrl+Shift+K. The browser keeps its normal action for the protected key.",
 };
 
 function normalize(draft: Draft) {
@@ -53,7 +58,7 @@ function normalize(draft: Draft) {
   });
   if (!rule)
     throw Error("Check the name, matching address, and action fields.");
-  if (rule.action === "hide-element") {
+  if (rule.action === "hide-element" || rule.action === "dark-element") {
     try {
       new CSSStyleSheet().insertRule(`${rule.detail} { display: none }`);
     } catch {
@@ -135,7 +140,12 @@ export function PageRulesSettings({
   const isScript = draft?.action === "block-script";
   const scopeOptions = isScript
     ? scopes.filter(([key]) => key === "domain")
-    : scopes.filter(([key]) => key !== "any" || draft?.action !== "block-site");
+    : scopes.filter(
+        ([key]) =>
+          key !== "any" ||
+          (draft?.action !== "block-site" &&
+            draft?.action !== "protect-shortcut"),
+      );
   const testRule = () => {
     setError("");
     setMatches(undefined);
@@ -212,6 +222,29 @@ export function PageRulesSettings({
             Inspect page scripts
           </button>
         )}
+        {source && httpUrl(source.url) && (
+          <button
+            id="dark-element-picker"
+            type="button"
+            disabled={!settings || busy}
+            onClick={() =>
+              void change(async () => {
+                const detail = await chooseDarkElement(source);
+                if (!detail) return;
+                edit(null, {
+                  ...initial,
+                  action: "dark-element",
+                  scope: "path",
+                  source: source.url.split(/[?#]/, 1)[0] ?? "",
+                  name: "Darken selected element",
+                  detail,
+                });
+              }, "")
+            }
+          >
+            Pick an element to darken
+          </button>
+        )}
         <label className="check">
           <Checkbox
             checked={settings?.markLinks ?? false}
@@ -271,7 +304,9 @@ export function PageRulesSettings({
                   const scope =
                     action === "block-script"
                       ? "domain"
-                      : action === "block-site" && draft.scope === "any"
+                      : (action === "block-site" ||
+                            action === "protect-shortcut") &&
+                          draft.scope === "any"
                         ? "domain"
                         : draft.scope;
                   edit(editor.id, {
@@ -302,13 +337,18 @@ export function PageRulesSettings({
             />
             {(isScript ||
               draft.action === "hide-element" ||
+              draft.action === "dark-element" ||
+              draft.action === "protect-shortcut" ||
               draft.action === "block-site") && (
               <label className="field">
                 {isScript
                   ? "Resource URL"
-                  : draft.action === "hide-element"
-                    ? "CSS selector"
-                    : "Block reason (optional)"}
+                  : draft.action === "protect-shortcut"
+                    ? "Key combination"
+                    : draft.action === "hide-element" ||
+                        draft.action === "dark-element"
+                      ? "CSS selector"
+                      : "Block reason (optional)"}
                 <Input
                   required={draft.action !== "block-site"}
                   maxLength={1024}

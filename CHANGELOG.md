@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.12.9 — 2026-12-08
+
+- Add tab title rules, parameter-prefix cleanup, and a same-site link-only trigger for URL rules on Chrome 135 and later.
+- Pick a page element to darken and save site-specific shortcut protection in Page rules.
+- Compare Chrome resource use and tab interaction timing across two runs of a browsing task with an extension on and off.
+- Save supported unencrypted DASH streams with separate audio and video as one MP4.
+
 ## 0.12.8 — 2026-12-08
 
 - Browse inline and external scripts together, search explanations, and expand a script for its evidence, source details, and actions. Batch analysis reports successes and failures.
