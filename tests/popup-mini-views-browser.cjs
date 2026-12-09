@@ -89,8 +89,10 @@ const path = require("node:path");
     await preview.getByText("Chrome CPU 9%", { exact: true }).waitFor();
     const order = editor.getByRole("list", { name: "Popup item order" });
     await order
-      .getByText("Screenshots", { exact: true })
-      .dragTo(order.getByText("Performance", { exact: true }));
+      .getByRole("button", { name: "Reorder Screenshots", exact: true })
+      .dragTo(order.getByRole("listitem").first(), {
+        targetPosition: { x: 32, y: 8 },
+      });
     await editor.waitForFunction(
       () =>
         document.querySelector(".popup-editor-row strong")?.textContent ===
