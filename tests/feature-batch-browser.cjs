@@ -414,7 +414,7 @@ const { stopWorker } = require("./browser-worker.cjs");
       .getByRole("heading", { name: "Save video", exact: true })
       .waitFor();
     const videoUrl = video.getByRole("textbox", {
-      name: "Video or HLS playlist URL",
+      name: "Video, HLS or DASH URL",
     });
     await videoUrl.waitFor();
     assert.equal(await videoUrl.inputValue(), base + "/clip.mp4");
