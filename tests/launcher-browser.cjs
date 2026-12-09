@@ -80,12 +80,7 @@ const { performance } = require("node:perf_hooks");
     assert.ok(frame, "centered iframe attached");
     await frame.locator("#search").waitFor();
     await frame.locator("#search").waitFor({ state: "visible" });
-    assert.equal(
-      await frame
-        .locator("#search")
-        .evaluate((input) => input === document.activeElement),
-      true,
-    );
+    await frame.waitForFunction(() => document.activeElement?.id === "search");
     const bounds = await frame.locator("body").boundingBox();
     const viewport = page.viewportSize();
     assert.ok(bounds && viewport);
