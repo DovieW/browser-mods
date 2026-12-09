@@ -165,12 +165,23 @@ const { execFileSync } = require("node:child_process");
       await heading(leaf).waitFor();
     };
     await heading("Toolbar popup").waitFor();
-    const destinations = nav.locator("a[href]");
-    const destinationIcons = await destinations.evaluateAll((links) =>
-      links.map((link) =>
-        link.querySelector("img.mod-icon")?.getAttribute("src"),
-      ),
+    const destinations = await nav.locator("a[href]").evaluateAll((links) =>
+      links.map((link) => ({
+        label: link.textContent.trim(),
+        icon: link.querySelector("img.mod-icon")?.getAttribute("src"),
+      })),
     );
+    const playback = destinations.find(
+      ({ label }) => label === "Playback Speed",
+    );
+    const mediaDestination = destinations.find(
+      ({ label }) => label === "Media controls",
+    );
+    assert.ok(playback?.icon);
+    assert.equal(playback.icon, mediaDestination?.icon);
+    const destinationIcons = destinations
+      .filter((item) => item !== playback)
+      .map(({ icon }) => icon);
     assert.ok(destinationIcons.length > 30);
     assert.equal(new Set(destinationIcons).size, destinationIcons.length);
     assert.ok(
