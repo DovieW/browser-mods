@@ -91,6 +91,69 @@ export function registerLinkRules(loads: TabLoads) {
     return result;
   }
 
+  let focusSites: Promise<ReadonlySet<string>> | undefined;
+  function focusHosts(value: unknown) {
+    return new Set(
+      readBackground(value)
+        .sites.filter((site) => site.returnFocus)
+        .map(({ host }) => host),
+    );
+  }
+
+  async function returnToOpener(
+    tab: chrome.tabs.Tab,
+    id: number,
+    openerId: number,
+  ) {
+    const start = Date.now();
+    focusSites ??= chrome.storage.local.get(backgroundKey).then(
+      (stored) => focusHosts(stored[backgroundKey]),
+      () => {
+        focusSites = undefined;
+        return new Set<string>();
+      },
+    );
+    const rules = focusSites;
+    const sites = await rules;
+    if (!sites.size) return;
+    const opener = await chrome.tabs.get(openerId);
+    const host = opener.url && webUrl(opener.url)?.hostname.replace(/\.$/, "");
+    if (
+      !host ||
+      !sites.has(host) ||
+      opener.windowId !== tab.windowId ||
+      opener.incognito !== tab.incognito ||
+      opener.pendingUrl ||
+      !(await chrome.permissions.contains({
+        origins: [backgroundSitePattern(host)],
+      }))
+    )
+      return;
+    const [live, latestOpener, window] = await Promise.all([
+      chrome.tabs.get(id),
+      chrome.tabs.get(openerId),
+      chrome.windows.get(tab.windowId),
+    ]);
+    if (
+      Date.now() - start < 350 &&
+      rules === focusSites &&
+      window.type === "normal" &&
+      window.focused &&
+      live.active &&
+      live.windowId === tab.windowId &&
+      live.openerTabId === openerId &&
+      latestOpener.windowId === tab.windowId &&
+      latestOpener.url === opener.url &&
+      !latestOpener.pendingUrl
+    )
+      await chrome.tabs.update(openerId, { active: true });
+  }
+
+  chrome.tabs.onCreated.addListener((tab) => {
+    if (tab.active && tab.id !== undefined && tab.openerTabId !== undefined)
+      void returnToOpener(tab, tab.id, tab.openerTabId).catch(() => {});
+  });
+
   async function reconcile(reinject = false, restoredSites: string[] = []) {
     const { rules, grants: previous, background } = await readRouting();
     const grants = await resolveGrants(rules, background);
@@ -223,7 +286,15 @@ export function registerLinkRules(loads: TabLoads) {
       if (change.mode !== null) {
         if (background.sites.length === 100)
           return { error: "You can save up to 100 site overrides." };
-        background.sites.push({ host, background: change.mode });
+        background.sites.push({
+          host,
+          background: change.mode,
+          ...(change.mode &&
+          "returnFocus" in change &&
+          change.returnFocus === true
+            ? { returnFocus: true }
+            : {}),
+        });
       }
     } else return { error: "Invalid background tab setting." };
     await writeSettings("local", { [backgroundKey]: background }, edit);
@@ -316,6 +387,7 @@ export function registerLinkRules(loads: TabLoads) {
     if (area !== "local") return;
     const update = changes[backgroundKey];
     if (update) {
+      focusSites = Promise.resolve(focusHosts(update.newValue));
       const before = readBackground(update.oldValue);
       const after = readBackground(update.newValue);
       schedule(

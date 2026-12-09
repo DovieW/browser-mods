@@ -1,11 +1,18 @@
 import { editorProfile } from "../../../platform/storage/settings-profiles";
 import { allowTabMono } from "../../media/public-ui";
-import type { BookmarkRequest } from "../../../contracts/quick-bookmark";
+import type {
+  BookmarkRequest,
+  BookmarkScope,
+} from "../../../contracts/quick-bookmark";
 import {
   pageScriptsHandoffKey,
   type OptionsSourceTab,
 } from "../../../contracts/options-source";
 import { SPLIT_SCREENSHOT_ORIGINS } from "../../../contracts/clipboard";
+import type {
+  SavedGroupRequest,
+  SavedGroupSummary,
+} from "../../../contracts/worker-messages";
 import { succeeded } from "../../../contracts/action-messages";
 import {
   actionLogKey,
@@ -41,6 +48,15 @@ export function workspaceBrowser() {
       windowId: source?.windowId,
       index: source ? source.index + 1 : undefined,
     });
+  }
+  async function requestSavedGroup(request: SavedGroupRequest) {
+    const result = await chrome.runtime.sendMessage<
+      { target: "background"; type: "saved-group"; request: SavedGroupRequest },
+      | { message?: string; error?: string; groups?: SavedGroupSummary[] }
+      | undefined
+    >({ target: "background", type: "saved-group", request });
+    if (typeof result?.error === "string") throw Error(result.error);
+    return result;
   }
   return {
     lastOptionsPage() {
@@ -203,6 +219,30 @@ export function workspaceBrowser() {
         tabId: id,
       });
       if (!succeeded(result)) throw Error("This tab is no longer available.");
+    },
+    async tryCenteredPalette(scope?: BookmarkScope) {
+      const result: unknown = await chrome.runtime.sendMessage({
+        target: "background",
+        type: "try-centered-palette",
+        scope,
+      });
+      return succeeded(result);
+    },
+    async listSavedGroups() {
+      const result = await requestSavedGroup({ action: "list" });
+      if (!Array.isArray(result?.groups))
+        throw Error("Could not load saved groups.");
+      return result.groups;
+    },
+    async changeSavedGroup(
+      request: Exclude<SavedGroupRequest, { action: "list" }>,
+    ) {
+      const result = await requestSavedGroup(request);
+      if (typeof result?.message !== "string")
+        throw Error(
+          "Could not change this saved group. Reopen the picker and try again.",
+        );
+      return result.message;
     },
     async groupAction(
       groupId: number,

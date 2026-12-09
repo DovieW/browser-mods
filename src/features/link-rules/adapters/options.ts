@@ -70,7 +70,9 @@ export const linkRulesOptions = {
   requestBackgroundAccess: (origin: string) =>
     chrome.permissions.request({ origins: [origin] }),
   saveBackground: (
-    update: { enabled: boolean } | { host: string; mode: boolean | null },
+    update:
+      | { enabled: boolean }
+      | { host: string; mode: boolean | null; returnFocus?: boolean },
   ) => change({ type: "mods.linkRules.background", change: update }),
 };
 

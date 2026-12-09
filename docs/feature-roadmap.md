@@ -222,7 +222,7 @@ The 0.9.0 probe crashed Chromium while discarding a loading tab. The current que
 
 **Implemented for open groups in 0.9.0** with **Find tab groups** in the command palette. Fuzzy search covers open windows. Jump to a group, open a tab in it, or review flags for matching names and shared tab addresses.
 
-The Chromium 153 probe and API review found no closed saved group identity that an extension can reopen. Revisit this when Chrome exposes its saved or synced group registry. [Chrome tab groups API](https://developer.chrome.com/docs/extensions/reference/api/tabGroups#method-query) · [Chrome group assignment](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-group)
+**Browser Mods copies added in 0.12.10.** Save an open group from **Find tab groups**, then use **Saved tab groups** to reopen its tabs with the same title, color, and order. The copies are local. The Chromium 153 probe found no closed saved group identity that an extension can reopen directly. Revisit native restoration when Chrome exposes its saved or synced group registry. [Chrome tab groups API](https://developer.chrome.com/docs/extensions/reference/api/tabGroups#method-query) · [Chrome group assignment](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-group)
 
 ### Separate sign-ins for tabs on the same site
 

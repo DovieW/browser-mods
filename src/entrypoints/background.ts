@@ -39,7 +39,7 @@ export default defineBackground(() => {
     chrome.runtime.getManifest().chrome_url_overrides?.newtab === "newtab.html";
   const browser = createBrowserPort(chrome);
   const loads = registerTabLoads(browser, allowUrlRuleNavigation);
-  const worker = createWorker(browser, customNewTab);
+  const worker = createWorker(browser, customNewTab, loads.open);
   worker.register();
   registerSettingsProfiles();
   registerMeeting(browser, worker.offscreen);

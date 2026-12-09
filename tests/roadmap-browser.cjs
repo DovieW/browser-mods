@@ -66,6 +66,8 @@ async function capture(page, name) {
     }
     response.end(`<title>${url.pathname.slice(1) || "fixture"}</title>
       <a href="/opened" target="_blank">Open another tab</a>
+      <button onclick="window.open('/script-tab')">Open scripted tab</button>
+      <button onclick="window.open('/script-window', 'test-popup', 'popup,width=360,height=340')">Open scripted window</button>
       <a href="/link-before">Same-site link</a>
       <a href="/link-before" referrerpolicy="no-referrer">Privacy-sensitive link</a>
       <p id="term">alpha</p><p>alpha Alpha alphabet</p>`);
@@ -499,6 +501,58 @@ async function capture(page, name) {
     await background.waitForURL(base + "/opened");
     assert.equal((await waitTab(base + "/opened"))[0].active, false);
     assert.equal((await waitTab(base + "/opener"))[0].active, true);
+    async function openFromScript(name, url) {
+      await linkPage.bringToFront();
+      const pending = context.waitForEvent("page");
+      await linkPage.getByRole("button", { name, exact: true }).click();
+      const newPage = await pending;
+      await newPage.waitForURL(base + url);
+      return newPage;
+    }
+    const beforeOptIn = await openFromScript(
+      "Open scripted tab",
+      "/script-tab",
+    );
+    assert.equal((await waitTab(base + "/script-tab"))[0].active, true);
+    await beforeOptIn.close();
+    await options.bringToFront();
+    await options.getByLabel("Source site hostname").fill("127.0.0.1");
+    await options
+      .getByRole("checkbox", {
+        name: "Also return to this site after it opens a tab",
+      })
+      .check();
+    await options.getByRole("button", { name: "Save site override" }).click();
+    await options
+      .getByText("127.0.0.1 · Background · Returns focus after opening")
+      .waitFor();
+    await capture(options, "background-tab-rule");
+    const scriptTab = await openFromScript("Open scripted tab", "/script-tab");
+    await until(
+      () => findTabs(base + "/opener"),
+      (tabs) => tabs[0]?.active,
+      "Script-opened tab did not return focus",
+    );
+    assert.equal((await waitTab(base + "/script-tab"))[0].active, false);
+    assert.equal(await scriptTab.evaluate(() => !!window.opener), true);
+    await scriptTab.close();
+    const scriptWindow = await openFromScript(
+      "Open scripted window",
+      "/script-window",
+    );
+    const [popupTab] = await waitTab(base + "/script-window");
+    const [openerTab] = await waitTab(base + "/opener");
+    assert.notEqual(popupTab.windowId, openerTab.windowId);
+    assert.equal(await scriptWindow.evaluate(() => !!window.opener), true);
+    assert.equal(
+      await worker.evaluate(
+        async (id) => (await chrome.windows.get(id)).focused,
+        popupTab.windowId,
+      ),
+      true,
+    );
+    await scriptWindow.close();
+    await options.bringToFront();
     await options
       .getByRole("button", { name: "Remove override for 127.0.0.1" })
       .click();
@@ -508,8 +562,15 @@ async function capture(page, name) {
         !items.some(({ id }) => id === "browser-mods-link-opening-rules"),
       "Background rules remained registered after teardown",
     );
+    const afterRemoval = await openFromScript(
+      "Open scripted tab",
+      "/script-tab",
+    );
+    assert.equal((await waitTab(base + "/script-tab"))[0].active, true);
+    await afterRemoval.close();
+    await options.bringToFront();
     console.log(
-      "PASS per-site background tab opening preserves focus and unregisters on removal",
+      "PASS per-site background links, opt-in scripted-tab focus, separate windows, and teardown",
     );
 
     const scheduled = await openTab(base + "/scheduled");

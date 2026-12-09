@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import {
   isBookmarkScope,
@@ -75,8 +76,10 @@ function App({
   const bookmarkScope = isBookmarkScope(scope) ? scope : undefined;
   const bookmarksEnabled = !prefs.disabled.includes("Bookmarks");
   const groupsEnabled = !prefs.disabled.includes("Tabs");
+  const groupScope =
+    scope === "groups" || scope === "saved groups" ? scope : "";
   const groupPicker = useGroupPicker(
-    scope === "groups" && groupsEnabled,
+    groupsEnabled ? groupScope : "",
     query,
     port,
   );
@@ -170,10 +173,15 @@ function App({
       if (
         e.source === window.parent &&
         e.data === "mods.launcher.connect" &&
-        e.ports[0]
+        e.ports[0] &&
+        !connection.current
       ) {
-        connection.current = e.ports[0];
-        input.current?.focus();
+        const channel = e.ports[0];
+        connection.current = channel;
+        channel.onmessage = (event) => {
+          if (event.data === "focus") input.current?.focus();
+        };
+        channel.postMessage("connected");
       }
     };
     if (mode === "launcher") {
@@ -349,7 +357,7 @@ function App({
     .sort(byOrder);
   if (scope === "tabs") results = [];
   if (bookmarkScope) results = [];
-  if (scope === "groups") results = groupsEnabled ? groupPicker.results : [];
+  if (groupScope) results = groupsEnabled ? groupPicker.results : [];
   if (!scope && groupsEnabled)
     results.push({
       id: "find-tab-groups",
@@ -359,6 +367,21 @@ function App({
       stay: true,
       run: () => {
         setScope("groups");
+        setQuery("");
+        input.current?.focus();
+        return Promise.resolve();
+      },
+    });
+  if (!scope && groupsEnabled)
+    results.push({
+      id: "saved-tab-groups",
+      label: "Saved tab groups",
+      description:
+        "Reopen and manage copies of tab groups saved on this device",
+      group: "Tabs",
+      stay: true,
+      run: () => {
+        setScope("saved groups");
         setQuery("");
         input.current?.focus();
         return Promise.resolve();
@@ -442,10 +465,12 @@ function App({
       "inspect inline external javascript block explain scripts fingerprint",
     "pause-all-tabs": "audio video sound media",
     "open-bookmark": "find bookmark quick bookmark",
+    "find-tab-groups": "open save snapshot tab group",
+    "saved-tab-groups": "restore snapshot reopen saved tab group",
     "save-bookmark": "add bookmark folder quick bookmark",
   };
   const terms = query.toLocaleLowerCase().trim().split(/\s+/);
-  if (!bookmarkScope && scope !== "groups")
+  if (!bookmarkScope && !groupScope)
     results = results.filter((r) =>
       terms.every((t) =>
         `${r.label} ${r.description ?? ""} ${r.detail ?? ""} ${r.id} ${workflow(r)} ${aliases[r.id] ?? ""}`
@@ -461,6 +486,7 @@ function App({
     try {
       await r.run(placement);
       if (!r.stay) close();
+      else setSelected(0);
     } catch (e) {
       fail(e);
     } finally {
@@ -597,6 +623,15 @@ function App({
                 );
               }}
             />
+            {mode === "launcher" && (
+              <button
+                type="button"
+                onClick={close}
+                aria-label="Close command palette"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            )}
             {mode === "popup" && (
               <SettingsButtons
                 openOptions={() => {
@@ -660,6 +695,11 @@ function App({
               </Suspense>
             ) : (
               <div className="action-pane">
+                {groupScope && groupPicker.status && (
+                  <p className="muted" role="status">
+                    {groupPicker.status}
+                  </p>
+                )}
                 <div id="results" role="listbox" aria-label="Available actions">
                   {results.map((r, index) => (
                     <button
@@ -690,7 +730,7 @@ function App({
                 </div>
                 {!results.length && (
                   <p className="muted" role="status">
-                    {scope === "groups"
+                    {groupScope
                       ? groupsEnabled
                         ? groupPicker.empty
                         : "Enable Tabs & windows to use tab groups."

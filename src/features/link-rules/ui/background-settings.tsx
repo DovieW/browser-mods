@@ -19,6 +19,7 @@ export function BackgroundOpeningSettings({
 }) {
   const [site, setSite] = useState("");
   const [mode, setMode] = useState("background");
+  const [returnFocus, setReturnFocus] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -91,8 +92,13 @@ export function BackgroundOpeningSettings({
             if (!host) throw Error("Enter a hostname such as example.com.");
             const background = mode === "background";
             if (background) await allow(backgroundSitePattern(host));
-            await port.saveBackground({ host, mode: background });
+            await port.saveBackground({
+              host,
+              mode: background,
+              returnFocus: background && returnFocus,
+            });
             setSite("");
+            setReturnFocus(false);
           });
         }}
       >
@@ -123,14 +129,32 @@ export function BackgroundOpeningSettings({
               onValueChange={setMode}
             />
           </label>
+          {mode === "background" && (
+            <>
+              <label className="check">
+                <Checkbox
+                  checked={returnFocus}
+                  onCheckedChange={(checked) => {
+                    setReturnFocus(checked === true);
+                  }}
+                />
+                Also return to this site after it opens a tab
+              </label>
+              <p className="muted">
+                For sites that open tabs through JavaScript. The new tab may
+                flash briefly before Chrome switches back.
+              </p>
+            </>
+          )}
           <button type="submit">Save site override</button>
         </fieldset>
       </form>
       <ul className="custom-list">
-        {settings.sites.map(({ host, background }) => (
+        {settings.sites.map(({ host, background, returnFocus }) => (
           <li className="custom-row" key={host}>
             <span>
               {host} · {background ? "Background" : "Follow Chrome"}
+              {returnFocus && " · Returns focus after opening"}
             </span>
             {background &&
               !grants.has(allWebsites) &&

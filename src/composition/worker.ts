@@ -7,6 +7,7 @@ import {
 import {
   authorizeLauncher,
   openPalette,
+  tryCenteredPalette,
   readPreferences,
   readScreenshotLabelStyle,
   actionSection,
@@ -16,6 +17,7 @@ import { listenerScope } from "../platform/chrome/listeners";
 import { MEDIA_ORIGINS } from "../contracts/media";
 import { pageScriptsHandoffKey } from "../contracts/options-source";
 import { parseWorkerMessage } from "../contracts/worker-messages";
+import type { TabLoads } from "../contracts/tab-load";
 import type { BrowserPort } from "../platform/chrome/browser";
 import type { CommandHandler } from "../contracts/browser";
 import { createCommandFeedback } from "../platform/chrome/command-feedback";
@@ -29,6 +31,7 @@ import {
 import {
   actOnGroup,
   createTabs,
+  savedGroupAction,
   matchesPopupDiscardScope,
 } from "../features/tabs/public";
 import {
@@ -65,7 +68,11 @@ const sourceSensitiveCommands = [
   "instant-bookmark",
 ];
 
-export function createWorker(chrome: BrowserPort, customNewTab = false) {
+export function createWorker(
+  chrome: BrowserPort,
+  customNewTab = false,
+  openTab: TabLoads["open"] = (options) => chrome.tabs.create(options),
+) {
   const scope = listenerScope();
   const NONE = -1;
   const { commandContext, resolveWindow } = createContextService(chrome);
@@ -375,8 +382,17 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
         if (!(await authorizeLauncher(sender)))
           throw commandError("invalid_target");
         if (sender.tab && isLauncher) {
-          const context = await commandContext();
-          if (context.active?.id !== sender.tab.id)
+          const [window, tab] = await Promise.all([
+            resolveWindow(),
+            sender.tab.id === undefined
+              ? undefined
+              : chrome.tabs.get(sender.tab.id),
+          ]);
+          if (
+            !tab?.active ||
+            tab.windowId !== window.id ||
+            tab.incognito !== window.incognito
+          )
             throw commandError("invalid_target");
         }
         if (message.type === "bookmark") {
@@ -433,6 +449,25 @@ export function createWorker(chrome: BrowserPort, customNewTab = false) {
           regularWindow = !incognito;
           const result = await tabs.discardBatch(plan, incognito);
           respond({ ok: true, result });
+          return;
+        }
+        if (message.type === "try-centered-palette") {
+          if (sender.url !== chrome.runtime.getURL("popup.html"))
+            throw commandError("invalid_target");
+          respond({ ok: await tryCenteredPalette(chrome, message.scope) });
+          return;
+        }
+        if (message.type === "saved-group") {
+          if (!isLauncher && sender.url !== chrome.runtime.getURL("popup.html"))
+            throw commandError("invalid_target");
+          const window = await resolveWindow();
+          if (window.incognito || sender.tab?.incognito)
+            throw commandError("invalid_target");
+          if ((await readPreferences()).disabled.includes("Tabs"))
+            throw commandError("action_failed");
+          respond(
+            await savedGroupAction(chrome, openTab, window.id, message.request),
+          );
           return;
         }
         if (message.type === "tab-group-action") {

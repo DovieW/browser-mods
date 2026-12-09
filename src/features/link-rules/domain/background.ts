@@ -2,8 +2,10 @@ import { allWebsites, webUrl } from "./rules";
 
 export type BackgroundOpening = {
   enabled: boolean;
-  sites: { host: string; background: boolean }[];
+  sites: BackgroundSite[];
 };
+
+type BackgroundSite = { host: string; background: boolean; returnFocus?: true };
 
 export function backgroundHost(raw: string) {
   const value = raw.trim();
@@ -15,7 +17,7 @@ export function backgroundHost(raw: string) {
 export function readBackground(value: unknown): BackgroundOpening {
   if (!value || typeof value !== "object") return { enabled: false, sites: [] };
   const enabled = "enabled" in value && value.enabled === true;
-  const sites = new Map<string, boolean>();
+  const sites = new Map<string, BackgroundSite>();
   if ("sites" in value && Array.isArray(value.sites)) {
     for (const site of value.sites.slice(0, 100) as unknown[]) {
       if (
@@ -28,12 +30,21 @@ export function readBackground(value: unknown): BackgroundOpening {
       )
         continue;
       const host = backgroundHost(site.host);
-      if (host) sites.set(host, site.background);
+      if (host)
+        sites.set(host, {
+          host,
+          background: site.background,
+          ...(site.background &&
+          "returnFocus" in site &&
+          site.returnFocus === true
+            ? { returnFocus: true }
+            : {}),
+        });
     }
   }
   return {
     enabled,
-    sites: [...sites].map(([host, background]) => ({ host, background })),
+    sites: [...sites.values()],
   };
 }
 

@@ -1,10 +1,34 @@
 import * as z from "zod/mini";
-import { parseBookmarkRequest, type BookmarkRequest } from "./quick-bookmark";
+import {
+  isBookmarkScope,
+  parseBookmarkRequest,
+  type BookmarkRequest,
+  type BookmarkScope,
+} from "./quick-bookmark";
 import { parseDiscardPlan, type DiscardPlan } from "./tab-discard";
 import {
   youtubeBookmarkRequest,
   type YouTubeBookmarkRequest,
 } from "./youtube-bookmark";
+
+const savedGroupRequest = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("list") }),
+  z.object({
+    action: z.literal("save"),
+    groupId: z.int().check(z.minimum(0)),
+    windowId: z.int().check(z.minimum(0)),
+  }),
+  z.object({ action: z.literal("restore"), id: z.uuid() }),
+  z.object({ action: z.literal("remove"), id: z.uuid() }),
+]);
+
+export type SavedGroupRequest = z.infer<typeof savedGroupRequest>;
+export type SavedGroupSummary = {
+  id: string;
+  title: string;
+  color: string;
+  count: number;
+};
 
 type WorkerMessage =
   | { target: "background"; type: "bookmark"; request: BookmarkRequest }
@@ -15,6 +39,12 @@ type WorkerMessage =
     }
   | { target: "background"; type: "discard-tabs"; plan: DiscardPlan }
   | { target: "background"; type: "run-command"; command: string }
+  | { target: "background"; type: "saved-group"; request: SavedGroupRequest }
+  | {
+      target: "background";
+      type: "try-centered-palette";
+      scope?: BookmarkScope;
+    }
   | {
       target: "background";
       type: "tab-group-action";
@@ -63,9 +93,22 @@ export function parseWorkerMessage(value: unknown): WorkerMessage | null {
     const plan = parseDiscardPlan(value.plan);
     return plan ? { target: "background", type: "discard-tabs", plan } : null;
   }
+  if (value.type === "try-centered-palette") {
+    if (!("scope" in value) || value.scope === undefined)
+      return { target: "background", type: value.type };
+    return isBookmarkScope(value.scope)
+      ? { target: "background", type: value.type, scope: value.scope }
+      : null;
+  }
   if (value.type === "run-command") {
     const parsed = runCommandMessage.safeParse(value);
     return parsed.success ? parsed.data : null;
+  }
+  if (value.type === "saved-group" && "request" in value) {
+    const parsed = savedGroupRequest.safeParse(value.request);
+    return parsed.success
+      ? { target: "background", type: value.type, request: parsed.data }
+      : null;
   }
   if (value.type === "tab-group-action") {
     const parsed = groupMessage.safeParse(value);

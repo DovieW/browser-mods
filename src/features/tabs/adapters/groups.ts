@@ -24,11 +24,10 @@ export async function listOpenGroups() {
   );
 }
 
-export async function actOnGroup(
+export async function groupInWindow(
   api: BrowserPort,
   groupId: number,
   windowId: number,
-  action: "jump" | "new-tab",
   privateMode: boolean,
 ) {
   const [group, win, members] = await Promise.all([
@@ -43,6 +42,17 @@ export async function actOnGroup(
     !members.length
   )
     throw commandError("no_group");
+  return { group, members };
+}
+
+export async function actOnGroup(
+  api: BrowserPort,
+  groupId: number,
+  windowId: number,
+  action: "jump" | "new-tab",
+  privateMode: boolean,
+) {
+  const { members } = await groupInWindow(api, groupId, windowId, privateMode);
   await api.tabGroups.update(groupId, { collapsed: false });
   let selected =
     members.find((tab) => tab.active) ??

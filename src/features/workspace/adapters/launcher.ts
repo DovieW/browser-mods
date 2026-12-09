@@ -1,102 +1,140 @@
 import type { BookmarkScope } from "../../../contracts/quick-bookmark";
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import { readPreferences } from "./preferences";
-export async function openPalette(api: BrowserPort, scope?: BookmarkScope) {
-  const p = await readPreferences();
-  if (p.placement === "centered") {
-    const [tab] = await api.tabs.query({ active: true, currentWindow: true });
-    if (tab && /^https?:/.test(tab.url)) {
-      try {
-        const token = crypto.randomUUID();
-        await api.storage.session.set({
-          [`mods.launcher.${tab.id}`]: { token, expires: Date.now() + 3600000 },
-        });
-        await api.scripting.executeScript({
-          target: { tabId: tab.id },
-          func: (url: string) => {
-            const existing = document.getElementById("browser-mods-launcher");
-            if (existing) {
-              existing.dispatchEvent(new Event("mods-close"));
-              return;
-            }
-            const previous = document.activeElement;
-            const channel = new MessageChannel();
-            const host = document.createElement("div");
-            host.id = "browser-mods-launcher";
-            const shadow = host.attachShadow({ mode: "closed" });
-            const dialog = document.createElement("dialog");
-            dialog.style.cssText =
-              "padding:0;border:1px solid #30363d;border-radius:12px;background:#0d1117;width:640px;max-width:94vw;height:420px;max-height:85vh;color:#e6edf3;";
-            dialog.setAttribute("aria-label", "Browser Mods command palette");
-            const frame = document.createElement("iframe");
-            frame.src = url;
-            frame.title = "Browser Mods command palette";
-            frame.style.cssText =
-              "display:block;border:0;width:100%;height:100%;";
-            const close = () => {
-              window.removeEventListener("message", connect);
-              channel.port1.close();
-              channel.port2.close();
-              host.remove();
-              if (previous instanceof HTMLElement) previous.focus();
-            };
-            host.addEventListener("mods-close", close, { once: true });
-            dialog.addEventListener("cancel", close);
-            dialog.addEventListener("click", (e) => {
-              if (e.target === dialog) close();
-            });
-            channel.port1.onmessage = (e) => {
-              if (e.data === "close") {
-                channel.port1.close();
-                close();
-              }
-            };
-            const connect = (event: MessageEvent) => {
-              if (
-                event.source !== frame.contentWindow ||
-                event.data !== "mods.launcher.ready"
-              )
-                return;
-              window.removeEventListener("message", connect);
-              frame.contentWindow?.postMessage(
-                "mods.launcher.connect",
-                `chrome-extension://${new URL(url).host}`,
-                [channel.port2],
-              );
-            };
-            window.addEventListener("message", connect);
-            host.addEventListener(
-              "mods-close",
-              () => {
-                window.removeEventListener("message", connect);
-              },
-              { once: true },
-            );
-            dialog.addEventListener(
-              "cancel",
-              () => {
-                window.removeEventListener("message", connect);
-              },
-              { once: true },
-            );
-            dialog.append(frame);
-            shadow.append(dialog);
-            document.documentElement.append(host);
-            dialog.showModal();
-            frame.focus();
-          },
-          args: [
-            api.runtime.getURL(
-              `launcher.html?token=${token}${scope ? "&scope=" + scope : ""}`,
-            ),
-          ],
-        });
-        return;
-      } catch {
-        /* Restricted pages use the toolbar surface. */
-      }
-    }
+export async function tryCenteredPalette(
+  api: BrowserPort,
+  scope?: BookmarkScope,
+) {
+  if ((await readPreferences()).placement !== "centered") return false;
+  const [tab] = await api.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!tab || !/^https?:/.test(tab.url) || tab.pendingUrl) return false;
+  const key = `mods.launcher.${tab.id}`;
+  const token = crypto.randomUUID();
+  try {
+    await api.storage.session.set({
+      [key]: { token, expires: Date.now() + 3600000 },
+    });
+    const [result] = await api.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: showLauncher,
+      args: [
+        api.runtime.getURL(
+          `launcher.html?token=${token}${scope ? "&scope=" + scope : ""}`,
+        ),
+      ],
+    });
+    if (result?.result === "opened") return true;
+    await api.storage.session.remove(key);
+    return result?.result === "closed";
+  } catch {
+    await api.storage.session.remove(key).catch(() => {});
+    return false;
   }
+}
+
+export async function openPalette(api: BrowserPort, scope?: BookmarkScope) {
+  if (await tryCenteredPalette(api, scope)) return;
   await api.storage.session.set({ "mods.palette.open": scope ?? true });
-  await api.action.openPopup();
+  try {
+    await api.action.openPopup();
+  } catch (reason) {
+    await api.storage.session.remove("mods.palette.open").catch(() => {});
+    throw reason;
+  }
+}
+
+function showLauncher(url: string): Promise<"opened" | "closed" | "failed"> {
+  const marker = Symbol.for("dovies-browser-mods.launcher");
+  const page = globalThis as typeof globalThis & {
+    [marker]?: (() => void) | undefined;
+  };
+  if (page[marker]) {
+    page[marker]();
+    return Promise.resolve("closed");
+  }
+  return new Promise((resolve) => {
+    const previous = document.activeElement;
+    const channel = new MessageChannel();
+    const host = document.createElement("div");
+    host.id = "browser-mods-launcher";
+    const shadow = host.attachShadow({ mode: "closed" });
+    const style = new CSSStyleSheet();
+    style.replaceSync(`
+      dialog {
+        padding: 0;
+        border: 1px solid #30363d;
+        border-radius: 12px;
+        background: #0d1117;
+        color: #e6edf3;
+        width: min(640px, 94vw);
+        height: min(460px, 85dvh);
+        box-shadow: 0 20px 80px #0009;
+        overflow: hidden;
+        overscroll-behavior: contain;
+      }
+      dialog::backdrop {
+        background: #05080c80;
+        overflow: hidden;
+        overscroll-behavior: contain;
+      }
+      iframe { display: block; border: 0; width: 100%; height: 100%; }
+    `);
+    shadow.adoptedStyleSheets = [style];
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("aria-label", "Browser Mods command palette");
+    const frame = document.createElement("iframe");
+    frame.src = url;
+    frame.title = "Browser Mods command palette";
+
+    function close() {
+      clearTimeout(timeout);
+      window.removeEventListener("message", connect);
+      channel.port1.close();
+      channel.port2.close();
+      if (page[marker] === close) page[marker] = undefined;
+      const wasOpen = dialog.open;
+      if (wasOpen) dialog.close();
+      host.remove();
+      if (wasOpen && previous instanceof HTMLElement) previous.focus();
+      resolve("failed");
+    }
+    function connect(event: MessageEvent) {
+      if (
+        event.source !== frame.contentWindow ||
+        event.origin !== extensionOrigin ||
+        event.data !== "mods.launcher.ready"
+      )
+        return;
+      window.removeEventListener("message", connect);
+      frame.contentWindow?.postMessage(
+        "mods.launcher.connect",
+        extensionOrigin,
+        [channel.port2],
+      );
+    }
+    const extensionOrigin = `chrome-extension://${new URL(url).host}`;
+    const timeout = setTimeout(close, 1500);
+    page[marker] = close;
+    window.addEventListener("message", connect);
+    dialog.addEventListener("close", close, { once: true });
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) close();
+    });
+    channel.port1.onmessage = (event) => {
+      if (event.data === "close") close();
+      if (event.data !== "connected" || dialog.open) return;
+      try {
+        dialog.showModal();
+        frame.focus();
+        channel.port1.postMessage("focus");
+        clearTimeout(timeout);
+        resolve("opened");
+      } catch {
+        close();
+      }
+    };
+    dialog.append(frame);
+    shadow.append(dialog);
+    document.documentElement.append(host);
+  });
 }

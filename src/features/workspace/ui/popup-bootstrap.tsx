@@ -23,15 +23,26 @@ export function mountPopup(palette: boolean | BookmarkScope) {
   const unmount = () => {
     root.unmount();
   };
-  let active = true;
+  const controller = new AbortController();
+  const disposed = () => controller.signal.aborted;
   const pageHidden = () => {
-    active = false;
+    controller.abort();
     unmount();
   };
+  const port = workspaceBrowser();
+  let opening = false;
   const showPalette = (scope?: BookmarkScope) => {
-    void import("./app").then(({ mountWorkspace }) => {
-      if (!active) return;
-      active = false;
+    if (opening) return;
+    opening = true;
+    void (async () => {
+      if (await port.tryCenteredPalette(scope).catch(() => false)) {
+        window.close();
+        return;
+      }
+      if (disposed()) return;
+      const { mountWorkspace } = await import("./app");
+      if (disposed()) return;
+      controller.abort();
       window.removeEventListener("pagehide", pageHidden);
       unmount();
       document.body.classList.remove("popup");
@@ -44,10 +55,10 @@ export function mountPopup(palette: boolean | BookmarkScope) {
           mountPopup(false);
         },
       });
+    })().catch(() => {
+      opening = false;
     });
   };
-  root.render(
-    <ToolbarPopup port={workspaceBrowser()} showPalette={showPalette} />,
-  );
+  root.render(<ToolbarPopup port={port} showPalette={showPalette} />);
   window.addEventListener("pagehide", pageHidden, { once: true });
 }

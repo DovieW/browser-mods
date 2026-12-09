@@ -27,7 +27,7 @@ const sections = [
 export type Section = (typeof sections)[number];
 export const preferenceDefaults = {
   layout: "favorites" as const,
-  placement: "toolbar" as const,
+  placement: "centered" as const,
   searchMode: "scoped" as const,
   includeDisabled: false,
   bookmarkSearchUrls: false,

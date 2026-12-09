@@ -1,4 +1,4 @@
-export { openPalette } from "./adapters/launcher";
+export { openPalette, tryCenteredPalette } from "./adapters/launcher";
 export {
   readPreferences,
   readScreenshotLabelStyle,
