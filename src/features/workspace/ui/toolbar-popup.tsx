@@ -47,6 +47,11 @@ export function ToolbarPopup({
       }
     | undefined
   >(undefined);
+  const [playbackEnabled, setPlaybackEnabled] = useState(false);
+  const [playbackVisible, setPlaybackVisible] = useState(false);
+  const [playbackSlot, setPlaybackSlot] =
+    useState<typeof import("./playback-popup-slot")>();
+  const PlaybackPopupSlot = playbackSlot?.PlaybackPopupSlot;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const help = (error: unknown) => {
@@ -77,6 +82,23 @@ export function ToolbarPopup({
   }, [port]);
 
   const ready = Boolean(prefs);
+  const mediaEnabled = ready && !prefs?.disabled.includes("Media");
+  useEffect(() => {
+    if (!mediaEnabled) return;
+    return port.watchPlaybackAvailability(setPlaybackEnabled);
+  }, [port, mediaEnabled]);
+  useEffect(() => {
+    if (!playbackEnabled || !mediaEnabled) return;
+    let disposed = false;
+    void import("./playback-popup-slot")
+      .then((view) => {
+        if (!disposed) setPlaybackSlot(view);
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+    };
+  }, [playbackEnabled, mediaEnabled]);
   useEffect(() => {
     if (!ready) return;
     let active = true;
@@ -268,7 +290,20 @@ export function ToolbarPopup({
           className="action-pane curated-popup"
           aria-label="Toolbar popup items"
         >
-          {!hasVisibleItem && !contextPending && (
+          {playbackEnabled && mediaEnabled && PlaybackPopupSlot && (
+            <PlaybackPopupSlot
+              onVisibility={setPlaybackVisible}
+              openSettings={(tabId) => {
+                void port
+                  .openOptions(optionsHash("Playback Speed"), tabId)
+                  .then(() => {
+                    window.close();
+                  })
+                  .catch(help);
+              }}
+            />
+          )}
+          {!hasVisibleItem && !contextPending && !playbackVisible && (
             <section className="popup-empty">
               <h1>
                 {prefs?.popupItems.length

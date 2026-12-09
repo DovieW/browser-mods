@@ -104,6 +104,15 @@ const settingsCatalog = {
       ["mute-all-tabs", "Mute all tabs"],
     ],
   },
+  "Playback Speed": {
+    icon: "media-controls",
+    section: "Features",
+    search: [
+      ["playback-shortcuts", "Playback speed and seek shortcuts"],
+      ["playback-site-rules", "Playback Speed site rules and exclusions"],
+      ["playback-import", "Import Video Speed Controller settings"],
+    ],
+  },
   "Video saving": {
     icon: "video-saving",
     section: "Features",

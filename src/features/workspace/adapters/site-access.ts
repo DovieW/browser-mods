@@ -1,3 +1,4 @@
+import { playbackSiteRequirements } from "../../playback-speed/public-options";
 import { CHATGPT_ORIGINS } from "../../../contracts/chatgpt-screenshot";
 import { SPLIT_SCREENSHOT_ORIGINS } from "../../../contracts/clipboard";
 import { MEDIA_ORIGINS } from "../../../contracts/media";
@@ -27,6 +28,7 @@ const features = [
   ["URL rules", urlRuleSiteRequirements],
   ["Page rules", pageRuleSiteRequirements],
   ["RDP download helper", rdpSiteRequirements],
+  ["Playback Speed", playbackSiteRequirements],
   ["Middle-click search", middleClickSiteRequirements],
   ["Unicode domain warning", domainWarningSiteRequirements],
   ["WebMCP inspector", webmcpSiteRequirements],

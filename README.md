@@ -67,6 +67,14 @@ Chrome cannot discard an active tab, so the command first focuses an unselected 
 
 Save unsent messages and form edits first: unloading can lose unsaved page state. Chrome refusals are reported in the popup and badge while the command still attempts the other selected tabs. This stops tab page code; separate apps, service workers, and server-side tasks can continue.
 
+## Playback Speed
+
+Open **Options → Features → Playback Speed**, enable it, and save. Blacklist mode works on granted websites except matching exclusions. In Whitelist mode, add an **Allow** rule and grant access to that site. The toolbar shows the current rate and controls for eligible media on the active tab.
+
+By default, **↑** and **↓** change speed by **0.5×**, and **←** and **→** seek **5 seconds**. Edit those bindings under **In-page shortcuts**. The command palette also offers speed, seek, reset, and preferred-speed actions, which can be assigned Chrome shortcuts.
+
+To move from Video Speed Controller, export its settings as JSON. Open **Import Video Speed Controller settings** in Browser Mods and review the rules, preferences, and key mappings before applying them to the selected profile. **Paste exclusions** accepts one hostname or URL prefix per line.
+
 ## Browser performance
 
 Search for **Open the performance dashboard** in the command palette, or use **Options → Features → Performance**. The dashboard shows open tab states and can track discard and reload-after-discard counts. **Open Tab Discarder** takes you to the tab management controls.

@@ -1,3 +1,4 @@
+import { PlaybackSpeedSettings } from "../../playback-speed/public-options";
 import {
   Blocks,
   ChevronDown,
@@ -809,6 +810,11 @@ export function Options({
                     Open performance dashboard
                   </a>
                 </>
+              )}
+              {page === "Playback Speed" && (
+                <PlaybackSpeedSettings
+                  mediaEnabled={!prefs.disabled.includes("Media")}
+                />
               )}
               {page === "Middle-click search" && <MiddleClickSearchSettings />}
               <SettingsPanel

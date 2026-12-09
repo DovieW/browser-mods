@@ -1507,3 +1507,112 @@ button.workspace-icon-button {
   border: 1px solid var(--workspace-border);
   border-radius: 6px;
 }
+
+.playback-heading,
+.playback-heading strong,
+.playback-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.playback-heading {
+  justify-content: space-between;
+}
+
+.playback-heading output {
+  font-variant-numeric: tabular-nums;
+}
+
+.playback-buttons {
+  flex-wrap: wrap;
+}
+
+.playback-popup {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.playback-popup button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.playback-popup button svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.playback-popup button[aria-pressed="true"] {
+  background: var(--surface-hover, ButtonFace);
+  outline: 1px solid var(--accent, Highlight);
+  outline-offset: -1px;
+}
+
+.playback-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  column-gap: 0.75rem;
+}
+
+.playback-settings,
+.playback-settings form,
+.playback-settings details[open] {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.playback-settings details > summary {
+  cursor: pointer;
+}
+
+.playback-rule-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+
+.playback-rule-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.65rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.playback-rule-list small {
+  display: block;
+  color: var(--muted-fg, GrayText);
+}
+
+.playback-rule-list strong,
+.playback-import-preview {
+  overflow-wrap: anywhere;
+}
+
+.playback-settings fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 0.5rem);
+}
+
+.playback-settings legend {
+  padding: 0 0.3rem;
+  font-weight: 600;
+}
+
+.playback-settings :is(form, fieldset) > button {
+  justify-self: start;
+}
+
+.playback-settings textarea {
+  width: 100%;
+  resize: vertical;
+}

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.15 — 2026-12-09
+
+- Add Playback Speed for video and audio, with remappable speed and seek shortcuts, toolbar controls, and a brief bottom-center indicator.
+- Configure site exclusions, an allowlist, and default rates by profile. Preview and import supported settings from Video Speed Controller.
+
 ## 0.12.9 — 2026-12-08
 
 - Add tab title rules, parameter-prefix cleanup, and a same-site link-only trigger for URL rules on Chrome 135 and later.

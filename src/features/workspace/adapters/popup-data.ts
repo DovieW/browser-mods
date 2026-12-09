@@ -59,13 +59,18 @@ export async function popupSource() {
     : { ...tab, id: tab.id, url: tab.url ?? "" };
 }
 
-export function watchPopupSource(refresh: () => void) {
+export function watchPopupSource(refresh: () => void, includeComplete = false) {
   const update: Parameters<typeof chrome.tabs.onUpdated.addListener>[0] = (
     _id,
     change,
     tab,
   ) => {
-    if (tab.active && (change.url !== undefined || change.status === "loading"))
+    if (
+      tab.active &&
+      (change.url !== undefined ||
+        change.status === "loading" ||
+        (includeComplete && change.status === "complete"))
+    )
       refresh();
   };
   chrome.tabs.onActivated.addListener(refresh);

@@ -1,3 +1,7 @@
+import {
+  playbackRulesKey,
+  playbackSettingsKey,
+} from "../../contracts/playback-speed";
 export const personalId = "personal";
 export const profilesActiveKey = "mods.settingsProfiles.active.v1";
 export const profileStateKey = "mods.settingsProfiles.v1";
@@ -92,6 +96,8 @@ const localKeys = new Set([
   "mods.scriptExplanations.v1",
   "mods.linkRules.v1",
   "mods.linkRules.background.v1",
+  playbackSettingsKey,
+  playbackRulesKey,
   "mods.middleClickSearch.v1",
   "mods.selectionHighlight.v1",
   "mods.nativeDark.v1",
@@ -219,6 +225,7 @@ export function readProfileState(value: unknown): ProfileState | undefined {
 }
 
 const additive = new Set([
+  playbackRulesKey,
   "mods.urlRules.v1",
   "mods.pinRules.v1",
   "mods.pageRules.v1",

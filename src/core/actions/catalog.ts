@@ -176,6 +176,30 @@ export const commands = {
     shortcutGroup: "GROUPS",
     description: "Move highlighted tabs to the next group",
   },
+  "playback-slower": {
+    shortcutGroup: "MEDIA",
+    description: "Decrease playback speed",
+  },
+  "playback-faster": {
+    shortcutGroup: "MEDIA",
+    description: "Increase playback speed",
+  },
+  "playback-rewind": {
+    shortcutGroup: "MEDIA",
+    description: "Seek playback backward",
+  },
+  "playback-advance": {
+    shortcutGroup: "MEDIA",
+    description: "Seek playback forward",
+  },
+  "playback-reset": {
+    shortcutGroup: "MEDIA",
+    description: "Reset playback speed to 1×",
+  },
+  "playback-preferred": {
+    shortcutGroup: "MEDIA",
+    description: "Toggle preferred playback speed",
+  },
   "toggle-tab-mono": {
     shortcutGroup: "MEDIA",
     description: "Toggle mono audio for the current tab",

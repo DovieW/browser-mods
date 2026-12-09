@@ -1,3 +1,4 @@
+import { playbackRuntimeKey } from "../../../contracts/playback-speed";
 import { editorProfile } from "../../../platform/storage/settings-profiles";
 import { allowTabMono } from "../../media/public-ui";
 import type {
@@ -82,6 +83,39 @@ export function workspaceBrowser() {
     },
     restorePreferences,
     watchPreferences,
+    watchPlaybackAvailability(update: (enabled: boolean) => void) {
+      let active = true;
+      let updated = false;
+      const enabled = (value: unknown) =>
+        Boolean(
+          value &&
+          typeof value === "object" &&
+          "settings" in value &&
+          value.settings &&
+          typeof value.settings === "object" &&
+          "enabled" in value.settings &&
+          value.settings.enabled === true,
+        );
+      function onChange(
+        changes: Record<string, chrome.storage.StorageChange>,
+        area: string,
+      ) {
+        if (area !== "local" || !(playbackRuntimeKey in changes)) return;
+        updated = true;
+        update(enabled(changes[playbackRuntimeKey].newValue));
+      }
+      chrome.storage.onChanged.addListener(onChange);
+      void chrome.storage.local
+        .get(playbackRuntimeKey)
+        .then((result) => {
+          if (active && !updated) update(enabled(result[playbackRuntimeKey]));
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+        chrome.storage.onChanged.removeListener(onChange);
+      };
+    },
     watchLogs(update: (entries: ActionLogEntry[]) => void, fail: () => void) {
       let active = true;
       let changed = false;

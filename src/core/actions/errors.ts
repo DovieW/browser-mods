@@ -60,6 +60,8 @@ const COMMAND_ERROR_MESSAGES = {
     "Chrome could not route this tab’s audio. Use the toolbar or shortcut on the tab you want to hear in mono.",
   mute_partial:
     "Chrome could not mute some tabs. They may have closed or be in use.",
+  playback_unavailable:
+    "No eligible player could make that change. Check Playback Speed settings and website access.",
   media_partial:
     "Some pages could not be paused. They may block access or have closed.",
   discard_partial:

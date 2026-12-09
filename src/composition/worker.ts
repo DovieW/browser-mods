@@ -1,3 +1,12 @@
+import {
+  actOnPlayback,
+  playbackConfig,
+  playbackTargets,
+} from "../features/playback-speed/public";
+import {
+  playbackCommands,
+  type PlaybackAction,
+} from "../contracts/playback-speed";
 import { openPageScripts } from "../platform/chrome/page-scripts";
 import {
   createInstantBookmark,
@@ -60,6 +69,7 @@ const sourceSensitiveCommands = [
   chatgptMarkdownCommands.download,
   "profile-current-tab",
   "toggle-tab-mono",
+  ...Object.keys(playbackCommands),
   "move-tab-desktop-left",
   "move-tab-desktop-right",
   "copy-full-page-screenshot",
@@ -148,6 +158,24 @@ export function createWorker(
       return fullPage.run(active, method);
     };
   }
+  function playbackCommand(action: PlaybackAction): CommandHandler {
+    return async ({ active }, _granted, source) => {
+      if (
+        !active ||
+        (source &&
+          (active.id !== source.id ||
+            active.url !== source.url ||
+            active.incognito !== source.incognito))
+      )
+        throw commandError("invalid_target");
+      const config = await playbackConfig(chrome);
+      const target =
+        config && (await playbackTargets(chrome, active, config))[0];
+      if (!target || !(await actOnPlayback(chrome, active, target, action)))
+        throw commandError("playback_unavailable");
+    };
+  }
+
   const handlers: Record<CommandId, CommandHandler> = {
     "open-palette": () => openPalette(chrome),
     "page-scripts": ({ active }, _granted, source) =>
@@ -226,6 +254,14 @@ export function createWorker(
       });
     },
     "cycle-tab-groups": cycleGroups,
+    "playback-slower": playbackCommand(playbackCommands["playback-slower"]),
+    "playback-faster": playbackCommand(playbackCommands["playback-faster"]),
+    "playback-rewind": playbackCommand(playbackCommands["playback-rewind"]),
+    "playback-advance": playbackCommand(playbackCommands["playback-advance"]),
+    "playback-reset": playbackCommand(playbackCommands["playback-reset"]),
+    "playback-preferred": playbackCommand(
+      playbackCommands["playback-preferred"],
+    ),
     "toggle-tab-mono": ({ active }, _granted, source) => {
       if (
         !active ||

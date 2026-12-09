@@ -19,7 +19,12 @@ export function commandCategory(name: string) {
   if (name.startsWith("copy-") || name === "go-home") return "Navigation";
   if (name === "open-performance" || name === "profile-current-tab")
     return "Performance";
-  if (name === "pause-all-tabs" || name === "mute-all-tabs") return "Media";
+  if (
+    name.startsWith("playback-") ||
+    name === "pause-all-tabs" ||
+    name === "mute-all-tabs"
+  )
+    return "Media";
   if (name.includes("window")) return "Windows";
   if (name.includes("group")) return "Groups";
   return "Tabs";

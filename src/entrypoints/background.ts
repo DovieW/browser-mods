@@ -1,3 +1,4 @@
+import { registerPlaybackSpeed } from "../features/playback-speed/public";
 import { registerSettingsProfiles } from "../platform/storage/settings-profiles";
 import { defineBackground } from "wxt/utils/define-background";
 import { registerRdpHelper } from "../features/rdp-download/public";
@@ -47,6 +48,7 @@ export default defineBackground(() => {
   registerRdpHelper();
   registerLinkRules(loads);
   registerMiddleClickSearch(loads);
+  registerPlaybackSpeed();
   registerDomainWarning();
   registerUrlRules(browser, loads);
   registerPageRules();
