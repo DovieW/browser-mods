@@ -169,6 +169,9 @@ function App({
     };
   }, [port]);
   useEffect(() => {
+    const focusSearch = () => {
+      if (document.activeElement === document.body) input.current?.focus();
+    };
     const listener = (e: MessageEvent<unknown>) => {
       if (
         e.source === window.parent &&
@@ -179,17 +182,19 @@ function App({
         const channel = e.ports[0];
         connection.current = channel;
         channel.onmessage = (event) => {
-          if (event.data === "focus") input.current?.focus();
+          if (event.data === "focus") focusSearch();
         };
         channel.postMessage("connected");
       }
     };
     if (mode === "launcher") {
       window.addEventListener("message", listener);
+      window.addEventListener("focus", focusSearch);
       window.parent.postMessage("mods.launcher.ready", "*");
     }
     return () => {
       window.removeEventListener("message", listener);
+      window.removeEventListener("focus", focusSearch);
       connection.current?.close();
     };
   }, [mode]);

@@ -14,6 +14,6 @@ Saved groups reuse the Zod validator and read storage only when the user enters 
 
 ## Browser verification
 
-The packaged Chromium 153 fixture drives the toolbar button in the shipped popup with a Chrome toolbar gesture to grant the page temporary access. It checks centered bounds, keyboard focus and Escape, a narrow viewport, repeat invocation, and saving, deduplicating, reopening, and removing a group. The rules fixture exercises script-tab focus opt-in and removal, the ordinary link path, and a separate popup window with its original opener.
+The packaged Chromium 153 fixture drives the shipped popup document from a disposable profile with localhost access. It checks centered bounds, keyboard focus and Escape, a narrow viewport, repeat invocation, and saving, deduplicating, reopening, and removing a group. The rules fixture exercises script-tab focus opt-in and removal, the ordinary link path, and a separate popup window with its original opener.
 
 On the Kubuntu IdeaPad, the shortcut-only popup benchmark opened each package 15 times in a disposable Chromium 153.0.8010.12 profile. Version 0.12.9 to 0.12.10 measured 209 → 183 ms on first open, 135 → 126 ms at warm p50, and 160 → 164 ms at warm p95. The 500-tab and 1,000-tab synthetic timings also stayed below the review threshold. The popup comparison used default rules and measures startup rather than restore throughput.

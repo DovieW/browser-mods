@@ -89,6 +89,7 @@ function showLauncher(url: string): Promise<"opened" | "closed" | "failed"> {
     function close() {
       clearTimeout(timeout);
       window.removeEventListener("message", connect);
+      window.removeEventListener("focus", focusFrame);
       channel.port1.close();
       channel.port2.close();
       if (page[marker] === close) page[marker] = undefined;
@@ -97,6 +98,11 @@ function showLauncher(url: string): Promise<"opened" | "closed" | "failed"> {
       host.remove();
       if (wasOpen && previous instanceof HTMLElement) previous.focus();
       resolve("failed");
+    }
+    function focusFrame() {
+      if (!dialog.open) return;
+      if (shadow.activeElement !== frame) frame.focus({ preventScroll: true });
+      channel.port1.postMessage("focus");
     }
     function connect(event: MessageEvent) {
       if (
@@ -125,8 +131,10 @@ function showLauncher(url: string): Promise<"opened" | "closed" | "failed"> {
       if (event.data !== "connected" || dialog.open) return;
       try {
         dialog.showModal();
-        frame.focus();
-        channel.port1.postMessage("focus");
+        window.addEventListener("focus", focusFrame);
+        // Chromium may return focus to the page only after the toolbar closes.
+        // Let the dialog take its place in the top layer before focusing the frame.
+        requestAnimationFrame(focusFrame);
         clearTimeout(timeout);
         resolve("opened");
       } catch {

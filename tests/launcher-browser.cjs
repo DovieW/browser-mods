@@ -13,6 +13,12 @@ const { performance } = require("node:perf_hooks");
     extension,
     { recursive: true },
   );
+  // Grant just the disposable origin, because headless action gestures can
+  // leave an unobservable native popup focused alongside the test popup.
+  const manifestPath = path.join(extension, "manifest.json");
+  const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+  manifest.host_permissions = ["http://127.0.0.1/*"];
+  await fs.writeFile(manifestPath, JSON.stringify(manifest));
   const preview = await fs.readFile(
     path.join(__dirname, "fixtures/workspace-preview.html"),
   );
@@ -41,12 +47,6 @@ const { performance } = require("node:perf_hooks");
     await controls.goto(`chrome-extension://${id}/options.html`);
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}`);
-    const popup = await context.newPage();
-    await popup.goto(`chrome-extension://${id}/popup.html`);
-    const paletteButton = popup.getByRole("button", {
-      name: "Command palette",
-    });
-    await paletteButton.waitFor();
     await page.bringToFront();
     await page.locator("#previous").focus();
     const launch = () =>
@@ -57,19 +57,13 @@ const { performance } = require("node:perf_hooks");
           command: "open-palette",
         }),
       );
-    const cdp = await context.browser().newBrowserCDPSession();
-    const { targetInfos } = await cdp.send("Target.getTargets", {
-      filter: [{ type: "tab" }],
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${id}/popup.html`);
+    const paletteButton = popup.getByRole("button", {
+      name: "Command palette",
     });
-    const target = targetInfos.find(({ url }) => url === page.url());
-    assert.ok(target);
-    await cdp.send("Extensions.triggerAction", {
-      id,
-      targetId: target.targetId,
-    });
+    await paletteButton.waitFor();
     await page.bringToFront();
-    // Drive the shipped popup document without relying on native popup targets
-    // being exposed by every headless Chromium run.
     await paletteButton.evaluate((button) => button.click());
     let frame;
     for (let i = 0; i < 80; i++) {
@@ -80,7 +74,23 @@ const { performance } = require("node:perf_hooks");
     assert.ok(frame, "centered iframe attached");
     await frame.locator("#search").waitFor();
     await frame.locator("#search").waitFor({ state: "visible" });
-    await frame.waitForFunction(() => document.activeElement?.id === "search");
+    await page.bringToFront();
+    await frame
+      .waitForFunction(
+        () => document.activeElement?.id === "search" && document.hasFocus(),
+        undefined,
+        { timeout: 6_000 },
+      )
+      .catch(async (error) => {
+        const state = await frame.evaluate(() => ({
+          active: document.activeElement?.outerHTML.slice(0, 150),
+          focused: document.hasFocus(),
+        }));
+        throw Error(
+          "The search field did not receive focus " + JSON.stringify(state),
+          { cause: error },
+        );
+      });
     const bounds = await frame.locator("body").boundingBox();
     const viewport = page.viewportSize();
     assert.ok(bounds && viewport);
