@@ -23,6 +23,15 @@ function silence() {
   return wav;
 }
 
+async function until(read, message) {
+  const end = Date.now() + 9_000;
+  while (Date.now() < end) {
+    if (await read()) return;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  }
+  assert.fail(message);
+}
+
 async function main() {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "mods-playback-"));
   const extension = path.join(directory, "extension");
@@ -127,31 +136,39 @@ async function main() {
       tab.on("pageerror", (error) => errors.push(error.message));
 
     const waitForRuntime = (check) =>
-      options.waitForFunction(
-        async ({ runtimeKey, check }) => {
-          const state = (await chrome.storage.local.get(runtimeKey))[
-            runtimeKey
-          ];
-          return (
-            state &&
-            Object.entries(check).every(
-              ([key, value]) => state.settings[key] === value,
-            )
-          );
-        },
-        { runtimeKey, check },
+      until(
+        () =>
+          options.evaluate(
+            async ({ runtimeKey, check }) => {
+              const state = (await chrome.storage.local.get(runtimeKey))[
+                runtimeKey
+              ];
+              return (
+                state &&
+                Object.entries(check).every(
+                  ([key, value]) => state.settings[key] === value,
+                )
+              );
+            },
+            { runtimeKey, check },
+          ),
+        "Playback settings did not take effect.",
       );
     const installed = (present) =>
-      options.waitForFunction(
-        async ({ scriptId, present }) =>
-          (
-            await chrome.scripting.getRegisteredContentScripts({
-              ids: [scriptId],
-            })
-          ).length >
-            0 ===
-          present,
-        { scriptId, present },
+      until(
+        () =>
+          options.evaluate(
+            async ({ scriptId, present }) =>
+              (
+                await chrome.scripting.getRegisteredContentScripts({
+                  ids: [scriptId],
+                })
+              ).length >
+                0 ===
+              present,
+            { scriptId, present },
+          ),
+        "Playback content registration did not match the feature state.",
       );
     const rate = (player, value, frame = page) =>
       frame.waitForFunction(
@@ -466,20 +483,41 @@ async function main() {
       .filter({ has: options.getByRole("link", { name: "Edit Personal" }) });
     await personal.getByRole("button", { name: "Sync profile" }).click();
     await personal.getByRole("button", { name: "Share profile" }).click();
-    await options.waitForFunction(
-      async ({ preferencesKey, rulesKey }) => {
-        const stored = await chrome.storage.sync.get();
-        const data = Object.entries(stored)
-          .filter(
-            ([key, value]) =>
-              key.startsWith("mods.sharedProfile.v1.") &&
-              typeof value?.chunk === "string",
-          )
-          .map(([, value]) => value.chunk)
-          .join("");
-        return data.includes(preferencesKey) && data.includes(rulesKey);
-      },
-      { preferencesKey, rulesKey },
+    await until(
+      () =>
+        options.evaluate(
+          async ({ preferencesKey, rulesKey }) => {
+            const stored = await chrome.storage.sync.get();
+            const prefix = "mods.sharedProfile.v1.personal";
+            const header = stored[prefix];
+            if (!header?.count) return false;
+            const chunks = Array.from(
+              { length: header.count },
+              (_, index) => stored[prefix + "." + index],
+            );
+            if (
+              chunks.some((item) => !item || item.revision !== header.revision)
+            )
+              return false;
+            const snapshot = JSON.parse(
+              new TextDecoder().decode(
+                Uint8Array.from(
+                  atob(chunks.map((item) => item.chunk).join("")),
+                  (char) => char.charCodeAt(0),
+                ),
+              ),
+            );
+            return (
+              snapshot.values[preferencesKey]?.enabled === true &&
+              snapshot.values[rulesKey]?.some(
+                (rule) =>
+                  rule.pattern === "blocked.example" && rule.mode === "exclude",
+              )
+            );
+          },
+          { preferencesKey, rulesKey },
+        ),
+      "The shared Personal profile did not include Playback Speed.",
     );
     await options.goto(origin + "/options.html#Playback%20Speed");
     await toggle.click();
