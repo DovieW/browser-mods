@@ -139,11 +139,13 @@ export async function chatStore(profile: AiProviderProfile) {
   }
   return {
     async list() {
+      const local: Partial<Pick<chrome.storage.StorageArea, "getKeys">> =
+        chrome.storage.local;
       const [remote, sync, device] = await Promise.all([
         profile.settings.localChats ? [] : listRemote(),
         chrome.storage.sync.get(null),
         chrome.storage.local.get(
-          (await chrome.storage.local.getKeys?.())?.filter((key) =>
+          (await local.getKeys?.())?.filter((key) =>
             key.startsWith(localPrefix),
           ) ?? null,
         ),

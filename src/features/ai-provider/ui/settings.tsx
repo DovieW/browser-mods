@@ -382,9 +382,9 @@ export function AiProviderPreferences() {
         <label className="check">
           <Checkbox
             checked={settings.localChats === true}
-            onCheckedChange={(checked) =>
-              setSettings({ ...settings, localChats: checked === true })
-            }
+            onCheckedChange={(checked) => {
+              setSettings({ ...settings, localChats: checked === true });
+            }}
           />
           Use local chat instead of the Conversations API
         </label>
@@ -418,13 +418,18 @@ export function AiProviderPreferences() {
                   setTestResult(`${label} running…`);
                   void testProvider(profile, id)
                     .then(
-                      () => setTestResult(`${label} passed.`),
-                      (error: unknown) =>
+                      () => {
+                        setTestResult(`${label} passed.`);
+                      },
+                      (error: unknown) => {
                         setTestResult(
                           `${label} failed. ${error instanceof Error ? error.message : "Request failed."}`,
-                        ),
+                        );
+                      },
                     )
-                    .finally(() => setTesting(""));
+                    .finally(() => {
+                      setTesting("");
+                    });
                 }}
               >
                 {label}
