@@ -75,6 +75,9 @@ import {
   type Message,
 } from "./chat-elements";
 
+import { readCodexPreferences, saveCodexPreferences } from "../adapters/codex";
+import { CodexPanel } from "./codex-panel";
+
 const starters = [
   "Summarize this page",
   "What can Browser Mods do?",
@@ -1066,6 +1069,30 @@ function Sidebar({ windowId }: { windowId: number }) {
   const [view, setView] = useState(
     initial === "webmcp" || initial === "meeting" ? initial : "assistant",
   );
+  const [method, setMethod] = useState("api");
+  const [assistantProfile, setAssistantProfile] = useState("");
+  useEffect(() => {
+    let active = true;
+    let request = 0;
+    const refresh = async () => {
+      const token = ++request;
+      const profile = await readAiProviderProfile();
+      const key = "mods.assistant.method." + profile.id;
+      const saved = (await readCodexPreferences(key))[key];
+      if (active && token === request) {
+        setAssistantProfile(profile.id);
+        setMethod(saved === "codex" ? "codex" : "api");
+      }
+    };
+    const stop = watchAiProviderProfile(() => {
+      void refresh().catch(() => {});
+    });
+    void refresh().catch(() => {});
+    return () => {
+      active = false;
+      stop();
+    };
+  }, []);
   return (
     <>
       <nav className="mods-side-nav" aria-label="Browser Mods side panel">
@@ -1087,9 +1114,33 @@ function Sidebar({ windowId }: { windowId: number }) {
             {label}
           </button>
         ))}
+        {view === "assistant" && assistantProfile && (
+          <Select
+            aria-label="Assistant method"
+            value={method}
+            options={[
+              ["api", "API provider"],
+              ["codex", "Codex"],
+            ]}
+            onValueChange={(next) => {
+              setMethod(next);
+              void saveCodexPreferences({
+                ["mods.assistant.method." + assistantProfile]: next,
+              });
+            }}
+          />
+        )}
       </nav>
       {view === "assistant" ? (
-        <Assistant windowId={windowId} />
+        method === "codex" && assistantProfile ? (
+          <CodexPanel
+            key={assistantProfile}
+            profile={assistantProfile}
+            windowId={windowId}
+          />
+        ) : (
+          <Assistant windowId={windowId} />
+        )
       ) : (
         <iframe
           className="mods-side-view"

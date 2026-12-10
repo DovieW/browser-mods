@@ -1391,6 +1391,7 @@ async function fixture() {
     );
 
     await source.bringToFront();
+    await click("New chat");
     await prompt("Preview hiding the newsletter promotion");
     await waitForText("Review proposed actions");
     await waitForText("#promo");
@@ -1635,6 +1636,60 @@ async function fixture() {
         "Using local chat.",
       ),
     );
+    await evaluate(`(() => {
+      const original = chrome.permissions.request;
+      chrome.permissions.request = (value) => value.permissions?.includes("nativeMessaging")
+        ? Promise.resolve(true) : original(value);
+      const add = (listeners) => ({addListener(listener) { listeners.push(listener); }});
+      const items = [];
+      chrome.runtime.connectNative = () => {
+        const messages = [];
+        let thread = "5bccb414-bdb2-4c60-9d83-b649672d7fcf";
+        const turn = "turn-one";
+        const emit = (message) => queueMicrotask(() => messages.forEach((listener) => listener(message)));
+        const rpc = (message) => emit({event:"codex-rpc",message});
+        return {
+          onMessage:add(messages), onDisconnect:add([]), disconnect() {},
+          postMessage(frame) {
+            if (frame.action === "codex-session") {
+              emit({event:"codex-ready",protocol:1,environment:"Local Linux"});
+              return;
+            }
+            const {method,id,params,result} = frame.message;
+            if (method === "initialized") return;
+            if (id === "page-call") {
+              const text = result.success ? "Codex read the test page." : "Codex page tool failed.";
+              items.push({type:"agentMessage",text});
+              rpc({method:"item/agentMessage/delta",params:{threadId:thread,turnId:turn,delta:text}});
+              rpc({method:"turn/completed",params:{threadId:thread,turn:{id:turn,status:"completed"}}});
+              return;
+            }
+            if (method === "initialize") rpc({id,result:{}});
+            if (method === "account/read") rpc({id,result:{account:{type:"chatgpt"}}});
+            if (method === "model/list") rpc({id,result:{data:[{id:"fixture",displayName:"Fixture",isDefault:true}]}});
+            if (method === "thread/start" && params.dynamicTools.some(tool => tool.name === "page_text")) rpc({id,result:{thread:{id:thread}}});
+            if (method === "thread/turns/list") rpc({id,result:{data:[{items}]}});
+            if (method === "turn/start") {
+              items.push({type:"userMessage",content:params.input});
+              rpc({id,result:{turn:{id:turn}}});
+              rpc({id:"page-call",method:"item/tool/call",params:{threadId:thread,turnId:turn,callId:"one",tool:"page_text",arguments:{tab:"current",query:null,offset:null}}});
+            }
+          }
+        };
+      };
+    })()`);
+    await click("Assistant method");
+    await click("Codex");
+    await activate("Connect");
+    await waitForText("Signed in");
+    await prompt("Read this page with Codex");
+    await waitForText("Codex read the test page.");
+    await click("Assistant method");
+    await click("API provider");
+    await click("Assistant method");
+    await click("Codex");
+    await activate("Connect");
+    await waitForText("Codex read the test page.");
     assert.deepEqual(faults, []);
     assert.equal(
       responseCopies.size,
