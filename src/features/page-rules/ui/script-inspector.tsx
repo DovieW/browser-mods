@@ -50,10 +50,12 @@ async function readScripts(
 export function ScriptInspector({
   source,
   activeRules,
+  editScriptScope,
   cacheRevision,
 }: {
   source: ScriptPage;
   activeRules: PageRule[] | undefined;
+  editScriptScope: (url: string, name: string) => void;
   cacheRevision: number;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -519,8 +521,8 @@ export function ScriptInspector({
                                 : "Fingerprint unavailable"}
                             </p>
                           </details>
-                          {row.type === "external" && (
-                            <div className="script-block">
+                          {row.type === "external" ? (
+                            <div className="settings-actions script-block">
                               <button
                                 type="button"
                                 aria-label={`${isBlocked ? "Blocked" : "Block"} ${row.url}`}
@@ -540,10 +542,24 @@ export function ScriptInspector({
                               >
                                 {isBlocked ? "Blocked" : "Block script"}
                               </button>
+                              <button
+                                type="button"
+                                disabled={busy || !activeRules || search.stale}
+                                onClick={() => {
+                                  editScriptScope(row.url, name);
+                                }}
+                              >
+                                Choose block scope
+                              </button>
                               <small className="muted">
                                 On {page.hostname} and its subdomains
                               </small>
                             </div>
+                          ) : (
+                            <p className="muted">
+                              Inline source is embedded in the page. Block
+                              script rules match a separate script URL.
+                            </p>
                           )}
                         </div>
                       )}

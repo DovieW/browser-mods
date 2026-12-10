@@ -1,5 +1,5 @@
 import { clearExplanations } from "../adapters/explanation-cache";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { httpUrl } from "../../../core/rules/scope";
 import { Checkbox } from "../../../ui/checkbox";
 import { Input } from "../../../ui/input";
@@ -81,6 +81,9 @@ export function PageRulesSettings({
   const [settings, setSettings] =
     useState<Awaited<ReturnType<typeof port.read>>>();
   const [editor, setEditor] = useState<{ id: string | null; value: Draft }>();
+  const manageRules = useRef<HTMLDetailsElement>(null);
+  const ruleForm = useRef<HTMLFormElement>(null);
+  const focusRuleForm = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -135,6 +138,37 @@ export function PageRulesSettings({
     setEditor({ id, value });
     setError("");
     setMatches(undefined);
+  }
+  useEffect(() => {
+    if (focusRuleForm.current && editor) {
+      focusRuleForm.current = false;
+      ruleForm.current?.querySelector("input")?.focus();
+    }
+  }, [editor]);
+
+  function editScriptScope(url: string, name: string) {
+    const domain = source ? httpUrl(source.url)?.hostname : undefined;
+    if (!domain) return;
+    const saved = settings?.rules.find(
+      (rule) =>
+        rule.action === "block-script" &&
+        rule.source === domain &&
+        rule.detail === url,
+    );
+    if (manageRules.current) manageRules.current.open = true;
+    focusRuleForm.current = true;
+    if (saved)
+      edit(saved.id, { ...saved, exceptions: saved.exceptions.join(", ") });
+    else
+      edit(null, {
+        ...initial,
+        action: "block-script",
+        scope: "domain",
+        source: domain,
+        name: name.slice(0, 120),
+        detail: url,
+        subdomains: true,
+      });
   }
   const draft = editor?.value;
   const isScript = draft?.action === "block-script";
@@ -261,6 +295,7 @@ export function PageRulesSettings({
       </div>
       {editor && draft && (
         <form
+          ref={ruleForm}
           aria-label="Page rule"
           onSubmit={(event) => {
             event.preventDefault();
@@ -546,6 +581,7 @@ export function PageRulesSettings({
             source={source}
             cacheRevision={cacheRevision}
             activeRules={settings?.active}
+            editScriptScope={editScriptScope}
           />
         ) : (
           <p className="muted" id="page-scripts" tabIndex={-1}>
@@ -553,7 +589,7 @@ export function PageRulesSettings({
           </p>
         ))}
       {inspecting && source && httpUrl(source.url) ? (
-        <details className="settings-disclosure">
+        <details ref={manageRules} className="settings-disclosure">
           <summary>Manage page rules</summary>
           {ruleEditor}
         </details>

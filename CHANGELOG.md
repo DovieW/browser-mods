@@ -4,7 +4,7 @@
 
 ## 0.12.19 — 2026-12-09
 
-- View and copy the full source of a script in Page scripts. External scripts also link to the original URL.
+- View and copy the full source of a script in Page scripts. External scripts also link to the original URL and offer a prefilled domain rule with editable scope.
 
 ## 0.12.18 — 2026-12-09
 

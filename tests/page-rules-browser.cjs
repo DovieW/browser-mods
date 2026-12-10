@@ -819,6 +819,34 @@ async function select(page, name, value) {
     await externalDialog
       .getByRole("button", { name: "Close", exact: true })
       .click();
+    await externalSource
+      .getByRole("button", { name: "Choose block scope" })
+      .click();
+    const draft = inspector.getByRole("form", {
+      name: "Page rule",
+      exact: true,
+    });
+    await draft.getByLabel("Resource URL", { exact: true }).waitFor();
+    assert.equal(
+      await draft.getByLabel("Resource URL", { exact: true }).inputValue(),
+      optionalUrl,
+    );
+    assert.equal(
+      await draft.getByLabel("Matching domain", { exact: true }).inputValue(),
+      "127.0.0.1",
+    );
+    assert.equal(
+      await draft
+        .getByLabel("Rule name", { exact: true })
+        .evaluate((element) => element === document.activeElement),
+      true,
+    );
+    if (folder)
+      await inspector.screenshot({
+        path: path.join(folder, "script-block-scope.png"),
+      });
+    await draft.getByRole("button", { name: "Cancel", exact: true }).click();
+    await inspector.getByText("Manage page rules", { exact: true }).click();
     await filter.fill(origin + "/script.js");
     await rows.locator("button[aria-expanded]").click();
     await scripts
