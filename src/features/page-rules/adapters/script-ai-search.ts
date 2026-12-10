@@ -191,15 +191,28 @@ export async function searchScriptsWithAi(
     },
     signal,
   );
+  const format =
+    profile.settings.api === "chat" ? "Chat Completions" : "Responses";
+  const provider = `${new URL(profile.settings.base).host} · ${format}`;
+  const answer = reply.text.replace(/^```(?:json)?\s*|\s*```$/gi, "").trim();
   let payload: unknown;
   try {
-    payload = JSON.parse(reply.text.replace(/^```(?:json)?\s*|\s*```$/gi, ""));
+    payload = JSON.parse(answer);
   } catch {
-    throw Error("The provider returned an invalid AI Search result.");
+    const received = /^[{\[]/.test(answer)
+      ? "The final answer contained malformed JSON."
+      : "The final answer was text instead of JSON.";
+    throw Error(`AI Search could not read the answer from ${provider}.
+${received} Expected a JSON object with a summary and a matches array.`);
   }
   const parsed = resultSchema.safeParse(payload);
-  if (!parsed.success)
-    throw Error("The provider returned an invalid AI Search result.");
+  if (!parsed.success) {
+    const details = parsed.error.issues
+      .slice(0, 4)
+      .map(({ path, message }) => `${path.join(".") || "Answer"} — ${message}`);
+    throw Error(`AI Search received an answer in the wrong format from ${provider}.
+${details.join("\n")}`);
+  }
   const seen = new Set<string>();
   return {
     summary: parsed.data.summary,

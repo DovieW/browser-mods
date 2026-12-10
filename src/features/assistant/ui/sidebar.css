@@ -379,9 +379,26 @@ body,
   padding: 4px 6px;
   font-size: 12px;
 }
-.assistant-tools ul {
+.assistant-tools > ul {
   max-height: min(34vh, 290px);
   overflow: auto;
+}
+.assistant-device-activity {
+  margin-block: 5px;
+  padding-block: 4px;
+  border-bottom: 1px solid var(--a-border);
+  font-size: 12px;
+}
+.assistant-device-activity summary {
+  cursor: pointer;
+}
+.assistant-device-activity ul {
+  max-height: min(22vh, 170px);
+  overflow: auto;
+}
+.assistant-device-activity a {
+  display: inline-block;
+  margin-block: 5px;
 }
 .assistant-tools li {
   font-size: 12px;

@@ -13,12 +13,12 @@ import {
 import type { TabSettings } from "../../../contracts/browser";
 
 export function createTabSettings(storage: typeof chrome.storage) {
-  async function readTabSettings() {
+  async function readTabSettings(edit = editorProfile()) {
     const names = Object.keys(TAB_SETTINGS_DEFAULTS);
     const stored = await readSettings(
       "sync",
       names.map((name) => TAB_SETTINGS_PREFIX + name),
-      editorProfile(),
+      edit,
       storage,
     );
     return normalizeTabSettings(
@@ -28,7 +28,10 @@ export function createTabSettings(storage: typeof chrome.storage) {
     );
   }
 
-  async function saveTabSettings(patch: Partial<TabSettings>) {
+  async function saveTabSettings(
+    patch: Partial<TabSettings>,
+    edit = editorProfile(),
+  ) {
     const normalized = normalizeTabSettings(patch);
     // Each setting has its own sync key, so changing the pause on one device
     // doesn't overwrite an unrelated setting changed on another device.
@@ -41,7 +44,7 @@ export function createTabSettings(storage: typeof chrome.storage) {
         throw new Error("Invalid tab switching setting");
       values[TAB_SETTINGS_PREFIX + name] = patch[name];
     }
-    await writeSettings("sync", values, editorProfile(), storage);
+    await writeSettings("sync", values, edit, storage);
   }
 
   return { readTabSettings, saveTabSettings };

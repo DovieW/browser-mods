@@ -50,6 +50,13 @@ async function evaluate(test) {
         };
     }
     if (test.aborted) abort.abort();
+    if (test.check === "data") {
+      const response = await tool.run(test.args, { signal: abort.signal });
+      if (!response.ok) throw Error("Expected a successful tool result.");
+      return Object.fromEntries(
+        test.fields.split(",").map((field) => [field, response.data[field]]),
+      );
+    }
     let status;
     try {
       const plan = await tool.run(test.args, { signal: abort.signal });

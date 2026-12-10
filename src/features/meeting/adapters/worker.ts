@@ -36,7 +36,11 @@ type Capture = {
   limit?: ReturnType<typeof setTimeout>;
 };
 
-export function registerMeeting(api: BrowserPort, offscreen: OffscreenClient) {
+export function registerMeeting(
+  api: BrowserPort,
+  offscreen: OffscreenClient,
+  recordOutcome: (ok: boolean) => Promise<void>,
+) {
   const page = api.runtime.getURL("meeting.html");
   const audioPage = api.runtime.getURL("offscreen.html");
   let pending = Promise.resolve<unknown>(undefined);
@@ -72,15 +76,18 @@ export function registerMeeting(api: BrowserPort, offscreen: OffscreenClient) {
           .send("meeting-stop", { id, flush: false }, false)
           .catch(() => {});
     }
-    await change(id, (state) =>
-      state.phase === "complete"
-        ? state
-        : {
-            ...state,
-            phase: "complete",
-            ...(failure ? { failure } : {}),
-          },
-    );
+    const state = await queue(async () => {
+      const current = await readMeeting();
+      if (!current || current.id !== id || current.phase === "complete") return;
+      const next: MeetingState = {
+        ...current,
+        phase: "complete",
+        ...(failure ? { failure } : {}),
+      };
+      await api.storage.session.set({ [meetingKey]: next });
+      return next;
+    });
+    if (state) await recordOutcome(!state.failure);
   }
   async function updateTranscript(
     id: string,

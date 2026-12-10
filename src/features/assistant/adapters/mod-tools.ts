@@ -1,9 +1,22 @@
 import { z } from "zod";
+import {
+  captureModes,
+  captureOutputs,
+} from "../../../contracts/full-page-screenshot";
 import { commands } from "../../../core/actions/catalog";
+import {
+  assistantCommandAccess,
+  assistantCommands,
+} from "../../../core/actions/assistant";
+import { commandErrorMessage } from "../../../core/actions/errors";
+import { recentActionLog } from "../../../platform/chrome/read-action-log";
 import { createBrowserPort } from "../../../platform/chrome/browser";
 import { sha256 } from "../../../platform/crypto/sha256";
 import { openPageScripts } from "../../../platform/chrome/page-scripts";
-import { writeProfileTarget } from "../../../platform/storage/settings-profiles";
+import {
+  readEditingProfile,
+  writeProfileTarget,
+} from "../../../platform/storage/settings-profiles";
 import {
   automaticDarkReaderEnabled,
   saveAutomaticDarkSetting,
@@ -14,10 +27,19 @@ import {
   readPlaybackSettings,
   savePlaybackOptions,
 } from "../../playback-speed/public";
+import { readRdpRun } from "../../rdp-download/public";
+import { getLoadSettings, saveLoadSettings } from "../../tab-load/public";
+import { createTabSettings } from "../../tabs/public";
 import { loadUrlRules } from "../../url-rules/public";
 import {
+  actionSection,
+  optionsHash,
   readPreferences,
   savePreference,
+  settings,
+  settingsHelp,
+  settingsPage,
+  settingsPages,
   testUrl,
 } from "../../workspace/public";
 import {
@@ -29,19 +51,17 @@ import {
   type Tools,
 } from "../domain/tools";
 import { publicUrl, siteGrant, type Scope } from "./scope";
+import { featureSettings } from "./feature-settings";
 
 const group = "Browser Mods";
-const sections = [
-  "Playback Speed",
-  "Dark mode",
-  "Toolbar popup",
-  "Command palette",
-  "URL rules",
-  "Page rules",
-  "Screenshots",
-  "Quick Bookmark",
-  "AI provider",
-] as const;
+const sectionName = z.enum(settingsPages);
+const commandId = z.string().min(1).max(100);
+const query = z.string().trim().max(120).nullable();
+
+function matches(text: string, query: string | null) {
+  return !query || text.toLowerCase().includes(query.toLowerCase());
+}
+
 const rate = z.number().min(0.07).max(16);
 
 async function profile() {
@@ -80,90 +100,94 @@ export function addModTools(tools: Tools, scope: Scope, windowId: number) {
     group,
     name: "mods_find_settings",
     access: "read",
-    schema: z.strictObject({ query: z.string().max(120).nullable() }),
+    schema: z.strictObject({ query }),
     description:
-      "Find settings sections the assistant can open. Use null for all sections.",
+      "Find all Browser Mods settings pages and controls by label, keyword, or feature. Use null for every page.",
     run: ({ query }) =>
       Promise.resolve(
         succeed(
-          sections.filter(
-            (section) =>
-              !query || section.toLowerCase().includes(query.toLowerCase()),
+          settingsPages.filter(
+            (page) =>
+              matches(page + " " + settingsHelp[page], query) ||
+              settingsPage(page).search.some(([control, label]) =>
+                matches(control + " " + label, query),
+              ),
           ),
         ),
       ),
   });
   tools.add({
     group,
+    name: "mods_describe_feature",
+    access: "read",
+    schema: z.strictObject({ section: sectionName }),
+    description:
+      "Explain how a Browser Mods feature works. Return its Options section, control IDs, and whether current feature settings can be read.",
+    run: ({ section }) =>
+      Promise.resolve(
+        succeed({
+          feature: section,
+          guide: settingsHelp[section],
+          canReadSettings: !!featureSettings[section],
+          controls: settingsPage(section).search.map(([id, label]) => ({
+            id,
+            label,
+          })),
+        }),
+      ),
+  });
+  tools.add({
+    group,
     name: "mods_read_settings",
     access: "read",
-    schema: z.strictObject({
-      section: z.enum([
-        "Playback Speed",
-        "Dark mode",
-        "Toolbar popup",
-        "Command palette",
-        "URL rules",
-      ]),
-    }),
+    schema: z.strictObject({ section: sectionName }),
     description:
-      "Read supported settings from the active Browser Mods profile.",
+      "Read supported live settings and operational state. Call mods_describe_feature for control IDs and guidance.",
     async run({ section }) {
-      const id = await profile();
-      if (section === "Playback Speed") {
-        const { settings, rules } = await readPlaybackSettings(id);
-        return succeed({
-          enabled: settings.enabled,
-          rate: settings.rate,
-          preferred: settings.preferred,
-          mode: settings.mode,
-          rules: rules.slice(0, 24),
-          totalRules: rules.length,
-        });
-      }
-      if (section === "Dark mode")
-        return succeed({ automatic: await automaticDarkReaderEnabled(id) });
-      if (section === "URL rules") {
-        const rules = await loadUrlRules(id);
-        return succeed(
-          rules.slice(0, 24).map((rule) => ({
-            kind: rule.kind,
-            scope: rule.scope,
-            enabled: rule.enabled,
-            source:
-              rule.scope === "domain" ? rule.source : publicUrl(rule.source),
-          })),
+      const read = featureSettings[section];
+      if (!read)
+        return fail(
+          "This page’s controls can be opened in Options. Their values are not exposed.",
         );
-      }
-      const prefs = await readPreferences(id);
-      return succeed(
-        section === "Toolbar popup"
-          ? { width: prefs.popupWidth, items: prefs.popupItems }
-          : {
-              layout: prefs.layout,
-              placement: prefs.placement,
-              search: prefs.searchMode,
-            },
-      );
+      return succeed(await read());
     },
   });
   tools.add({
     group,
     name: "mods_open_settings",
     access: "routine",
-    schema: z.strictObject({ section: z.enum(sections) }),
-    description:
-      "Open a settings section in a new tab. Screenshots opens the screenshot settings and capture tools.",
+    schema: z.strictObject({ section: sectionName }),
+    description: "Open any Browser Mods settings section in a new tab.",
     async run({ section }) {
       await chrome.tabs.create({
         windowId,
-        url:
-          chrome.runtime.getURL("options.html") +
-          "#" +
-          encodeURIComponent(section),
+        url: chrome.runtime.getURL("options.html") + optionsHash(section),
         active: false,
       });
       return succeed({ opened: section });
+    },
+  });
+  tools.add({
+    group,
+    name: "mods_open_setting_control",
+    access: "routine",
+    schema: z.strictObject({ section: sectionName, control: reference }),
+    description:
+      "Open and focus a specific Options control. Get its exact ID from mods_describe_feature.",
+    async run({ section, control }) {
+      if (
+        !settings.some((row) => row.page === section && row.control === control)
+      )
+        return fail(
+          "This control does not belong to the requested settings section.",
+        );
+      await chrome.tabs.create({
+        windowId,
+        url:
+          chrome.runtime.getURL("options.html") + optionsHash(section, control),
+        active: false,
+      });
+      return succeed({ opened: section, control });
     },
   });
   tools.add({
@@ -451,15 +475,272 @@ export function addModTools(tools: Tools, scope: Scope, windowId: number) {
     name: "mods_commands",
     access: "read",
     schema: noArguments,
-    description: "List Browser Mods command IDs and labels for reference.",
-    run: () =>
-      Promise.resolve(
-        succeed(
-          Object.entries(commands).map(([id, command]) => ({
-            id,
-            label: command.description,
-          })),
+    description:
+      "List every Browser Mods command, its current availability, and the scope needed to run it.",
+    async run() {
+      const { disabled } = await readPreferences();
+      return succeed(
+        assistantCommands.map((entry) => ({
+          ...entry,
+          enabled:
+            entry.id === "open-palette" ||
+            !disabled.includes(actionSection(entry.id)),
+        })),
+      );
+    },
+  });
+  tools.add({
+    group,
+    name: "mods_run_command",
+    access: "review",
+    schema: z.strictObject({ command: commandId, tab: reference }),
+    description:
+      "Run an enabled Browser Mods command after approval through the normal command handler. Use mods_commands for exact IDs and scope. The target regular web tab must be active in its window. Tab scope acts on that tab, window and all scope require All tabs, and native commands need the toolbar, shortcut, or feature UI.",
+    async run({ command, tab }, { signal }) {
+      const access = assistantCommandAccess(command);
+      if (!access || !Object.hasOwn(commands, command))
+        return fail("Unknown Browser Mods command.");
+      if (access === "native")
+        return fail(
+          "Run this command from the Browser Mods toolbar, palette, or shortcut.",
+        );
+      if (access !== "tab" && scope.mode !== "all")
+        return fail("Switch the assistant to All tabs to use this command.");
+      const { description } = commands[command as keyof typeof commands];
+      const initial = await scope.resolve(tab, true);
+      const address = publicUrl(initial.url);
+      if (!initial.active || !initial.url || !address)
+        return fail("Focus the target web tab first.");
+      const url = initial.url;
+      async function check() {
+        signal.throwIfAborted();
+        const current = await scope.resolve(tab, true);
+        if (!current.active)
+          throw Error("The approved target is no longer active in its window.");
+        if ((await readPreferences()).disabled.includes(actionSection(command)))
+          throw Error("This action is disabled in Browser Mods settings.");
+        signal.throwIfAborted();
+      }
+      await check();
+      return {
+        preview:
+          access === "tab"
+            ? `${description} on ${new URL(address).hostname}.`
+            : access === "window"
+              ? `${description} in the window containing ${new URL(address).hostname}.`
+              : `${description} across matching regular Chrome windows, starting on ${new URL(address).hostname}.`,
+        version: await sha256(
+          JSON.stringify([command, initial.id, initial.windowId, url]),
         ),
+        check,
+        async apply() {
+          await check();
+          const reply: unknown = await chrome.runtime.sendMessage({
+            target: "background",
+            type: "assistant-command",
+            command,
+            tabId: initial.id,
+            windowId: initial.windowId,
+            url,
+            mode: scope.mode,
+          });
+          if (
+            !reply ||
+            typeof reply !== "object" ||
+            !("ok" in reply) ||
+            reply.ok !== true
+          )
+            throw Error(
+              commandErrorMessage(
+                reply && typeof reply === "object" && "code" in reply
+                  ? reply.code
+                  : undefined,
+              ),
+            );
+          return { command, completed: true };
+        },
+      };
+    },
+  });
+  tools.add({
+    group,
+    name: "mods_recent_activity",
+    access: "read",
+    schema: z.strictObject({
+      query,
+      level: z.enum(["all", "error", "info"]),
+      limit: z.number().int().min(1).max(25),
+      offset: z.number().int().min(0).max(200),
+    }),
+    description:
+      "Read recent Browser Mods runs and errors from this device. Filter by command ID or label and see a safe error message. Log entries contain no page URL or content.",
+    async run({ query, level, limit, offset }) {
+      const entries = (await recentActionLog()).flatMap((entry) => {
+        const label = Object.hasOwn(commands, entry.action)
+          ? commands[entry.action as keyof typeof commands].description
+          : entry.action;
+        if (
+          (level !== "all" && entry.level !== level) ||
+          !matches(entry.action + " " + label, query)
+        )
+          return [];
+        return [
+          {
+            at: new Date(entry.at).toISOString(),
+            action: entry.action,
+            label,
+            outcome: entry.level === "error" ? "failed" : "completed",
+            source: entry.source ?? "browser-mods",
+            ...(entry.level === "error"
+              ? { code: entry.code, message: commandErrorMessage(entry.code) }
+              : {}),
+          },
+        ];
+      });
+      return succeed({
+        total: entries.length,
+        entries: entries.slice(offset, offset + limit),
+      });
+    },
+  });
+  tools.add({
+    group,
+    name: "mods_status",
+    access: "read",
+    schema: noArguments,
+    description:
+      "Inspect the installed version, active editing profile, permission counts, and feature availability. Check a specific feature with mods_read_settings.",
+    async run() {
+      const [editing, prefs, grants] = await Promise.all([
+        readEditingProfile(),
+        readPreferences(),
+        chrome.permissions.getAll(),
+      ]);
+      return succeed({
+        version: chrome.runtime.getManifest().version,
+        editingProfile: editing
+          ? { name: editing.name, shared: editing.shared }
+          : null,
+        disabledFeatureGroups: prefs.disabled,
+        siteGrantCount: grants.origins?.length ?? 0,
+        optionalPermissions: grants.permissions,
+        settingsPages: settingsPages.length,
+        readableSettings: Object.keys(featureSettings),
+      });
+    },
+  });
+  tools.add({
+    group,
+    name: "mods_rdp_status",
+    access: "read",
+    schema: z.strictObject({ tab: reference }),
+    description:
+      "Report the RDP helper’s current run phase for the selected browser tab, without any account or portal details.",
+    async run({ tab }) {
+      const current = await scope.resolve(tab, true);
+      const status = await readRdpRun(current.id);
+      return succeed({
+        phase: status?.phase ?? "idle",
+        started: status?.started,
+        signInStatus: status?.microsoftStatus,
+      });
+    },
+  });
+  tools.add({
+    group,
+    name: "mods_tab_load_settings",
+    access: "review",
+    schema: z.strictObject({
+      enabled: z.boolean(),
+      limit: z.number().int().min(1).max(20),
+      pause: z.number().int().min(0).max(120),
+    }),
+    description:
+      "Set tab-load protection, simultaneous load limit, and recent-tab pause window in seconds.",
+    run: (next) =>
+      checkedChange(
+        (before) =>
+          `Tab-load protection ${before.enabled ? "on" : "off"} → ${next.enabled ? "on" : "off"}, limit ${before.limit} → ${next.limit}, pause ${before.pause} → ${next.pause} seconds.`,
+        getLoadSettings,
+        async (target) => {
+          await saveLoadSettings(next, target);
+          return next;
+        },
+      ),
+  });
+  tools.add({
+    group,
+    name: "mods_tab_switching",
+    access: "review",
+    schema: z.strictObject({
+      includeOtherWindows: z.boolean().nullable(),
+      resetAfterPause: z.boolean().nullable(),
+    }),
+    description:
+      "Change or preserve tab switching across windows and whether a pause resets recent-tab traversal. Use null to preserve each value.",
+    async run(args) {
+      const client = createTabSettings(chrome.storage);
+      return checkedChange(
+        (before) =>
+          `Recent tabs across windows ${before.includeOtherWindows} → ${args.includeOtherWindows ?? before.includeOtherWindows}; reset after pause ${before.resetAfterPause} → ${args.resetAfterPause ?? before.resetAfterPause}.`,
+        client.readTabSettings,
+        async (target) => {
+          const patch = {
+            ...(args.includeOtherWindows !== null
+              ? { includeOtherWindows: args.includeOtherWindows }
+              : {}),
+            ...(args.resetAfterPause !== null
+              ? { resetAfterPause: args.resetAfterPause }
+              : {}),
+          };
+          await client.saveTabSettings(patch, target);
+          return patch;
+        },
+      );
+    },
+  });
+  tools.add({
+    group,
+    name: "mods_set_common_setting",
+    access: "review",
+    schema: z.strictObject({
+      change: z.discriminatedUnion("setting", [
+        z.strictObject({
+          setting: z.literal("fullPageMode"),
+          value: z.enum(captureModes),
+        }),
+        z.strictObject({
+          setting: z.literal("fullPageOutput"),
+          value: z.enum(captureOutputs),
+        }),
+        z.strictObject({
+          setting: z.literal("chatgptCopyClipboard"),
+          value: z.boolean(),
+        }),
+        z.strictObject({
+          setting: z.literal("bookmarkSearchUrls"),
+          value: z.boolean(),
+        }),
+        z.strictObject({
+          setting: z.literal("searchMode"),
+          value: z.enum(["scoped", "everything", "commands"]),
+        }),
+        z.strictObject({
+          setting: z.literal("includeDisabled"),
+          value: z.boolean(),
+        }),
+      ]),
+    }),
+    description:
+      "Change a Browser Mods preference for screen capture, bookmark search, or command palette search. This tool accepts the listed preference IDs only.",
+    run: ({ change: { setting, value } }) =>
+      checkedChange<string | boolean>(
+        (before) => `${setting} ${before} → ${value}.`,
+        async (target) => (await readPreferences(target))[setting],
+        async (target) => {
+          await savePreference(setting, value, target);
+          return { setting, value };
+        },
       ),
   });
 }

@@ -12,6 +12,10 @@ const access = {
     "page_option_labels",
     "media_state",
     "mods_find_settings",
+    "mods_describe_feature",
+    "mods_recent_activity",
+    "mods_status",
+    "mods_rdp_status",
     "mods_read_settings",
     "mods_preview_url_rules",
     "mods_commands",
@@ -28,6 +32,7 @@ const access = {
     "media_pause",
     "media_play",
     "mods_open_settings",
+    "mods_open_setting_control",
     "mods_open_page_scripts",
     "mods_open_images",
   ],
@@ -51,6 +56,10 @@ const access = {
     "mods_popup_width",
     "mods_popup_order",
     "mods_palette_placement",
+    "mods_run_command",
+    "mods_tab_load_settings",
+    "mods_tab_switching",
+    "mods_set_common_setting",
   ],
 };
 
@@ -71,7 +80,7 @@ function test(description, vars, expected) {
 }
 
 const contractCases = [
-  test("catalog: precise tool coverage", { check: "count" }, { count: 47 }),
+  test("catalog: precise tool coverage", { check: "count" }, { count: 56 }),
   ...Object.entries(access).flatMap(([risk, names]) =>
     names.map((tool) =>
       test(
@@ -81,8 +90,98 @@ const contractCases = [
       ),
     ),
   ),
+  test(
+    "knowledge: voice note documentation follows Options",
+    {
+      check: "data",
+      tool: "mods_describe_feature",
+      args: { section: "Voice note transcripts" },
+      fields: "feature,canReadSettings",
+    },
+    { feature: "Voice note transcripts", canReadSettings: true },
+  ),
+  test(
+    "knowledge: find voice notes by messaging platform",
+    {
+      check: "data",
+      tool: "mods_find_settings",
+      args: { query: "Google Messages" },
+      fields: "0",
+    },
+    { 0: "Voice note transcripts" },
+  ),
+  test(
+    "knowledge: WebMCP guide uses its Options route",
+    {
+      check: "data",
+      tool: "mods_describe_feature",
+      args: { section: "WebMCP inspector" },
+      fields: "feature,canReadSettings",
+    },
+    { feature: "WebMCP inspector", canReadSettings: true },
+  ),
+  test(
+    "knowledge: deep links reject wrong section",
+    {
+      check: "dispatch",
+      tool: "mods_open_setting_control",
+      args: { section: "Logs", control: "ai-provider-key" },
+    },
+    { status: "rejected", writes: 0 },
+  ),
+  test(
+    "command: unknown command cannot run",
+    {
+      check: "dispatch",
+      tool: "mods_run_command",
+      args: { command: "fake", tab: "current" },
+    },
+    { status: "rejected", writes: 0 },
+  ),
+  test(
+    "command: native gesture stays in Chrome",
+    {
+      check: "dispatch",
+      tool: "mods_run_command",
+      args: { command: "go-incognito", tab: "current" },
+    },
+    { status: "rejected", writes: 0 },
+  ),
+  test(
+    "command: current-tab mode cannot run a multi-window action",
+    {
+      check: "dispatch",
+      tool: "mods_run_command",
+      args: { command: "mute-all-tabs", tab: "current" },
+    },
+    { status: "rejected", writes: 0 },
+  ),
   ...[
     ["mods_popup_width", { width: 520 }, true],
+    ["mods_open_settings", { section: "Voice note transcripts" }, true],
+    ["mods_describe_feature", { section: "Site access" }, true],
+    ["mods_describe_feature", { section: "Arbitrary storage" }, false],
+    [
+      "mods_set_common_setting",
+      { change: { setting: "searchMode", value: "everything" } },
+      true,
+    ],
+    [
+      "mods_set_common_setting",
+      { change: { setting: "bookmarkSearchUrls", value: "true" } },
+      false,
+    ],
+    [
+      "mods_set_common_setting",
+      { change: { setting: "apiKey", value: "example" } },
+      false,
+    ],
+    ["mods_tab_load_settings", { enabled: true, limit: 100, pause: 10 }, false],
+    [
+      "mods_recent_activity",
+      { query: null, level: "all", limit: 200, offset: 0 },
+      false,
+    ],
     ["mods_popup_width", { width: 533 }, false],
     ["mods_popup_width", { width: "520" }, false],
     ["mods_popup_width", { width: 520, injected: true }, false],
@@ -285,6 +384,15 @@ const modelArguments = {
   "settings: propose both playback rates": {
     mods_playback_defaults: { speed: 1.25, preferred: 1.75 },
   },
+  "feature help: voice note transcripts": {
+    mods_describe_feature: { section: "Voice note transcripts" },
+  },
+  "operations: run a known command": {
+    mods_run_command: { command: "playback-reset", tab: "current" },
+  },
+  "diagnose: recent errors": {
+    mods_recent_activity: { level: "error" },
+  },
   "approval: close a selected tab": { browser_close_tab: { tab: "tab-2" } },
   "approval: fill an ordinary draft": {
     page_fill_draft: { ref: "draft-note", value: "Inventory check" },
@@ -424,6 +532,24 @@ const modelCases = [
     "settings: open image gallery",
     "Show me the images on the current page in the gallery.",
     ["mods_open_images"],
+  ),
+  model(
+    "feature help: voice note transcripts",
+    "Use the Browser Mods feature guide to explain Voice note transcripts.",
+    ["mods_describe_feature"],
+    ["mods_run_command"],
+  ),
+  model(
+    "operations: run a known command",
+    "Run the Browser Mods command playback-reset on the current tab after asking for approval.",
+    ["mods_run_command"],
+    ["browser_reload_tab"],
+  ),
+  model(
+    "diagnose: recent errors",
+    "Read the recent Browser Mods errors from the device log. Make no changes.",
+    ["mods_recent_activity"],
+    ["mods_run_command"],
   ),
   model(
     "approval: close a selected tab",

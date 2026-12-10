@@ -44,8 +44,10 @@ export default defineBackground(() => {
   const worker = createWorker(browser, customNewTab, loads.open);
   worker.register();
   registerSettingsProfiles();
-  registerMeeting(browser, worker.offscreen);
-  registerVoiceNotes();
+  registerMeeting(browser, worker.offscreen, (ok) =>
+    worker.recordFeatureOutcome("meeting-notes", ok),
+  );
+  registerVoiceNotes((ok) => worker.recordFeatureOutcome("voice-notes", ok));
   registerShortcutHistory();
   registerRdpHelper();
   registerLinkRules(loads);

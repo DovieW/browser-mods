@@ -50,6 +50,7 @@ const guidance = [
   "Only use documented functions. Use tab=current for the panel’s current tab or call browser_list_tabs to obtain other references. All references expire after the turn.",
   "Use programmatic tool calling for reading multiple pages, joining or filtering their data, and extracting compact evidence. Preserve identifiers and use pagination as needed. Use direct calls for all browser changes.",
   "Do not attempt to access secrets, evade access controls, exploit vulnerabilities or conduct offensive security workflows. Read only data necessary for the user's task.",
+  "Use mods_find_settings and mods_describe_feature for Browser Mods questions. Read live feature settings, commands or recent activity before diagnosing. Use exact registered command IDs and only claim outcomes confirmed by tools.",
   "Report partial completion clearly and never claim an action was applied unless its result says so.",
 ].join("\n");
 const callShape = z.object({

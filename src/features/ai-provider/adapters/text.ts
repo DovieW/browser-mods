@@ -178,14 +178,36 @@ export async function requestAiText(
 }
 export { openProvider };
 
+export class AiProviderRequestError extends Error {
+  readonly status: number | undefined;
+
+  constructor(status: unknown, message: string) {
+    super(message);
+    this.status =
+      typeof status === "number" && status >= 100 && status <= 599
+        ? status
+        : undefined;
+  }
+}
+
 export function providerFailure(status: unknown) {
   if (status === 401 || status === 403)
-    return Error("The provider rejected the API key or model access.");
+    return new AiProviderRequestError(
+      status,
+      "The provider rejected the API key or model access.",
+    );
   if (status === 429)
-    return Error("The provider reached its rate or quota limit.");
+    return new AiProviderRequestError(
+      status,
+      "The provider reached its rate or quota limit.",
+    );
   if (status === 400 || status === 404 || status === 422)
-    return Error(
+    return new AiProviderRequestError(
+      status,
       "Check the provider URL, model, service tier, and reasoning effort.",
     );
-  return Error("The provider could not complete the request.");
+  return new AiProviderRequestError(
+    status,
+    "The provider could not complete the request.",
+  );
 }

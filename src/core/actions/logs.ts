@@ -5,9 +5,13 @@ export const actionLogKey = "mods.actionLog.v1";
 const actionLogRetention = 7 * 24 * 60 * 60 * 1000;
 export const actionLogLimit = 200;
 
-export type ActionLogEntry =
-  | { at: number; action: string; level: "info" }
-  | { at: number; action: string; level: "error"; code: string };
+export type ActionLogEntry = {
+  at: number;
+  action: string;
+  source?: "assistant";
+} & ({ level: "info" } | { level: "error"; code: string });
+
+export type FeatureActivity = "meeting-notes" | "voice-notes";
 
 export function isLoggedAction(value: unknown): value is string {
   return (
@@ -19,6 +23,8 @@ export function isLoggedAction(value: unknown): value is string {
         "mute-tab",
         "pause-tab",
         "chatgpt-browser",
+        "meeting-notes",
+        "voice-notes",
       ].includes(value))
   );
 }
@@ -42,14 +48,18 @@ export function readActionLog(value: unknown, now: number): ActionLogEntry[] {
     )
       continue;
     const { at, action, level } = entry;
-    if (level === "info") result.push({ at, action, level });
+    const origin =
+      "source" in entry && entry.source === "assistant"
+        ? ({ source: entry.source } as const)
+        : {};
+    if (level === "info") result.push({ at, action, level, ...origin });
     else if (
       level === "error" &&
       "code" in entry &&
       typeof entry.code === "string" &&
       entry.code === commandErrorCode({ code: entry.code })
     ) {
-      result.push({ at, action, level, code: entry.code });
+      result.push({ at, action, level, code: entry.code, ...origin });
     }
   }
   return result;

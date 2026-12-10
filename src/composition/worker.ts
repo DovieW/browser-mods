@@ -1,4 +1,7 @@
-import { openModsSidebar } from "../platform/chrome/side-panel";
+import {
+  isAssistantPanel,
+  openModsSidebar,
+} from "../platform/chrome/side-panel";
 import {
   actOnPlayback,
   playbackConfig,
@@ -22,14 +25,16 @@ import {
   readScreenshotLabelStyle,
   actionSection,
 } from "../features/workspace/public";
+import { assistantCommandAccess } from "../core/actions/assistant";
 import { actionRegistry } from "../core/actions/registry";
+import type { FeatureActivity } from "../core/actions/logs";
 import { listenerScope } from "../platform/chrome/listeners";
 import { MEDIA_ORIGINS } from "../contracts/media";
 import { pageScriptsHandoffKey } from "../contracts/options-source";
 import { parseWorkerMessage } from "../contracts/worker-messages";
 import type { TabLoads } from "../contracts/tab-load";
 import type { BrowserPort } from "../platform/chrome/browser";
-import type { CommandHandler } from "../contracts/browser";
+import type { CommandContext, CommandHandler } from "../contracts/browser";
 import { createCommandFeedback } from "../platform/chrome/command-feedback";
 import { createActionLog } from "../platform/chrome/action-log";
 import { createContextService } from "../platform/chrome/context";
@@ -123,6 +128,20 @@ export function createWorker(
   );
   const fullPage = createFullPage(chrome, clipboard, readPreferences);
   const log = createActionLog(chrome.storage.local);
+  function recordFeatureOutcome(action: FeatureActivity, ok: boolean) {
+    return log(
+      ok
+        ? { action, level: "info" }
+        : {
+            action,
+            level: "error",
+            code:
+              action === "meeting-notes"
+                ? "meeting_failed"
+                : "voice_note_failed",
+          },
+    );
+  }
   const chatgptScreenshot = createChatgptScreenshot(
     chrome,
     clipboard,
@@ -289,19 +308,25 @@ export function createWorker(
     command: string,
     granted?: boolean,
     invokedTab?: chrome.tabs.Tab,
+    assistantContext?: CommandContext,
   ) {
     if (!Object.hasOwn(handlers, command))
       throw commandError("unknown_command");
-    if (
-      command !== "open-palette" &&
-      (await readPreferences()).disabled.includes(actionSection(command))
-    )
+    async function disabled() {
+      return (
+        command !== "open-palette" &&
+        (await readPreferences()).disabled.includes(actionSection(command))
+      );
+    }
+    if (!assistantContext && (await disabled()))
       throw commandError("action_failed");
     const mute = command === "mute-all-tabs";
-    const context = await commandContext(
-      !mute && command !== COPY_PAGE_MARKDOWN,
-    );
+    const context =
+      assistantContext ??
+      (await commandContext(!mute && command !== COPY_PAGE_MARKDOWN));
     try {
+      if (assistantContext && (await disabled()))
+        throw commandError("action_disabled");
       if (
         mute &&
         invokedTab &&
@@ -316,14 +341,22 @@ export function createWorker(
         await chrome.storage.session.remove("lastAction");
       await registry.execute(command, context, granted, invokedTab);
       await clearError();
-      if (command === CHATGPT_ATTACHMENT_COMMAND && !context.window.incognito)
-        await log({ action: command, level: "info" });
+      if (!context.window.incognito) {
+        const record = log({
+          action: command,
+          level: "info",
+          ...(assistantContext ? { source: "assistant" } : {}),
+        });
+        if (assistantContext || command === CHATGPT_ATTACHMENT_COMMAND)
+          await record;
+      }
     } catch (error) {
       if (!context.window.incognito && invokedTab?.incognito !== true)
         await log({
           action: command,
           level: "error",
           code: commandErrorCode(error),
+          ...(assistantContext ? { source: "assistant" } : {}),
         });
       throw error;
     }
@@ -382,6 +415,56 @@ export function createWorker(
         !sender.url?.startsWith(chrome.runtime.getURL(""))
       )
         return;
+      if (message.type === "assistant-command") {
+        // This route is exclusive to the native panel. Its per-turn scope
+        // and approvals live there. The worker revalidates the approved tab.
+        enqueueCommand(async () => {
+          const access = assistantCommandAccess(message.command);
+          if (
+            !access ||
+            access === "native" ||
+            (access !== "tab" && message.mode !== "all") ||
+            !(await isAssistantPanel(sender))
+          )
+            throw commandError("invalid_target");
+          const [window, candidates] = await Promise.all([
+            chrome.windows.get(message.windowId),
+            chrome.tabs.query({ windowId: message.windowId }),
+          ]);
+          const tab = candidates.find(({ id }) => id === message.tabId);
+          const address = URL.parse(message.url);
+          if (
+            window.type !== "normal" ||
+            window.incognito ||
+            !tab?.active ||
+            tab.incognito ||
+            tab.pendingUrl ||
+            tab.url !== message.url ||
+            !address ||
+            !["http:", "https:"].includes(address.protocol) ||
+            ["chromewebstore.google.com", "chrome.google.com"].includes(
+              address.hostname,
+            ) ||
+            address.username ||
+            address.password
+          )
+            throw commandError("invalid_target");
+          const granted =
+            message.command === "pause-all-tabs"
+              ? await chrome.permissions.contains({ origins: MEDIA_ORIGINS })
+              : undefined;
+          await runCommand(message.command, granted, tab, {
+            window,
+            active: tab,
+            selected: [tab],
+            tabs: candidates.sort((a, b) => a.index - b.index),
+          });
+          respond({ ok: true });
+        }).catch((error: unknown) => {
+          respond({ ok: false, code: commandErrorCode(error) });
+        });
+        return true;
+      }
       const isLauncher = sender.url.startsWith(
         chrome.runtime.getURL("launcher.html"),
       );
@@ -629,6 +712,7 @@ export function createWorker(
     handlers,
     enqueueCommand,
     runCommand,
+    recordFeatureOutcome,
     reportError,
     getCommandQueue: () => commandQueue,
   };

@@ -334,6 +334,17 @@ async function select(page, name, value) {
       });
     await inspector.keyboard.press("Escape");
     await sourceDialog.waitFor({ state: "hidden" });
+    await inline.getByRole("button", { name: "Show external scripts" }).click();
+    await rows
+      .getByRole("button", { name: /^Block script/ })
+      .first()
+      .waitFor();
+    assert.equal(
+      await rows.getByRole("button", { name: /^Inline script/ }).count(),
+      0,
+    );
+    await scripts.getByRole("button", { name: /^All \d+$/ }).click();
+    await toggle.click();
 
     await options.goto(
       `chrome-extension://${new URL(worker.url()).host}/options.html#AI%20provider`,
@@ -637,7 +648,50 @@ async function select(page, name, value) {
         hasText: "requires a model and endpoint with function calling",
       })
       .waitFor();
+    await scripts
+      .getByRole("alert")
+      .filter({ hasText: /HTTP 400/ })
+      .waitFor();
     await context.unroute(base + "/mock/v1/responses");
+    async function checkSearchDiagnostic(finalText, detail, issuePath) {
+      const url = base + "/mock/v1/responses";
+      await context.route(url, (route) =>
+        route.fulfill({
+          json: {
+            status: "completed",
+            output: [
+              {
+                type: "message",
+                content: [{ type: "output_text", text: finalText }],
+              },
+            ],
+          },
+        }),
+      );
+      try {
+        await ai.getByRole("button", { name: "Search with AI" }).click();
+        const alert = scripts.getByRole("alert").filter({ hasText: detail });
+        await alert.waitFor();
+        assert.match(await alert.innerText(), /Responses/);
+        assert.doesNotMatch(await alert.innerText(), /private fixture payload/);
+        if (issuePath) assert.match(await alert.innerText(), issuePath);
+        if (folder && issuePath)
+          await alert.screenshot({
+            path: path.join(folder, "ai-script-search-diagnostic.png"),
+          });
+      } finally {
+        await context.unroute(url);
+      }
+    }
+    await checkSearchDiagnostic(
+      '{"summary": "private fixture payload",',
+      /contained malformed JSON/,
+    );
+    await checkSearchDiagnostic(
+      '{"summary":"private fixture payload","matches":[{"id":"1","reason":"detail","inference":"false","evidence":[]}]}',
+      /wrong format/,
+      /matches\.0\.inference/,
+    );
     let finishPendingAi;
     const pendingAi = new Promise((resolve) => {
       finishPendingAi = resolve;
@@ -819,9 +873,30 @@ async function select(page, name, value) {
     await externalDialog
       .getByRole("button", { name: "Close", exact: true })
       .click();
-    await externalSource
-      .getByRole("button", { name: "Choose block scope" })
-      .click();
+    await externalSource.getByRole("button", { name: /^optional\.js/ }).click();
+    assert.equal(
+      await externalSource
+        .locator("button[aria-expanded]")
+        .getAttribute("aria-expanded"),
+      "false",
+    );
+    const blockAction = externalSource.getByRole("button", {
+      name: "Block script optional.js",
+    });
+    await blockAction.waitFor();
+    if (folder) {
+      await inspector.setViewportSize({ width: 390, height: 844 });
+      assert.ok(
+        await externalSource.evaluate(
+          (row) => row.scrollWidth <= row.clientWidth,
+        ),
+      );
+      await externalSource.screenshot({
+        path: path.join(folder, "external-script-block-action.png"),
+      });
+      await inspector.setViewportSize({ width: 1280, height: 900 });
+    }
+    await blockAction.click();
     const draft = inspector.getByRole("form", {
       name: "Page rule",
       exact: true,

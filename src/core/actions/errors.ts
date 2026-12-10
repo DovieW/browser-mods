@@ -165,6 +165,11 @@ const COMMAND_ERROR_MESSAGES = {
     "Choose a tab in a regular Chrome window in the same browsing mode.",
   unknown_command:
     "This action is unavailable. Reload the extension and try again.",
+  meeting_failed:
+    "The recording finished with an error. Check Meeting notes for details.",
+  voice_note_failed:
+    "A voice note could not be transcribed. Check site access and the desktop helper.",
+  action_disabled: "This action is disabled in Browser Mods settings.",
   action_failed:
     "The action could not finish. Its tabs or groups may have changed. Try again.",
 };

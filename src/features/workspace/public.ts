@@ -8,3 +8,11 @@ export { actionSection } from "./domain/preferences";
 export { authorizeLauncher } from "./adapters/authorization";
 export { savePreference } from "./adapters/preferences";
 export { testUrl } from "./adapters/rule-preview";
+export {
+  optionsHash,
+  settings,
+  settingsHelp,
+  settingsPage,
+  settingsPages,
+  type SettingsPage,
+} from "./domain/settings-catalog";

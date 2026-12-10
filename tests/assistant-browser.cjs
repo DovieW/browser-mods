@@ -233,6 +233,36 @@ async function fixture() {
             ),
           );
         }
+      } else if (chat.topic === "Pin this tab and check activity") {
+        if (chat.step === 0) {
+          responsive.push(
+            call("pin", "mods_run_command", {
+              command: "pin-tab",
+              tab: "current",
+            }),
+          );
+        } else if (chat.step === 1) {
+          const result = JSON.parse(
+            input.find(({ call_id }) => call_id === "pin").output,
+          );
+          assert.equal(result.ok, true, JSON.stringify(result));
+          responsive.push(
+            call("logs", "mods_recent_activity", {
+              query: "pin-tab",
+              level: "all",
+              limit: 5,
+              offset: 0,
+            }),
+          );
+        } else {
+          const { data } = JSON.parse(
+            input.find(({ call_id }) => call_id === "logs").output,
+          );
+          assert.equal(data.entries[0].action, "pin-tab");
+          assert.equal(data.entries[0].outcome, "completed");
+          assert.equal(data.entries[0].source, "assistant");
+          responsive.push(message("pin", "Pin confirmed in the device log."));
+        }
       } else if (
         chat.topic === "Apply my settings" ||
         chat.topic === "Decline my settings"
@@ -368,6 +398,23 @@ async function fixture() {
     await imposter
       .getByText("Open AI Assistant from the Browser Mods command palette.")
       .waitFor();
+    const unsafe = await imposter.evaluate(async (url) => {
+      const [tab] = await chrome.tabs.query({ url });
+      return chrome.runtime.sendMessage({
+        target: "background",
+        type: "assistant-command",
+        command: "pin-tab",
+        tabId: tab.id,
+        windowId: tab.windowId,
+        url,
+        mode: "tab",
+      });
+    }, base + "/north");
+    assert.equal(
+      unsafe.ok,
+      false,
+      "An ordinary tab cannot dispatch assistant commands",
+    );
     await imposter.close();
     await worker.evaluate(async (api) => {
       await chrome.storage.local.set({
@@ -598,6 +645,25 @@ async function fixture() {
       ),
       400,
     );
+    const isPinned = () =>
+      worker.evaluate(async (url) => {
+        const [tab] = await chrome.tabs.query({ url });
+        return tab?.pinned;
+      }, base + "/north");
+    await prompt("Pin this tab and check activity");
+    await waitForText("Review proposed actions");
+    assert.equal(await isPinned(), false);
+    await activate("Approve action");
+    await waitForText("Pin confirmed in the device log.");
+    assert.equal(await isPinned(), true);
+    await click("Tools");
+    await evaluate(
+      `document.querySelector(".assistant-device-activity summary").click()`,
+    );
+    await waitForText("Completed");
+    await screenshot("assistant-device-activity", 360);
+    await click("Close tools");
+
     await click("New chat");
     await click("Chat history");
     await click("Compare both windows");
@@ -617,7 +683,7 @@ async function fixture() {
     });
     assert.deepEqual(faults, []);
     console.log(
-      "Assistant browser check passed: programmatic multi-window table reads, approval, persistence and deletion.",
+      "Assistant browser check passed: programmatic multi-window table reads, approval, command dispatch, activity, persistence and deletion.",
     );
   } finally {
     await browser?.close();

@@ -122,6 +122,8 @@ interface backup, and use Chrome's shortcuts editor for missing bindings. If
 you use the desktop helper, run its existing `install` command with the signed
 extension ID.
 
+Post each verified signed update on GitHub Releases under its version tag as well. Use the commit verified by the release run, the exact published CRX from the local release archive, and a ZIP made from the verified build. Check the uploaded assets and confirm the release appears as Latest. Historical backfills keep the active release marked Latest.
+
 Archive the source commit for each published version. To recover a bad rollout,
 rebuild the known-good code with a higher version. Chrome does not downgrade an
 extension when it sees an older feed. Removing the force-install policy can

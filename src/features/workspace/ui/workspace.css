@@ -1424,6 +1424,32 @@ button.workspace-icon-button {
   border-bottom: 1px solid var(--workspace-border);
   min-width: 0;
 }
+.script-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+}
+.script-row > .script-toggle {
+  flex: 1;
+  min-width: 0;
+}
+.script-row > .script-row-block {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 5px;
+  margin-inline-end: 5px;
+  padding: 4px 7px;
+  font-size: 11px;
+}
+.script-inline-info p {
+  margin-block: 5px;
+}
+.script-search-error {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .script-toggle {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -1436,7 +1462,7 @@ button.workspace-icon-button {
   background: transparent;
 }
 .script-toggle:hover,
-.script-item.is-open > .script-toggle {
+.script-item.is-open > .script-row {
   background: var(--workspace-hover);
 }
 .script-toggle svg,

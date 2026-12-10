@@ -39,6 +39,7 @@ type WorkerMessage =
     }
   | { target: "background"; type: "discard-tabs"; plan: DiscardPlan }
   | { target: "background"; type: "run-command"; command: string }
+  | z.infer<typeof assistantCommandMessage>
   | { target: "background"; type: "saved-group"; request: SavedGroupRequest }
   | {
       target: "background";
@@ -61,6 +62,15 @@ const runCommandMessage = z.object({
   target: z.literal("background"),
   type: z.literal("run-command"),
   command: z.string().check(z.maxLength(100)),
+});
+const assistantCommandMessage = z.strictObject({
+  target: z.literal("background"),
+  type: z.literal("assistant-command"),
+  command: z.string().check(z.maxLength(100)),
+  tabId: z.int().check(z.minimum(0)),
+  windowId: z.int().check(z.minimum(0)),
+  url: z.string().check(z.maxLength(8192)),
+  mode: z.literal(["tab", "all"]),
 });
 const groupMessage = z.object({
   target: z.literal("background"),
@@ -102,6 +112,10 @@ export function parseWorkerMessage(value: unknown): WorkerMessage | null {
   }
   if (value.type === "run-command") {
     const parsed = runCommandMessage.safeParse(value);
+    return parsed.success ? parsed.data : null;
+  }
+  if (value.type === "assistant-command") {
+    const parsed = assistantCommandMessage.safeParse(value);
     return parsed.success ? parsed.data : null;
   }
   if (value.type === "saved-group" && "request" in value) {

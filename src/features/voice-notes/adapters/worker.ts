@@ -75,7 +75,9 @@ function entry(value: unknown): value is Entry {
   );
 }
 
-export function registerVoiceNotes() {
+export function registerVoiceNotes(
+  recordOutcome: (ok: boolean) => Promise<void>,
+) {
   const queue = registerOptionalPageLifecycle({
     origins: siteKeys.map(match),
     async reconcile() {
@@ -187,6 +189,7 @@ export function registerVoiceNotes() {
     }
     function fail(message: string) {
       if (!connected()) return;
+      void recordOutcome(false);
       port.postMessage({ event: "error", message });
       stop();
     }
@@ -224,6 +227,7 @@ export function registerVoiceNotes() {
       const previous = cache.find((record) => record.digest === digest);
       if (!connected()) return;
       if (previous) {
+        void recordOutcome(true);
         port.postMessage({ event: "done", text: previous.text, saved: true });
         stop();
         return;
@@ -305,6 +309,7 @@ export function registerVoiceNotes() {
                   () => false,
                 ));
             if (!connected()) return;
+            void recordOutcome(true);
             port.postMessage({ event: "done", text, saved });
             stop();
           })().catch(() => {

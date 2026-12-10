@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CHATGPT_ATTACHMENT_COMMAND } from "../../../contracts/chatgpt-screenshot";
 import { commandErrorMessage } from "../../../core/actions/errors";
 import type { ActionLogEntry } from "../../../core/actions/logs";
 import { Select } from "../../../ui/select";
@@ -60,6 +61,7 @@ export function Logs({ port }: { port: WorkspacePort }) {
                 <div>
                   <strong>{entry.level === "error" ? "Error" : "Info"}</strong>
                   {" · "}
+                  {entry.source === "assistant" ? "Assistant · " : ""}
                   <code>
                     {entry.action === "chatgpt-browser"
                       ? "ChatGPT browser attachment"
@@ -75,7 +77,11 @@ export function Logs({ port }: { port: WorkspacePort }) {
                 <p>
                   {entry.level === "error"
                     ? commandErrorMessage(entry.code)
-                    : "Screenshot command completed."}
+                    : entry.action === CHATGPT_ATTACHMENT_COMMAND
+                      ? "Screenshot command completed."
+                      : ["meeting-notes", "voice-notes"].includes(entry.action)
+                        ? "Run completed."
+                        : "Command completed."}
                 </p>
                 {entry.level === "error" && (
                   <small className="muted">

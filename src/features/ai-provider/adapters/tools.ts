@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { openProvider, type AiProviderProfile } from "./text";
+import {
+  AiProviderRequestError,
+  openProvider,
+  type AiProviderProfile,
+} from "./text";
 
 type Tool = {
   name: string;
@@ -16,6 +20,7 @@ const response = z.object({
   status: z.string().optional(),
   output: responseOutput,
   output_text: z.string().optional(),
+  incomplete_details: z.object({ reason: z.string().optional() }).nullish(),
 });
 const chat = z.object({
   choices: z
@@ -123,8 +128,28 @@ export async function requestAiTools(
       )
       .catch((error: unknown) => {
         signal.throwIfAborted();
+        const endpoint = new URL(profile.settings.base).host;
+        const format =
+          provider.api === "responses" ? "Responses" : "Chat Completions";
+        const stage = `AI Search request ${rounds + 1} to ${endpoint} (${format})`;
+        if (error instanceof AiProviderRequestError) {
+          const status = error.status
+            ? ` returned HTTP ${error.status}`
+            : " failed";
+          const hint =
+            error.status && [400, 404, 422].includes(error.status)
+              ? " AI Search requires a model and endpoint with function calling."
+              : "";
+          throw Error(`${stage}${status}. ${error.message}${hint}`);
+        }
+        if (error instanceof SyntaxError)
+          throw Error(
+            `${stage} returned a response body that was not valid JSON.`,
+          );
+        if (error instanceof DOMException && error.name === "TimeoutError")
+          throw Error(`${stage} timed out before the provider replied.`);
         throw Error(
-          `${error instanceof Error ? error.message : "The provider request failed."} AI Search requires a model and endpoint with function calling.`,
+          `${stage} failed before receiving a readable response. Check network access and the provider settings.`,
         );
       });
     signal.throwIfAborted();
@@ -132,11 +157,20 @@ export async function requestAiTools(
     let queued: { id: string; name: string; arguments: string }[];
     if (provider.api === "responses") {
       const parsed = response.safeParse(raw);
-      if (
-        !parsed.success ||
-        (parsed.data.status && parsed.data.status !== "completed")
-      )
-        throw Error("The provider returned an incomplete AI Search response.");
+      if (!parsed.success)
+        throw Error(
+          "AI Search could not read the Responses payload. Expected an output array with response items.",
+        );
+      if (parsed.data.status && parsed.data.status !== "completed") {
+        const reason = parsed.data.incomplete_details?.reason;
+        throw Error(
+          reason === "max_output_tokens"
+            ? "The provider hit its output token limit before finishing the AI Search answer."
+            : reason === "content_filter"
+              ? "The provider stopped the AI Search answer because of its content filter."
+              : "The Responses provider did not finish the AI Search request.",
+        );
+      }
       const { output } = parsed.data;
       queued = output
         .filter((item) => item.type === "function_call")
@@ -160,12 +194,22 @@ export async function requestAiTools(
     } else {
       const parsed = chat.safeParse(raw);
       const choice = parsed.success ? parsed.data.choices[0] : undefined;
+      if (!choice)
+        throw Error(
+          "AI Search could not read the Chat Completions payload. Expected an assistant message in choices[0].",
+        );
       if (
-        !choice ||
-        (choice.finish_reason &&
-          !["stop", "tool_calls"].includes(choice.finish_reason))
-      )
-        throw Error("The provider returned an incomplete AI Search response.");
+        choice.finish_reason &&
+        !["stop", "tool_calls"].includes(choice.finish_reason)
+      ) {
+        throw Error(
+          choice.finish_reason === "length"
+            ? "The provider hit its output token limit before finishing the AI Search answer."
+            : choice.finish_reason === "content_filter"
+              ? "The provider stopped the AI Search answer because of its content filter."
+              : "The Chat Completions provider did not finish the AI Search request.",
+        );
+      }
       text = choice.message.content ?? undefined;
       queued = (choice.message.tool_calls ?? []).map((item) => ({
         id: item.id,

@@ -19,6 +19,10 @@ import {
   PopoverTrigger,
 } from "@radix-ui/react-popover";
 import { Select } from "../../../ui/select";
+import { commands } from "../../../core/actions/catalog";
+import { commandErrorMessage } from "../../../core/actions/errors";
+import type { ActionLogEntry } from "../../../core/actions/logs";
+import { recentActionLog } from "../../../platform/chrome/read-action-log";
 import {
   allowAccess,
   hasAccess,
@@ -62,8 +66,8 @@ import {
 
 const starters = [
   "Summarize this page",
-  "Find the main links on this page",
-  "Show my playback speed settings",
+  "What can Browser Mods do?",
+  "Show recent Browser Mods errors",
 ];
 type Store = Awaited<ReturnType<typeof chatStore>>;
 
@@ -88,6 +92,8 @@ function Assistant({ windowId }: { windowId: number }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [toolFilter, setToolFilter] = useState("");
+  const [recent, setRecent] = useState<ActionLogEntry[]>();
+  const [activityError, setActivityError] = useState(false);
   const [deleteChat, setDeleteChat] = useState<Chat>();
   const [providerAccess, setProviderAccess] = useState(false);
   const current = useRef<AbortController | undefined>(undefined);
@@ -518,6 +524,56 @@ function Assistant({ windowId }: { windowId: number }) {
             aria-label="Find a tool"
             placeholder="Find a tool…"
           />
+          <details
+            className="assistant-device-activity"
+            onToggle={(event) => {
+              if (!event.currentTarget.open) return;
+              setActivityError(false);
+              void recentActionLog().then(
+                (items) => {
+                  setRecent(items.slice(0, 6));
+                },
+                () => {
+                  setActivityError(true);
+                },
+              );
+            }}
+          >
+            <summary>Recent Browser Mods activity</summary>
+            {activityError ? (
+              <p role="status">Could not load activity.</p>
+            ) : recent === undefined ? (
+              <p role="status">Loading…</p>
+            ) : !recent.length ? (
+              <p>No recent runs.</p>
+            ) : (
+              <ul>
+                {recent.map((entry, index) => {
+                  const label = Object.hasOwn(commands, entry.action)
+                    ? commands[entry.action as keyof typeof commands]
+                        .description
+                    : entry.action;
+                  return (
+                    <li key={`${entry.at}:${index}`}>
+                      <strong>{label}</strong>
+                      <small>
+                        {entry.level === "error"
+                          ? commandErrorMessage(entry.code)
+                          : "Completed"}
+                        {" · "}
+                        <time dateTime={new Date(entry.at).toISOString()}>
+                          {new Date(entry.at).toLocaleString()}
+                        </time>
+                      </small>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <a href="options.html#Logs" target="_blank" rel="noreferrer">
+              Open all logs
+            </a>
+          </details>
           <ul>
             {catalogEntries
               .filter((tool) =>

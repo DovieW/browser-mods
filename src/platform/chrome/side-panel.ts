@@ -21,15 +21,17 @@ export async function isAssistantPanel(sender?: chrome.runtime.MessageSender) {
   if (
     sender &&
     (sender.id !== chrome.runtime.id ||
-      !sender.documentId ||
       sender.url?.split("?", 1)[0] !== path ||
-      sender.tab?.incognito)
+      sender.tab)
   )
     return false;
   const contexts = await chrome.runtime.getContexts({
-    ...(sender
-      ? { documentIds: sender.documentId ? [sender.documentId] : [] }
-      : { documentUrls: [location.href] }),
+    contextTypes: [chrome.runtime.ContextType.SIDE_PANEL],
+    // Chrome can omit documentId on messages from a side panel. The sender
+    // must still be tabless and match a real panel document for this extension.
+    ...(sender?.documentId
+      ? { documentIds: [sender.documentId] }
+      : { documentUrls: [sender?.url ?? location.href] }),
   });
   return contexts.some(
     (ctx) =>

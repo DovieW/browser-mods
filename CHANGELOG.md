@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.12.21 — 2026-12-09
+
+- Ask AI Assistant how any Browser Mods settings page works, open the exact control, and inspect supported settings and live status.
+- Run Browser Mods commands through their usual handlers after approval. The assistant shows which commands require Chrome’s toolbar, a shortcut, or a dedicated feature screen.
+- Review recent command, meeting, and voice note outcomes in the assistant or Maintenance logs.
+- Show the provider, response format, and invalid fields when Page Scripts AI Search fails. External script rows show their block action before expanding.
+
 ## 0.12.20 — 2026-12-09
 
 - Open AI Assistant in the Chrome side panel. Inspect one tab or work across windows with tool activity, batch approvals, and saved conversations.

@@ -103,7 +103,7 @@ export function createScope(
   function snapshot() {
     return { current, tabs: [...handles] };
   }
-  return { list, remember, resolve, snapshot };
+  return { mode, list, remember, resolve, snapshot };
 }
 
 export type Scope = ReturnType<typeof createScope>;

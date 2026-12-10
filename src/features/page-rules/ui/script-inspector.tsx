@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { matchesScope } from "../../../core/rules/scope";
-import { ChevronRight, CodeXml, FileCode2, Search } from "lucide-react";
+import { Ban, ChevronRight, CodeXml, FileCode2, Search } from "lucide-react";
 import { explanationSections, scriptInventory } from "./script-inventory";
 import { Select } from "../../../ui/select";
 import {
@@ -360,7 +360,7 @@ export function ScriptInspector({
             </p>
           )}
           {search.error && (
-            <p role="alert" className="error">
+            <p role="alert" className="error script-search-error">
               {search.error}
             </p>
           )}
@@ -442,46 +442,60 @@ export function ScriptInspector({
                       key={row.id}
                       className={open ? "script-item is-open" : "script-item"}
                     >
-                      <button
-                        className="script-toggle"
-                        type="button"
-                        ref={jumpId === row.id ? jump : undefined}
-                        aria-expanded={open}
-                        onClick={() => {
-                          setSelected(open ? "" : row.id);
-                          setEvidence(undefined);
-                        }}
-                      >
-                        {row.type === "inline" ? (
-                          <CodeXml size={17} aria-hidden="true" />
-                        ) : (
-                          <FileCode2 size={17} aria-hidden="true" />
-                        )}
-                        <span className="script-identity">
-                          <strong>{name}</strong>
-                          <small>{open ? origin : preview || origin}</small>
-                        </span>
-                        <span
-                          className={
-                            result?.error
-                              ? "error script-state"
-                              : "script-state"
-                          }
+                      <div className="script-row">
+                        <button
+                          className="script-toggle"
+                          type="button"
+                          ref={jumpId === row.id ? jump : undefined}
+                          aria-expanded={open}
+                          onClick={() => {
+                            setSelected(open ? "" : row.id);
+                            setEvidence(undefined);
+                          }}
                         >
-                          {[
-                            isBlocked && "Blocked",
-                            snippet && "Source match",
-                            status,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                        <ChevronRight
-                          size={15}
-                          className="script-chevron"
-                          aria-hidden="true"
-                        />
-                      </button>
+                          {row.type === "inline" ? (
+                            <CodeXml size={17} aria-hidden="true" />
+                          ) : (
+                            <FileCode2 size={17} aria-hidden="true" />
+                          )}
+                          <span className="script-identity">
+                            <strong>{name}</strong>
+                            <small>{open ? origin : preview || origin}</small>
+                          </span>
+                          <span
+                            className={
+                              result?.error
+                                ? "error script-state"
+                                : "script-state"
+                            }
+                          >
+                            {[snippet && "Source match", status]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                          <ChevronRight
+                            size={15}
+                            className="script-chevron"
+                            aria-hidden="true"
+                          />
+                        </button>
+                        {row.type === "external" && (
+                          <button
+                            className="script-row-block"
+                            type="button"
+                            disabled={busy || !activeRules || search.stale}
+                            aria-label={`${isBlocked ? "Edit block scope for" : "Block script"} ${name}`}
+                            onClick={() => {
+                              editScriptScope(row.url, name);
+                            }}
+                          >
+                            <Ban size={13} aria-hidden="true" />
+                            {isBlocked
+                              ? "Blocked · Edit scope"
+                              : "Block script…"}
+                          </button>
+                        )}
+                      </div>
                       {open && (
                         <div className="script-body">
                           <p className="script-origin">{description}</p>
@@ -540,26 +554,32 @@ export function ScriptInspector({
                                   })
                                 }
                               >
-                                {isBlocked ? "Blocked" : "Block script"}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy || !activeRules || search.stale}
-                                onClick={() => {
-                                  editScriptScope(row.url, name);
-                                }}
-                              >
-                                Choose block scope
+                                {isBlocked ? "Blocked" : "Block on this domain"}
                               </button>
                               <small className="muted">
                                 On {page.hostname} and its subdomains
                               </small>
                             </div>
                           ) : (
-                            <p className="muted">
-                              Inline source is embedded in the page. Block
-                              script rules match a separate script URL.
-                            </p>
+                            <div className="script-inline-info">
+                              <p className="muted">
+                                This inline script is embedded in the document.
+                                Blocking a script requires its own URL.
+                              </p>
+                              {!!scan.urls.length && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    clearFilters();
+                                    setKind("External");
+                                    setSelected("");
+                                    setEvidence(undefined);
+                                  }}
+                                >
+                                  Show external scripts
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
