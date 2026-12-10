@@ -978,9 +978,21 @@ async function fixture() {
       async () => (await modelLabel()) === "Task model · fixture",
       "The task model did not finish applying",
     );
-    await click("Chat history");
-    await waitForText("Compare both windows");
-    await click("Compare both windows");
+    await until(
+      () =>
+        evaluate(`(() => {
+        const chat = Array.from(document.querySelectorAll("button.history-title"))
+          .find((button) => button.title === "Compare both windows");
+        if (chat) {
+          chat.click();
+          return true;
+        }
+        const history = document.querySelector('button[aria-label="Chat history"]');
+        if (history?.getAttribute("aria-expanded") === "false") history.click();
+        return false;
+      })()`),
+      "Could not reopen the saved chat",
+    );
     await click("Resume pending review");
     await waitForText("Review proposed actions");
 
