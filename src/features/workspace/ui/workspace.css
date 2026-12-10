@@ -1500,6 +1500,38 @@ button.workspace-icon-button {
   padding-inline-start: 18px;
   margin: 3px 0;
 }
+.script-source-view {
+  width: min(1100px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--workspace-border);
+  border-radius: 9px;
+  padding: 14px;
+  background: var(--workspace-bg);
+  color: var(--workspace-text);
+}
+.script-source-view::backdrop {
+  background: #000a;
+}
+.script-source-view header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+.script-source-view h4 {
+  margin: 0;
+}
+.script-source-view pre {
+  margin: 12px 0 0;
+  max-height: 70dvh;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 6px;
+  background: var(--workspace-panel);
+  font: 12px/1.55 monospace;
+}
 .script-source {
   color: var(--workspace-muted);
   margin-top: 8px;

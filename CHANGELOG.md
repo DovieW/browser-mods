@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.19 — 2026-12-09
+
+- View and copy the full source of a script in Page scripts. External scripts also link to the original URL.
+
 ## 0.12.18 — 2026-12-09
 
 - Transcribe individual voice notes in WhatsApp Web and Google Messages. Enable each site under **Voice note transcripts**. Requires desktop helper 0.6.1.

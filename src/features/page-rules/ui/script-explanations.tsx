@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { explanationSections } from "./script-inventory";
 import type { ScriptPage, ScriptScan } from "../adapters/inspect";
 import { sha256 } from "../../../platform/crypto/sha256";
@@ -294,16 +294,19 @@ export function ScriptDetails({
 
   start,
   disabled,
+  children,
 }: {
   row: ScriptRow;
   result: Result | undefined;
 
   start: (rows: ScriptRow[], ai: boolean) => void;
   disabled: boolean;
+  children: ReactNode;
 }) {
   return (
     <>
       <div className="settings-actions script-item-actions">
+        {children}
         <button
           type="button"
           disabled={disabled}

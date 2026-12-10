@@ -317,6 +317,24 @@ async function select(page, name, value) {
     await toggle.press("Enter");
     await inline.getByText("Source details", { exact: true }).click();
     await inline.getByText(/^SHA-256 [a-f0-9]{64}$/).waitFor();
+    await inline
+      .getByRole("button", { name: "View source", exact: true })
+      .click();
+    const sourceDialog = inspector.getByRole("dialog", {
+      name: /^Source for Inline script/,
+    });
+    await sourceDialog.getByLabel("Script source").waitFor();
+    assert.match(
+      await sourceDialog.getByLabel("Script source").textContent(),
+      /document\.createElement\("script"\)/,
+    );
+    if (folder)
+      await inspector.screenshot({
+        path: path.join(folder, "script-full-source.png"),
+      });
+    await inspector.keyboard.press("Escape");
+    await sourceDialog.waitFor({ state: "hidden" });
+
     await options.goto(
       `chrome-extension://${new URL(worker.url()).host}/options.html#AI%20provider`,
     );
@@ -780,6 +798,27 @@ async function select(page, name, value) {
     }
     const origin = `http://localhost:${server.address().port}`;
     const optionalUrl = origin + "/optional.js?build=5";
+    await filter.fill(optionalUrl);
+    const externalSource = rows.getByRole("listitem").first();
+    await externalSource.getByRole("button", { name: /^optional\.js/ }).click();
+    assert.equal(
+      await externalSource
+        .getByRole("link", { name: "Open script URL" })
+        .getAttribute("href"),
+      optionalUrl,
+    );
+    await externalSource
+      .getByRole("button", { name: "View source", exact: true })
+      .click();
+    const externalDialog = inspector.getByRole("dialog", {
+      name: /^Source for optional\.js/,
+    });
+    await externalDialog
+      .getByText('document.body.dataset.optional = "loaded"', { exact: true })
+      .waitFor();
+    await externalDialog
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
     await filter.fill(origin + "/script.js");
     await rows.locator("button[aria-expanded]").click();
     await scripts

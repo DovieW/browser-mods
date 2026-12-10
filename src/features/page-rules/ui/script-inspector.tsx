@@ -23,6 +23,7 @@ import {
 import { pageRulesOptions } from "../adapters/options";
 import type { PageRule } from "../domain/rules";
 
+import { ScriptSourceView } from "./script-source-view";
 import { ScriptDetails, useScriptExplanations } from "./script-explanations";
 
 type Inspection =
@@ -492,7 +493,16 @@ export function ScriptInspector({
                             disabled={
                               !explanations.ready || explanations.running
                             }
-                          />
+                          >
+                            <ScriptSourceView
+                              key={scan.documentId}
+                              page={source}
+                              documentId={scan.documentId}
+                              row={row}
+                              name={name}
+                              stale={search.stale}
+                            />
+                          </ScriptDetails>
                           <details className="script-source">
                             <summary>Source details</summary>
                             {row.type === "external" && <p>{row.url}</p>}
