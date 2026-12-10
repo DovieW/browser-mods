@@ -8,6 +8,7 @@ export function runPage(
     query?: string;
     category?: string;
     offset?: number;
+    scriptIndex?: number;
     amount?: number;
     value?: string;
   },
@@ -209,26 +210,173 @@ export function runPage(
       return { error: "No inspectable element matches." };
     return markup(root);
   }
+  function isInlineJavaScript(script: HTMLScriptElement) {
+    const type = script.type.trim().toLowerCase().split(";", 1)[0];
+    return (
+      !script.hasAttribute("src") &&
+      [
+        "",
+        "module",
+        "text/javascript",
+        "application/javascript",
+        "text/ecmascript",
+        "application/ecmascript",
+        "text/jscript",
+      ].includes(type ?? "")
+    );
+  }
+  function scriptMetadata(script: HTMLScriptElement, index: number) {
+    return {
+      index,
+      kind: script.hasAttribute("src") ? "external" : "inline",
+      sourceRef: isInlineJavaScript(script) ? reference(script) : null,
+      url: script.src ? sanitizedAddress(script.src)?.slice(0, 300) : undefined,
+      type: tidy(script.type, 80) || "classic",
+      async: script.async,
+      defer: script.defer,
+      section: document.head.contains(script) ? "head" : "body",
+    };
+  }
+  function excerpt(source: string, start: number, end: number) {
+    // Use context on both sides so common credential literals can be masked
+    // even when an excerpt starts or ends inside the literal.
+    const contextStart = Math.max(0, start - 512);
+    const mask = (value: string) => "•".repeat(value.length);
+    return source
+      .slice(contextStart, end + 512)
+      .replace(
+        /\b(?:sk-(?:proj-)?[\w-]{16,}|gh[pousr]_[\w]{20,}|AKIA[A-Z0-9]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+|Bearer[ \t]+[\w.+/=-]{8,})/gi,
+        mask,
+      )
+      .replace(
+        /(["']?(?:api[_-]?key|(?:access|refresh|auth)[_-]?token|password|client[_-]?secret|authorization)["']?\s*[:=]\s*["'])([^"'\r\n]+)/gi,
+        (_match: string, prefix: string, secret: string) =>
+          prefix + mask(secret),
+      )
+      .slice(start - contextStart, end - contextStart);
+  }
   if (operation === "scripts") {
     const offset = args.offset ?? 0;
     const end = Math.min(document.scripts.length, offset + 24);
     const items = [];
     for (let index = offset; index < end; index++) {
       const script = document.scripts[index];
-      if (script)
-        items.push({
-          index,
-          kind: script.hasAttribute("src") ? "external" : "inline",
-          url: script.src
-            ? sanitizedAddress(script.src)?.slice(0, 300)
-            : undefined,
-          type: tidy(script.type, 80) || "classic",
-          async: script.async,
-          defer: script.defer,
-          section: document.head.contains(script) ? "head" : "body",
-        });
+      if (script) items.push(scriptMetadata(script, index));
     }
     return { items, next: end < document.scripts.length ? end : null };
+  }
+  if (operation === "inline_search") {
+    const query = args.query;
+    if (!query) return { error: "Enter literal JavaScript to search for." };
+    const scripts = document.scripts;
+    const start = args.scriptIndex ?? 0;
+    let index = start;
+    let offset = args.offset ?? 0;
+    let remaining = 256_000;
+    const hits = [];
+    const stopAt = Math.min(scripts.length, start + 32);
+    while (index < stopAt && remaining > 0 && hits.length < 8) {
+      const script = scripts[index];
+      const source = script && isInlineJavaScript(script) ? script.text : "";
+      const end = Math.min(source.length, offset + remaining);
+      while (offset < end && hits.length < 8 && script) {
+        const match = source
+          .slice(offset, end + query.length - 1)
+          .indexOf(query);
+        const matchStart = offset + match;
+        if (match < 0 || matchStart >= end) {
+          remaining -= end - offset;
+          offset = end;
+          break;
+        }
+        const from = Math.max(0, matchStart - 100);
+        hits.push({
+          ...scriptMetadata(script, index),
+          matchStart,
+          excerptStart: from,
+          excerpt: excerpt(
+            source,
+            from,
+            Math.min(source.length, matchStart + query.length + 140),
+          ),
+        });
+        remaining -= match + query.length;
+        offset = matchStart + query.length;
+      }
+      if (offset >= source.length) {
+        index++;
+        offset = 0;
+      }
+    }
+    return {
+      scope: "Inline JavaScript in the current document",
+      hits,
+      next: index < scripts.length ? { scriptIndex: index, offset } : null,
+    };
+  }
+  if (operation === "inline_source") {
+    const script = session.elements.get(args.ref ?? "")?.deref();
+    if (
+      !(script instanceof HTMLScriptElement) ||
+      !script.isConnected ||
+      script.ownerDocument !== document ||
+      !isInlineJavaScript(script)
+    )
+      return {
+        error:
+          "Find an available inline JavaScript reference with page_find_inline_scripts or page_scripts.",
+      };
+    const source = script.text;
+    const start = Math.min(args.offset ?? 0, source.length);
+    const end = Math.min(start + 1800, source.length);
+    return {
+      start,
+      source: excerpt(source, start, end),
+      totalCharacters: source.length,
+      next: end < source.length ? end : null,
+    };
+  }
+  if (operation === "document") {
+    return {
+      title: tidy(document.title),
+      origin: location.origin,
+      readyState: document.readyState,
+      language: tidy(document.documentElement.lang, 40),
+      viewport: {
+        width: innerWidth,
+        height: innerHeight,
+        pixelRatio: devicePixelRatio,
+      },
+      scriptElements: document.scripts.length,
+      styleSheets:
+        document.styleSheets.length + document.adoptedStyleSheets.length,
+    };
+  }
+  if (operation === "stylesheets") {
+    const offset = args.offset ?? 0;
+    const sheets = document.styleSheets;
+    const adopted = document.adoptedStyleSheets;
+    const total = sheets.length + adopted.length;
+    const end = Math.min(total, offset + 24);
+    const items = [];
+    for (let index = offset; index < end; index++) {
+      const sheet =
+        index < sheets.length ? sheets[index] : adopted[index - sheets.length];
+      if (sheet)
+        items.push({
+          kind: sheet.href
+            ? "external"
+            : sheet.ownerNode
+              ? "inline"
+              : "adopted",
+          url: sheet.href
+            ? sanitizedAddress(sheet.href)?.slice(0, 300)
+            : undefined,
+          media: tidy(sheet.media.mediaText, 160),
+          disabled: sheet.disabled,
+        });
+    }
+    return { items, next: end < total ? end : null };
   }
   if (operation === "resources") {
     const resources = performance.getEntriesByType("resource");

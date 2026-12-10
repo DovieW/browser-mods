@@ -114,6 +114,12 @@ release tool uses Linux Google Chrome, GPG for backup, Unzip for package
 inspection, and Cloudflare's `cf` for deployment. Set `BROWSER_MODS_CHROME` to
 the Chrome executable if it differs from the default.
 
+For a narrowly scoped release, use a named packaged browser test, for example
+`npm run release:self-hosted -- --browser-test assistant-browser`. Repeat
+`--browser-test` for each affected browser fixture. The release still runs
+`npm run verify`. With no explicit test selection, it runs the full packaged
+browser suite.
+
 For the IdeaPad's release feed, run `dot browser-mods check` before
 `dot browser-mods apply`. Verify in `chrome://policy` and
 `chrome://extensions`. Before migrating, export the interface and shortcut

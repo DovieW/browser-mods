@@ -82,7 +82,8 @@ async function fixture() {
         const point = url.pathname === "/south" ? "South" : "North";
         return res.end(
           `<!doctype html><title>${point} inventory</title><h1>${point} inventory</h1><table><tr><th>Region</th><th>Units</th></tr><tr><td>${point}</td><td>${point === "South" ? 19 : 12}</td></tr></table>
-            <aside id="promo">Newsletter promotion<script>document.documentElement.dataset.inlineRan = "yes";</script></aside>
+            <aside id="promo">Newsletter promotion<script>document.documentElement.dataset.inlineRan = "yes"; /* password = "fixtureSecretOnly" */</script></aside>
+            ${url.searchParams.has("variant") ? `<style>table { border-spacing: 4px }</style><script type="application/json">{"value":"data_only_marker"}</script><script>/* ${" ".repeat(256_100)}large_script_marker */</script>` : ""}
             <aside id="account-alert" role="alert">Newsletter account alert</aside>`,
         );
       }
@@ -241,7 +242,7 @@ async function fixture() {
               offset: null,
             }),
           );
-        } else {
+        } else if (chat.step === 2) {
           const result = (id) =>
             JSON.parse(input.find((entry) => entry.call_id === id).output);
           assert.equal(result("styles").data.computed.display, "table");
@@ -251,6 +252,81 @@ async function fixture() {
             ),
           );
           assert(result("resources").data.document);
+          responsive.push(
+            call("matches", "page_find_inline_scripts", {
+              tab: "previous",
+              query: "inlineRan",
+              cursor: null,
+            }),
+            call("data", "page_find_inline_scripts", {
+              tab: "previous",
+              query: "data_only_marker",
+              cursor: null,
+            }),
+            call("large", "page_find_inline_scripts", {
+              tab: "previous",
+              query: "large_script_marker",
+              cursor: null,
+            }),
+            call("sheet", "page_stylesheets", {
+              tab: "previous",
+              offset: null,
+            }),
+            call("doc", "page_document", { tab: "previous" }),
+          );
+        } else if (chat.step === 3) {
+          const result = (id) =>
+            JSON.parse(input.find((entry) => entry.call_id === id).output).data;
+          const [hit] = result("matches").hits;
+          assert.match(hit.excerpt, /inlineRan/);
+          assert(!hit.excerpt.includes("fixtureSecretOnly"));
+          assert.equal(result("data").hits.length, 0);
+          assert.equal(result("large").hits.length, 0);
+          assert(result("large").next.offset > 0);
+          assert(result("sheet").items.some((item) => item.kind === "inline"));
+          assert.equal(result("doc").title, "North inventory");
+          responsive.push(
+            call("source", "page_read_inline_script", {
+              tab: "previous",
+              ref: hit.sourceRef,
+              offset: null,
+            }),
+            call("continued", "page_find_inline_scripts", {
+              tab: "previous",
+              query: "large_script_marker",
+              cursor: result("large").next,
+            }),
+            call("no-match", "page_find_inline_scripts", {
+              tab: "previous",
+              query: "data_only_marker",
+              cursor: result("data").next,
+            }),
+          );
+        } else if (chat.step === 4) {
+          const result = (id) =>
+            JSON.parse(input.find((entry) => entry.call_id === id).output).data;
+          assert.match(
+            result("source").source,
+            /document.documentElement.dataset.inlineRan/,
+          );
+          assert(!result("source").source.includes("fixtureSecretOnly"));
+          const [largeHit] = result("continued").hits;
+          assert.match(largeHit.excerpt, /large_script_marker/);
+          assert.deepEqual(result("no-match").hits, []);
+          assert.equal(result("no-match").next, null);
+          responsive.push(
+            call("large-source", "page_read_inline_script", {
+              tab: "previous",
+              ref: largeHit.sourceRef,
+              offset: null,
+            }),
+          );
+        } else {
+          const source = JSON.parse(
+            input.find((entry) => entry.call_id === "large-source").output,
+          ).data;
+          assert.equal(source.source.length, 1800);
+          assert.equal(source.next, 1800);
           responsive.push(
             message("inspection", "Inspected the previous tab in place."),
           );

@@ -28,6 +28,7 @@ const { values } = parseArgs({
     init: { type: "boolean" },
     backup: { type: "boolean" },
     prepare: { type: "boolean" },
+    "browser-test": { type: "string", multiple: true },
     origin: { type: "string" },
     account: { type: "string" },
   },
@@ -245,8 +246,22 @@ async function release() {
       throw Error(
         `Release ${version} must be newer than the published ${previous}.`,
       );
+    const browserTests = values["browser-test"] ?? [];
+    const packaged = new Set(
+      pkg.scripts["test:browser"]
+        .split(" && ")
+        .map((command) => command.trim()),
+    );
+    for (const name of browserTests)
+      if (!packaged.has(`node tests/${name}.cjs`))
+        throw Error(`Unknown packaged browser test: ${name}`);
     run("npm", ["run", "verify"]);
-    run("npm", ["run", "test:browser"]);
+    if (browserTests.length) {
+      for (const name of new Set(browserTests))
+        run(process.execPath, [`tests/${name}.cjs`]);
+    } else {
+      run("npm", ["run", "test:browser"]);
+    }
   }
 
   const work = await fs.mkdtemp(join(tmpdir(), "browser-mods-release-"));
@@ -327,7 +342,8 @@ async function release() {
 async function main() {
   if (
     [values.init, values.backup, values.prepare].filter(Boolean).length > 1 ||
-    (!values.init && (values.origin || values.account))
+    (!values.init && (values.origin || values.account)) ||
+    (values["browser-test"] && (values.init || values.backup || values.prepare))
   )
     throw Error(
       "Choose one operation: --init --origin URL --account ID, --backup, --prepare, or publish.",

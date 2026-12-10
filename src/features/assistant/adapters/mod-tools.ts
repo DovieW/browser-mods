@@ -196,7 +196,7 @@ export function addModTools(tools: Tools, scope: Scope, windowId: number) {
     access: "routine",
     schema: z.strictObject({ tab: reference }),
     description:
-      "Open the Page Scripts inspector for a tab. Use tab=current directly for the attached page. The inspector stays in Browser Mods.",
+      "Open a Browser Mods Page Scripts tab for the user when they ask to open it. Returns confirmation only. Use page_find_inline_scripts or page_read_inline_script for direct source inspection.",
     async run({ tab }) {
       const source = await scope.resolve(tab, true);
       await openPageScripts(
