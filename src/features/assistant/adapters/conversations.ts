@@ -22,7 +22,13 @@ const transcript = z.array(
 const localChat = z.object({ chat, messages: transcript });
 export type Transcript = z.infer<typeof transcript>;
 export const isLocalChat = (id: string) => id.startsWith("local-");
-const serviceTier = z.enum(["inherit", "default", "flex", "priority"]);
+const serviceTier = z.enum([
+  "inherit",
+  "default",
+  "flex",
+  "priority",
+  "ultrafast",
+]);
 export type AssistantServiceTier = z.infer<typeof serviceTier>;
 const reasoningEffort = z.enum(["inherit", ...efforts]);
 export type AssistantReasoningEffort = z.infer<typeof reasoningEffort>;

@@ -1199,8 +1199,19 @@ async function fixture() {
     const before = diagnostic.conversationCalls;
     await source.bringToFront();
     await click("New chat");
+    await click("Assistant service tier");
+    await click("Ultrafast");
+    await until(
+      async () => (await tierLabel()) === "Ultrafast",
+      "Sidebar did not save Ultrafast",
+    );
     await prompt("Intentional local chat");
     await waitForText("Ready.");
+    assert.equal(
+      requestedTiers.find(({ topic }) => topic === "Intentional local chat")
+        .tier,
+      "ultrafast",
+    );
     assert.equal(diagnostic.conversationCalls, before);
     assert(
       !(await evaluate("document.body.innerText")).includes(

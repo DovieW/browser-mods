@@ -915,6 +915,7 @@ function Assistant({ windowId }: { windowId: number }) {
               ["default", "Standard"],
               ["flex", "Flex"],
               ["priority", "Priority"],
+              ["ultrafast", "Ultrafast"],
             ]}
           />
           <Select
