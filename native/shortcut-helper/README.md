@@ -6,7 +6,7 @@ Starting with helper 0.5.0, the Dark Reader context-menu action sends **Alt+Shif
 
 ## OpenAI features
 
-Realtime and configurable chunk transcription require helper 0.6.0. The helper starts its bundled OpenAI SDK companion when an AI feature runs. Place the key in the helper’s private configuration. Enter it directly into the local file and keep it out of browser settings, source control and chat.
+Realtime and configurable chunk transcription require helper 0.6.0. Individual voice notes from WhatsApp Web or Google Messages require helper 0.6.1. The helper starts its bundled OpenAI SDK companion when an AI feature runs. Place the key in the helper’s private configuration. Enter it directly into the local file and keep it out of browser settings, source control and chat.
 
 - **Kubuntu:** `~/.config/browser-mods/openai-api-key` with file mode `0600`. If Chrome inherits `XDG_CONFIG_HOME`, use the `browser-mods` directory there.
 - **Windows:** `%LOCALAPPDATA%\Browser Mods\Helper\openai-api-key` in the current user's private profile.

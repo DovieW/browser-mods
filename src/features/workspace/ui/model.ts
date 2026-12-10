@@ -119,7 +119,7 @@ const settingsCatalog = {
     search: [["video-saving", "Save direct videos and HLS streams"]],
   },
   "Voice note transcripts": {
-    icon: "meeting-notes",
+    icon: "voice-notes",
     section: "Features",
     search: [
       ["voice-notes", "Transcribe voice notes in WhatsApp and Google Messages"],
