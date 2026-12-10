@@ -4,6 +4,8 @@ The 0.12.20 offline baseline passed **89 of 89** Promptfoo cases. The results tr
 
 The 0.12.21 baseline passed **113 of 113** offline cases. It adds coverage for shared feature discovery, command scope, native-only actions, and diagnostic tool schemas. [0.12.21 contract results](results/0.12.21-contract.json)
 
+The 0.12.23 run passed **113 of 113** offline cases. The packaged browser fixture separately verifies the optional Conversations endpoint with a loopback provider. [0.12.23 contract results](results/0.12.23-contract.json)
+
 ## Offline contracts
 
 The contract suite imports the shipping tool catalog. It checks the access class of every tool, strict argument validation, tab scope, protected and private tabs, preview without writes, approval and refusal, stale targets, and cancellation. The browser-effect adapter has synthetic tabs and counts side effects. The packaged [browser test](../../tests/assistant-browser.cjs) covers the actual sidebar and Agents SDK flow with a loopback provider.
