@@ -36,8 +36,10 @@ import {
 import {
   aiProviderOrigin,
   assistantBase,
+  ConversationsUnavailable,
   efforts,
   openConversationProvider,
+  testCompatibility,
   readAiProviderProfile,
   watchAiProviderProfile,
   type AiProviderProfile,
@@ -50,6 +52,7 @@ import {
 } from "../adapters/scope";
 import {
   chatStore,
+  isLocalChat,
   withConversation,
   type AssistantServiceTier,
   type AssistantReasoningEffort,
@@ -59,7 +62,6 @@ import {
   catalog,
   historyMessages,
   runTurn,
-  testCompatibility,
   type Review,
 } from "../adapters/turn";
 import {
@@ -99,6 +101,7 @@ function Assistant({ windowId }: { windowId: number }) {
   const [review, setReview] = useState<Review | null>(null);
   const [running, setRunning] = useState(false);
   const [info, setInfo] = useState("");
+  const [warning, setWarning] = useState("");
   const [error, setError] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -141,6 +144,7 @@ function Assistant({ windowId }: { windowId: number }) {
           next.id,
           assistantBase(next.settings),
           next.settings.provider,
+          next.settings.localChats,
         ]);
         const snapshot = JSON.stringify(next);
         if (providerSnapshot.current && providerSnapshot.current !== snapshot) {
@@ -149,6 +153,7 @@ function Assistant({ windowId }: { windowId: number }) {
         }
         if (profileIdentity.current !== identity) {
           setSelected(undefined);
+          setWarning("");
           setMessages([]);
           setStream("");
           setActivities([]);
@@ -252,6 +257,7 @@ function Assistant({ windowId }: { windowId: number }) {
   }
 
   function reset() {
+    setWarning("");
     setPendingReview(false);
     setReasoning([]);
     setSelected(undefined);
@@ -286,22 +292,26 @@ function Assistant({ windowId }: { windowId: number }) {
   async function ensureCompatibility(
     provider: Awaited<ReturnType<typeof openConversationProvider>>,
     settings: NonNullable<typeof generation>,
-    force = false,
   ) {
     const identity = JSON.stringify([profile, settings]);
+    if (await store?.compatibilityWasChecked(identity + ":unsupported"))
+      return false;
     if (
-      !force &&
-      (compatible.current === identity ||
-        (await store?.compatibilityWasChecked(identity)))
+      compatible.current === identity ||
+      (await store?.compatibilityWasChecked(identity))
     ) {
       compatible.current = identity;
-      return;
+      return true;
     }
-    setInfo("Testing Responses, Conversations, and Programmatic Tool Calling…");
-    await testCompatibility(provider);
+    try {
+      await testCompatibility(provider);
+    } catch {
+      await store?.rememberCompatibility(identity + ":unsupported");
+      return false;
+    }
     compatible.current = identity;
     await store?.rememberCompatibility(identity);
-    setInfo(force ? "Provider supports all required features." : "");
+    return true;
   }
 
   function send(resume = false) {
@@ -320,17 +330,31 @@ function Assistant({ windowId }: { windowId: number }) {
       const provider = resume
         ? undefined
         : await openConversationProvider(profile, signal, generation);
-      if (provider) await ensureCompatibility(provider, generation);
+      let fallbackWarning = "";
       let chat = selected;
       if (!chat) {
         if (!provider) return;
+        let id: string;
+        if (profile.settings.localChats) {
+          id = "local-" + crypto.randomUUID();
+        } else {
+          try {
+            id = await provider.create();
+          } catch (reason) {
+            if (!(reason instanceof ConversationsUnavailable)) throw reason;
+            fallbackWarning = reason.message;
+            id = "local-" + crypto.randomUUID();
+          }
+        }
         chat = {
-          id: await provider.create(),
+          id,
           title: input.slice(0, 100),
           updated: Date.now(),
         };
-        await store.update(chat.id, chat);
-        setChats(await store.list());
+        if (!isLocalChat(chat.id)) {
+          await store.update(chat.id, chat);
+          setChats(await store.list());
+        }
         setSelected(chat);
       }
       const currentChat = chat;
@@ -364,9 +388,35 @@ function Assistant({ windowId }: { windowId: number }) {
         setStream("");
         setActivities([]);
         setHosts([]);
-        const persisted = historyMessages(
-          (await turnProvider.items(currentChat.id, 100)).data.reverse(),
+        const local = isLocalChat(currentChat.id);
+        setWarning(
+          local && !profile.settings.localChats
+            ? (fallbackWarning ? fallbackWarning + " " : "") +
+                "Using local chat. Recent messages sync through Chrome."
+            : "",
         );
+        const hostedTools =
+          !local &&
+          (restored?.hostedTools ??
+            (await ensureCompatibility(turnProvider, turnSettings)));
+        signal.throwIfAborted();
+        const persisted = local
+          ? await store.readTranscript(currentChat.id)
+          : historyMessages(
+              (await turnProvider.items(currentChat.id, 100)).data.reverse(),
+            );
+        const currentMessages = resume
+          ? persisted
+          : [...persisted, { role: "user" as const, text: input }];
+        if (
+          local &&
+          !resume &&
+          !(await store.saveTranscript(currentChat, currentMessages))
+        ) {
+          setWarning(
+            "Chrome Sync is full or unavailable. This chat is saved on this device.",
+          );
+        }
         setMessages(
           resume ? persisted : [...persisted, { role: "user", text: input }],
         );
@@ -413,6 +463,18 @@ function Assistant({ windowId }: { windowId: number }) {
             signal,
             restored,
             turnSettings,
+            local
+              ? persisted.map(({ role, text }) =>
+                  role === "user"
+                    ? { role, content: text }
+                    : {
+                        role,
+                        status: "completed",
+                        content: [{ type: "output_text", text }],
+                      },
+                )
+              : undefined,
+            hostedTools,
           );
           signal.throwIfAborted();
           setInfo(
@@ -425,7 +487,19 @@ function Assistant({ windowId }: { windowId: number }) {
             { role: "assistant", text: result.text },
           ]);
           const updated = { ...currentChat, updated: Date.now() };
-          await store.update(updated.id, updated);
+          if (local) {
+            if (
+              !(await store.saveTranscript(updated, [
+                ...currentMessages,
+                { role: "assistant", text: result.text },
+              ]))
+            )
+              setWarning(
+                "Chrome Sync is full or unavailable. This chat is saved on this device.",
+              );
+          } else {
+            await store.update(updated.id, updated);
+          }
           setChats(await store.list());
           setSelected(updated);
         } finally {
@@ -437,11 +511,23 @@ function Assistant({ windowId }: { windowId: number }) {
   }
 
   function load(chat: Chat) {
-    if (!profile) return;
+    if (!profile || !store) return;
     setHistoryOpen(false);
     void perform(async (signal) => {
-      const provider = await openConversationProvider(profile, signal);
-      const page = await provider.items(chat.id, 100);
+      const local = isLocalChat(chat.id);
+      const page = local
+        ? undefined
+        : await (
+            await openConversationProvider(profile, signal)
+          ).items(chat.id, 100);
+      const saved = page
+        ? historyMessages(page.data.reverse())
+        : await store.readTranscript(chat.id);
+      setWarning(
+        local && !profile.settings.localChats
+          ? "Using local chat. Recent messages sync through Chrome."
+          : "",
+      );
       signal.throwIfAborted();
       setSelected(chat);
       const checkpoint = await readCheckpoint(chat.id);
@@ -455,11 +541,11 @@ function Assistant({ windowId }: { windowId: number }) {
           ),
       );
       setReasoning([]);
-      setMessages(historyMessages(page.data.reverse()));
+      setMessages(saved);
       setStream("");
       setActivities([]);
       setHosts([]);
-      if (page.more) setInfo("Showing the latest saved messages.");
+      if (page?.more) setInfo("Showing the latest saved messages.");
     });
   }
 
@@ -699,22 +785,24 @@ function Assistant({ windowId }: { windowId: number }) {
         {deleteChat && (
           <Confirmation
             review={{
-              changes: [
-                `Delete “${deleteChat.title}” and its saved items from the provider.`,
-              ],
+              changes: [`Delete “${deleteChat.title}” and its saved messages.`],
               decide(decision) {
                 const chat = deleteChat;
                 setDeleteChat(undefined);
                 if (!decision || !profile || !store) return;
                 void perform(async (signal) => {
-                  const provider = await openConversationProvider(
-                    profile,
-                    signal,
-                  );
                   await withConversation(chat.id, async () => {
-                    await provider.remove(chat.id);
+                    if (isLocalChat(chat.id))
+                      await store.removeTranscript(chat.id);
+                    else {
+                      const provider = await openConversationProvider(
+                        profile,
+                        signal,
+                      );
+                      await provider.remove(chat.id);
+                      await store.update(chat.id);
+                    }
                     await clearCheckpoint(chat.id);
-                    await store.update(chat.id);
                   });
                   setChats(await store.list());
                   if (selected?.id === chat.id) reset();
@@ -725,6 +813,11 @@ function Assistant({ windowId }: { windowId: number }) {
         )}
       </MessageScroller>
       <footer className="assistant-footer">
+        {warning && (
+          <p className="assistant-status" role="status">
+            {warning}
+          </p>
+        )}
         {error && (
           <p className="assistant-error" role="alert">
             {error}
@@ -840,7 +933,10 @@ function Assistant({ windowId }: { windowId: number }) {
             <Shield size={13} /> Access & provider <ChevronDown size={13} />
           </summary>
           <p>
-            Chats and tool results are saved by{" "}
+            {profile?.settings.localChats ||
+            (selected && isLocalChat(selected.id))
+              ? "Recent messages sync through Chrome. Prompts and requested tool results are sent to "
+              : "Chats and tool results are saved by "}
             {profile
               ? new URL(assistantBase(profile.settings)).hostname
               : "the configured provider"}
@@ -888,20 +984,24 @@ function Assistant({ windowId }: { windowId: number }) {
             )}
             <button
               type="button"
-              disabled={!profile || running}
+              disabled={!profile || profile.settings.localChats || running}
               onClick={() => {
                 if (profile && generation)
-                  void perform(async (signal) =>
-                    ensureCompatibility(
+                  void perform(async (signal) => {
+                    const capable = await ensureCompatibility(
                       await openConversationProvider(
                         profile,
                         signal,
                         generation,
                       ),
                       generation,
-                      true,
-                    ),
-                  );
+                    );
+                    setInfo(
+                      capable
+                        ? "Programmatic Tool Calling passed."
+                        : "Programmatic Tool Calling unavailable. You can still use ordinary tools.",
+                    );
+                  });
               }}
             >
               Test compatibility

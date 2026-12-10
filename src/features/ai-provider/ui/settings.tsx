@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { providerTests, testProvider } from "../adapters/diagnostics";
 import { Checkbox } from "../../../ui/checkbox";
 import { Select } from "../../../ui/select";
 import { Input } from "../../../ui/input";
@@ -34,6 +35,8 @@ export function AiProviderPreferences() {
   const [keyStatus, setKeyStatus] = useState("");
   const [catalog, setCatalog] = useState<ModelCatalog>({});
   const [modelInput, setModelInput] = useState("");
+  const [testing, setTesting] = useState("");
+  const [testResult, setTestResult] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -376,6 +379,19 @@ export function AiProviderPreferences() {
           tasks. AI Assistant follows them when its sidebar pickers are set to
           Default.
         </p>
+        <label className="check">
+          <Checkbox
+            checked={settings.localChats === true}
+            onCheckedChange={(checked) =>
+              setSettings({ ...settings, localChats: checked === true })
+            }
+          />
+          Use local chat instead of the Conversations API
+        </label>
+        <p className="muted">
+          Recent messages use Chrome Sync. The assistant sends prompts and
+          requested tool results to the provider as needed.
+        </p>
         <button
           type="submit"
           disabled={
@@ -385,6 +401,39 @@ export function AiProviderPreferences() {
           Save provider
         </button>
       </form>
+      {profile && (
+        <fieldset>
+          <legend>API tests</legend>
+          <p className="muted">
+            Uses the saved provider and task model with small test prompts.
+          </p>
+          <div className="settings-actions">
+            {providerTests.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                disabled={busy || Boolean(testing)}
+                onClick={() => {
+                  setTesting(id);
+                  setTestResult(`${label} running…`);
+                  void testProvider(profile, id)
+                    .then(
+                      () => setTestResult(`${label} passed.`),
+                      (error: unknown) =>
+                        setTestResult(
+                          `${label} failed. ${error instanceof Error ? error.message : "Request failed."}`,
+                        ),
+                    )
+                    .finally(() => setTesting(""));
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p role="status">{testResult}</p>
+        </fieldset>
+      )}
       {profile && (
         <form
           onSubmit={(event) => {

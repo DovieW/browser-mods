@@ -9,6 +9,7 @@ const targetsSnapshot = z.object({
 });
 const pendingReview = z.object({
   fingerprint: z.string().max(3000),
+  hostedTools: z.boolean().optional(),
   model: z.string().min(1).max(180).optional(),
   effort: z.enum(efforts).optional(),
   windowId: z.number().int(),

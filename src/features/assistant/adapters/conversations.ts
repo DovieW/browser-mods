@@ -13,6 +13,15 @@ const chat = z.object({
   updated: z.number(),
 });
 export type Chat = z.infer<typeof chat>;
+const transcript = z.array(
+  z.object({
+    role: z.enum(["user", "assistant"]),
+    text: z.string(),
+  }),
+);
+const localChat = z.object({ chat, messages: transcript });
+export type Transcript = z.infer<typeof transcript>;
+export const isLocalChat = (id: string) => id.startsWith("local-");
 const serviceTier = z.enum(["inherit", "default", "flex", "priority"]);
 export type AssistantServiceTier = z.infer<typeof serviceTier>;
 const reasoningEffort = z.enum(["inherit", ...efforts]);
@@ -37,6 +46,60 @@ export async function chatStore(profile: AiProviderProfile) {
     ]),
   );
   const indexKey = "mods.assistant.chats." + provider;
+  const localPrefix = "mods.assistant.transcript." + provider + ".";
+  const localKey = (id: string) => localPrefix + id;
+  function localEntries(values: Record<string, unknown>) {
+    return Object.entries(values).flatMap(([key, value]) => {
+      if (!key.startsWith(localPrefix)) return [];
+      const parsed = localChat.safeParse(value);
+      return parsed.success &&
+        key === localKey(parsed.data.chat.id) &&
+        isLocalChat(parsed.data.chat.id)
+        ? [parsed.data]
+        : [];
+    });
+  }
+  async function readTranscript(id: string) {
+    const key = localKey(id);
+    const values = await Promise.all([
+      chrome.storage.sync.get(key),
+      chrome.storage.local.get(key),
+    ]);
+    return (
+      values
+        .flatMap(localEntries)
+        .sort((a, b) => b.chat.updated - a.chat.updated)[0]?.messages ?? []
+    );
+  }
+  async function saveTranscript(chat: Chat, messages: Transcript) {
+    const key = localKey(chat.id);
+    const encoder = new TextEncoder();
+    const recent = messages.slice(-20).map((message) => ({
+      ...message,
+      text: message.text.slice(0, 3000),
+    }));
+    while (
+      encoder.encode(key + JSON.stringify({ chat, messages: recent })).length >
+      7800
+    ) {
+      const longest = recent.at(-1);
+      if (recent.length > 2) recent.shift();
+      else if (longest && longest.text.length > 500)
+        longest.text = longest.text.slice(
+          0,
+          Math.floor(longest.text.length / 2),
+        );
+      else if (recent[0]) recent[0].text = recent[0].text.slice(0, 500);
+    }
+    try {
+      await chrome.storage.sync.set({ [key]: { chat, messages: recent } });
+      await chrome.storage.local.remove(key);
+      return true;
+    } catch {
+      await chrome.storage.local.set({ [key]: { chat, messages } });
+      return false;
+    }
+  }
   const modeKey = "mods.assistant.mode." + profile.id;
   const modelKey =
     "mods.assistant.model." +
@@ -55,7 +118,7 @@ export async function chatStore(profile: AiProviderProfile) {
   const tierKey = "mods.assistant.serviceTier." + profile.id;
   const effortKey = "mods.assistant.reasoningEffort." + profile.id;
   const compatibilityKey = "mods.assistant.provider." + provider;
-  async function list() {
+  async function listRemote() {
     const raw: unknown = (await chrome.storage.local.get(indexKey))[indexKey];
     return Array.isArray(raw)
       ? raw
@@ -68,14 +131,39 @@ export async function chatStore(profile: AiProviderProfile) {
   }
   async function update(id: string, next?: Chat) {
     await navigator.locks.request(indexKey, async () => {
-      const remaining = (await list()).filter((item) => item.id !== id);
+      const remaining = (await listRemote()).filter((item) => item.id !== id);
       await chrome.storage.local.set({
         [indexKey]: next ? [next, ...remaining] : remaining,
       });
     });
   }
   return {
-    list,
+    async list() {
+      const [remote, sync, device] = await Promise.all([
+        profile.settings.localChats ? [] : listRemote(),
+        chrome.storage.sync.get(null),
+        chrome.storage.local.get(
+          (await chrome.storage.local.getKeys?.())?.filter((key) =>
+            key.startsWith(localPrefix),
+          ) ?? null,
+        ),
+      ]);
+      const chats = [
+        ...remote,
+        ...localEntries(sync).map((entry) => entry.chat),
+        ...localEntries(device).map((entry) => entry.chat),
+      ].sort((a, b) => b.updated - a.updated);
+      return [
+        ...new Map(chats.reverse().map((item) => [item.id, item])).values(),
+      ].reverse();
+    },
+    readTranscript,
+    saveTranscript,
+    async removeTranscript(id: string) {
+      const key = localKey(id);
+      await chrome.storage.sync.remove(key);
+      await chrome.storage.local.remove(key);
+    },
     update,
     async compatibilityWasChecked(fingerprint: string) {
       return (

@@ -29,6 +29,7 @@ export const defaults = {
 };
 export type AiProviderSettings = typeof defaults & {
   conversationBase?: string;
+  localChats?: boolean;
 };
 
 export function parseProviderBase(value: string, label: string) {
@@ -143,6 +144,7 @@ export function parseAiProviderSettings(value: unknown): AiProviderSettings {
         )
       : defaults.base,
     api: custom && raw.api === "chat" ? "chat" : "responses",
+    ...(raw.localChats === true ? { localChats: true } : {}),
     ...modelList(raw),
     effort: efforts.includes(raw.effort ?? "provider")
       ? (raw.effort ?? "provider")

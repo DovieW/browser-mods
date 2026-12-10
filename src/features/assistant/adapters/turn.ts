@@ -1,9 +1,9 @@
 import type {
   ResponseInput,
   ResponseInputItem,
-  Tool as OpenAiTool,
 } from "openai/resources/responses/responses";
 import type {
+  AgentInputItem,
   AgentOutputType,
   RunState,
   StreamedRunResult,
@@ -48,7 +48,6 @@ type Events = {
   reasoning: (summary: string) => void;
   review: (request: Review | null) => void;
 };
-const programmatic: OpenAiTool = { type: "programmatic_tool_calling" };
 const callShape = z.object({
   type: z.literal("function_call"),
   name: z.string().max(96),
@@ -194,6 +193,8 @@ export async function runTurn(
     AiProviderProfile["settings"],
     "model" | "tier" | "effort"
   > = profile.settings,
+  localHistory?: AgentInputItem[],
+  hostedTools = true,
 ) {
   const { model, tier, effort } = generation;
   const fingerprint = checkpointFingerprint(profile);
@@ -223,7 +224,7 @@ export async function runTurn(
     );
   if (!restored) {
     await clearCheckpoint(id);
-    const history = await provider.items(id, 100);
+    const history = localHistory ? { data: [] } : await provider.items(id, 100);
     // Close any unfinished calls from a stopped turn before sending new input.
     // Browser actions are never reconstructed from a provider transcript.
     const pending: ResponseInput = [];
@@ -293,8 +294,12 @@ export async function runTurn(
       name: entry.name,
       description: entry.description,
       parameters: entry.schema,
-      allowedCallers:
-        entry.access === "read" ? ["direct", "programmatic"] : ["direct"],
+      ...(hostedTools
+        ? {
+            allowedCallers:
+              entry.access === "read" ? ["direct", "programmatic"] : ["direct"],
+          }
+        : {}),
       needsApproval: entry.access === "review",
       async execute(args: unknown, _context, details) {
         const request = details?.toolCall;
@@ -358,7 +363,7 @@ export async function runTurn(
     }),
   );
   const modelSettings = {
-    store: true,
+    store: !localHistory,
     maxTokens: 6500,
     reasoning: {
       summary: "auto" as const,
@@ -381,34 +386,38 @@ export async function runTurn(
     instructions: assistantInstructions(tools.mode, tools.hasCurrent),
     model,
     modelSettings,
-    tools: [programmaticToolCallingTool(), ...agentTools],
+    tools: hostedTools
+      ? [programmaticToolCallingTool(), ...agentTools]
+      : agentTools,
   });
   type State = RunState<unknown, typeof agent>;
-  let next: string | State = restored
+  let next: string | State | AgentInputItem[] = restored
     ? await RestorableState.fromString<unknown, typeof agent>(
         agent,
         restored.state,
       )
-    : prompt;
+    : localHistory
+      ? [...localHistory, { role: "user", content: prompt }]
+      : prompt;
   let restoring = restored;
 
   try {
     for (;;) {
       await checkProfile();
       let state: State;
-      if (restoring && typeof next !== "string") {
+      if (restoring && typeof next !== "string" && !Array.isArray(next)) {
         state = next;
       } else {
         const result: StreamedRunResult<unknown, typeof agent> =
           await runner.run(agent, next, {
             stream: true,
-            conversationId: id,
+            ...(!localHistory ? { conversationId: id } : {}),
             signal,
             maxTurns: 32,
             toolExecution: { maxFunctionToolConcurrency: 4 },
           });
         for await (const event of result) {
-          if (event.type === "raw_model_stream_event") {
+          if (!localHistory && event.type === "raw_model_stream_event") {
             if (event.data.type === "response_done")
               provider.rememberResponse(event.data.response.id);
             if (event.data.type === "response_started") {
@@ -522,6 +531,7 @@ export async function runTurn(
       if (proposals.length) {
         await saveCheckpoint(id, {
           fingerprint,
+          hostedTools,
           model,
           effort,
           windowId: tools.windowId,
@@ -602,96 +612,5 @@ export async function runTurn(
       modelProvider.close(),
       provider.clearResponseCopies(),
     ]);
-  }
-}
-
-export async function testCompatibility(provider: Provider) {
-  const conversation = await provider.create();
-  try {
-    const tool: OpenAiTool = {
-      name: "browser_mods_probe",
-      type: "function",
-      description: "Return the number 17 for this compatibility test.",
-      parameters: {
-        type: "object",
-        properties: {},
-        additionalProperties: false,
-      },
-      output_schema: {
-        type: "object",
-        properties: { number: { type: "integer" } },
-        required: ["number"],
-        additionalProperties: false,
-      },
-      strict: true,
-      allowed_callers: ["programmatic"],
-    };
-    const tools: OpenAiTool[] = [programmatic, tool];
-    let input: ResponseInput = [
-      {
-        role: "user",
-        content:
-          "Use Programmatic Tool Calling to write a program that calls browser_mods_probe, then tell me the number returned.",
-      },
-    ];
-    let executed = false;
-    let programOutput = false;
-    for (let round = 0; round < 5; round++) {
-      const result = await provider.respond(
-        {
-          conversation,
-          input,
-          tools,
-          max_output_tokens: 2500,
-          ...(round === 0
-            ? { tool_choice: { type: "programmatic_tool_calling" as const } }
-            : {}),
-        },
-        () => {},
-      );
-      if (result.status !== "completed") break;
-      input = [];
-      for (const item of result.output) {
-        const call = callShape.safeParse(item);
-        if (
-          call.success &&
-          call.data.name === "browser_mods_probe" &&
-          call.data.caller?.type === "program"
-        ) {
-          executed = true;
-          input.push({
-            type: "function_call_output",
-            call_id: call.data.call_id,
-            caller: call.data.caller,
-            output: '{"number":17}',
-          });
-        }
-        if (item.type === "program_output" && item.status === "completed")
-          programOutput = true;
-      }
-      if (
-        executed &&
-        programOutput &&
-        !input.length &&
-        historyMessages(result.output).length
-      ) {
-        if (
-          !(await provider.items(conversation, 20)).data.some(
-            (item) => item.type === "message" && item.role === "user",
-          )
-        )
-          throw Error("The provider did not save conversation history.");
-        return;
-      }
-    }
-    throw Error(
-      "The model did not complete a Programmatic Tool Calling test. Select a model that supports it.",
-    );
-  } finally {
-    try {
-      await provider.remove(conversation);
-    } finally {
-      await provider.clearResponseCopies();
-    }
   }
 }

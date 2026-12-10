@@ -57,6 +57,11 @@ async function fixture() {
   const gatewayRequests = [];
   const requestedTiers = [];
   const responseCopies = new Set();
+  const compatibility = {
+    unavailable: false,
+    conversationCalls: 0,
+    localInputs: [],
+  };
   let number = 0;
   const server = http.createServer(async (req, res) => {
     try {
@@ -80,6 +85,9 @@ async function fixture() {
         );
       }
       if (url.pathname === "/v1/conversations" && req.method === "POST") {
+        compatibility.conversationCalls++;
+        if (compatibility.unavailable)
+          return json({ error: { message: "Missing route" } }, 404);
         const id = "conv_" + ++number;
         chats.set(id, { id, items: [], step: 0 });
         return json({
@@ -132,11 +140,26 @@ async function fixture() {
       const parts = [];
       for await (const chunk of req) parts.push(chunk);
       const payload = JSON.parse(Buffer.concat(parts).toString());
-      const chat = chats.get(payload.conversation);
-      assert(chat, "Responses must be tied to a conversation");
+      const chat =
+        chats.get(payload.conversation) ??
+        (!payload.conversation && compatibility.unavailable
+          ? { items: [], step: 0 }
+          : undefined);
+      assert(
+        chat,
+        "Responses must be tied to a conversation unless the fallback is active",
+      );
+      if (!payload.conversation) {
+        compatibility.localInputs.push(payload.input);
+        assert(
+          !payload.tools?.some(
+            (tool) => tool.type === "programmatic_tool_calling",
+          ),
+        );
+      }
       assert.equal(
         payload.store,
-        true,
+        Boolean(payload.conversation),
         "OpenAI saves items to the conversation only for stored responses",
       );
       const input =
@@ -392,7 +415,7 @@ async function fixture() {
         status: "completed",
         model: "fixture",
         output: responsive,
-        conversation: { id: chat.id },
+        ...(chat.id ? { conversation: { id: chat.id } } : {}),
         error: null,
         incomplete_details: null,
         usage: {
@@ -403,7 +426,7 @@ async function fixture() {
           output_tokens_details: { reasoning_tokens: 0 },
         },
       };
-      responseCopies.add(response.id);
+      if (payload.store) responseCopies.add(response.id);
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       const event = (type, data) =>
         res.write(
@@ -414,6 +437,13 @@ async function fixture() {
       });
       for (const [index, item] of responsive.entries()) {
         event("response.output_item.added", { output_index: index, item });
+        if (!payload.conversation && item.type === "message")
+          event("response.output_text.delta", {
+            output_index: index,
+            item_id: item.id,
+            content_index: 0,
+            delta: item.content[0].text,
+          });
         event("response.output_item.done", { output_index: index, item });
       }
       event("response.completed", { response });
@@ -434,6 +464,7 @@ async function fixture() {
     gatewayRequests,
     requestedTiers,
     responseCopies,
+    compatibility,
   };
 }
 
@@ -934,7 +965,7 @@ async function fixture() {
         ),
       });
     }
-    await options.close();
+    await source.bringToFront();
     await waitForText("What are you working on?");
     await click("Assistant service tier");
     await click("Default tier");
@@ -1015,6 +1046,69 @@ async function fixture() {
     );
     await source.goto(base + "/north?variant=1");
     assert.equal(await source.locator("#promo").isVisible(), true);
+    const diagnostic = fixtureServer.compatibility;
+    diagnostic.unavailable = true;
+    await click("New chat");
+    await prompt("Fallback history probe");
+    await waitForText("Using local chat.");
+    await waitForText("Ready.");
+    await until(
+      () =>
+        worker.evaluate(async () =>
+          Object.entries(await chrome.storage.sync.get(null)).some(
+            ([key, value]) =>
+              key.startsWith("mods.assistant.transcript.") &&
+              value.messages.some((entry) => entry.role === "assistant"),
+          ),
+        ),
+      "Fallback reply did not reach Chrome Sync",
+    );
+    await send("Page.reload");
+    await click("Chat history");
+    await click("Fallback history probe");
+    await waitForText("Ready.");
+    await prompt("Second fallback turn");
+    await until(
+      () =>
+        diagnostic.localInputs.some(
+          (items) =>
+            JSON.stringify(items).includes("Fallback history probe") &&
+            JSON.stringify(items).includes("Second fallback turn"),
+        ),
+      "Previous local context was not sent",
+    );
+    await provider.getByRole("button", { name: "Test Conversations" }).click();
+    await provider
+      .getByRole("status")
+      .filter({ hasText: "Test Conversations failed" })
+      .waitFor();
+    await provider
+      .getByRole("button", { name: "Test Responses streaming" })
+      .click();
+    await provider
+      .getByRole("status")
+      .filter({ hasText: "Test Responses streaming passed" })
+      .waitFor();
+    await provider
+      .getByText("Use local chat instead of the Conversations API", {
+        exact: true,
+      })
+      .click();
+    await provider.getByRole("button", { name: "Save provider" }).click();
+    await provider
+      .getByText("Provider settings saved.", { exact: true })
+      .waitFor();
+    const before = diagnostic.conversationCalls;
+    await source.bringToFront();
+    await click("New chat");
+    await prompt("Intentional local chat");
+    await waitForText("Ready.");
+    assert.equal(diagnostic.conversationCalls, before);
+    assert(
+      !(await evaluate("document.body.innerText")).includes(
+        "Using local chat.",
+      ),
+    );
     assert.deepEqual(faults, []);
     assert.equal(
       responseCopies.size,
