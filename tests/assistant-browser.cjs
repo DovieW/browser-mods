@@ -157,7 +157,11 @@ async function fixture() {
         chat.step = 0;
       }
       const responsive = [];
-      requestedTiers.push({ topic: chat.topic, tier: payload.service_tier });
+      requestedTiers.push({
+        topic: chat.topic,
+        tier: payload.service_tier,
+        model: payload.model,
+      });
       if (
         chat.topic?.includes("compatibility test") ||
         chat.topic?.includes("browser_mods_probe")
@@ -467,6 +471,7 @@ async function fixture() {
           api: "responses",
           base: api + "/v1",
           model: "fixture",
+          models: ["fixture", "fixture-assistant"],
           tier: "flex",
         },
       });
@@ -652,6 +657,16 @@ async function fixture() {
       async () => (await tierLabel()) === "Priority",
       "Sidebar did not save Priority",
     );
+    await click("Assistant model");
+    await click("fixture-assistant");
+    const modelLabel = () =>
+      evaluate(
+        `document.querySelector('[aria-label="Assistant model"]')?.textContent?.trim()`,
+      );
+    await until(
+      async () => (await modelLabel()) === "fixture-assistant",
+      "Assistant model was not saved",
+    );
     await prompt("Compare both windows directly");
     await waitForText("0 programmatic");
     assert(evidence.length >= 4, "Both routes should read both tables");
@@ -672,6 +687,24 @@ async function fixture() {
       "The shared AI provider setting must stay unchanged",
     );
 
+    assert.deepEqual(
+      new Set(
+        requestedTiers
+          .filter(({ topic }) => topic === "Compare both windows directly")
+          .map(({ model }) => model),
+      ),
+      new Set(["fixture-assistant"]),
+    );
+    assert.equal(
+      await worker.evaluate(
+        async () =>
+          (await chrome.storage.local.get("mods.scriptExplanations.v1"))[
+            "mods.scriptExplanations.v1"
+          ].model,
+      ),
+      "fixture",
+    );
+
     await prompt("Apply my settings");
     await waitForText("Review proposed actions");
     assert.equal(
@@ -690,6 +723,12 @@ async function fixture() {
       async () => (await tierLabel()) === "Priority",
       "Priority did not survive sidebar reload",
     );
+    await until(
+      async () => (await modelLabel()) === "fixture-assistant",
+      "Assistant model did not survive sidebar reload",
+    );
+    await click("Assistant model");
+    await click("Task model · fixture");
     await click("Chat history");
     await click("Compare both windows");
     await click("Resume pending review");
@@ -697,6 +736,15 @@ async function fixture() {
 
     await activate("Approve actions");
     await waitForText("Applied both changes.");
+    assert.deepEqual(
+      new Set(
+        requestedTiers
+          .filter(({ topic }) => topic === "Apply my settings")
+          .map(({ model }) => model),
+      ),
+      new Set(["fixture-assistant"]),
+      "A resumed review should retain the model that started the turn",
+    );
     assert.equal(
       await worker.evaluate(
         async () =>
@@ -719,6 +767,15 @@ async function fixture() {
     await waitForText("Review proposed actions");
     await click("Decline");
     await waitForText("Kept settings as they were.");
+    assert.deepEqual(
+      new Set(
+        requestedTiers
+          .filter(({ topic }) => topic === "Decline my settings")
+          .map(({ model }) => model),
+      ),
+      new Set(["fixture"]),
+      "The newly selected model should answer subsequent turns in the same chat",
+    );
     assert.equal(
       await worker.evaluate(
         async () =>

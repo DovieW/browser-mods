@@ -564,7 +564,7 @@ async function select(page, name, value) {
     await chooseProvider("OpenAI-compatible provider");
     for (const name of [
       "API format",
-      "Model",
+      "Task model",
       "Service tier",
       "Reasoning effort",
     ]) {
@@ -598,7 +598,14 @@ async function select(page, name, value) {
     await prefs
       .getByLabel("Conversations base URL (optional)")
       .fill(base + "/assistant-only/v1");
-    await prefs.getByLabel("Custom model ID").fill("fixture-model");
+    await prefs.getByText("Manage models", { exact: true }).click();
+    for (const id of ["fixture-assistant", "fixture-model"]) {
+      await prefs.getByLabel("Model ID", { exact: true }).fill(id);
+      await prefs
+        .getByRole("button", { name: "Add model", exact: true })
+        .click();
+    }
+    await select(options, "Task model", "fixture-model");
     await prefs.getByRole("button", { name: "Save provider" }).click();
     await prefs.getByText("Provider settings saved.").waitFor();
     await scripts.getByRole("link", { name: /^127\.0\.0\.1:\d+$/ }).waitFor();
@@ -1184,6 +1191,24 @@ async function select(page, name, value) {
       await source.locator("body").getAttribute("data-intercepted"),
       "l",
     );
+    await options.reload();
+    await options.bringToFront();
+    await chooseProvider("OpenAI-compatible provider");
+    const taskModel = prefs.getByRole("combobox", {
+      name: "Task model",
+      exact: true,
+    });
+    assert.equal((await taskModel.innerText()).trim(), "fixture-model");
+    await taskModel.click();
+    await options
+      .getByRole("option", { name: "fixture-assistant", exact: true })
+      .waitFor();
+    await options.keyboard.press("Escape");
+    if (folder)
+      await options.screenshot({
+        path: path.join(folder, "ai-provider-models.png"),
+      });
+    await source.bringToFront();
     await source.keyboard.type("normal");
     assert.equal(await source.locator("input").inputValue(), "normal");
     console.log(

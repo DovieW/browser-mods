@@ -10,6 +10,8 @@ import {
   aiProviderSettingsKey,
   parseAiProviderSettings,
   parseProviderBase,
+  readModelCatalog,
+  rememberModelList,
   type AiProviderSettings,
 } from "../domain/settings";
 import {
@@ -21,7 +23,7 @@ import {
 
 const encoder = new TextEncoder();
 const prefix = "mods.scriptExplanationKey.";
-export async function readAiProviderProfile() {
+async function readProfileSettings() {
   const profile = await readEditingProfile();
   const values =
     profile?.values ??
@@ -50,11 +52,30 @@ export async function readAiProviderProfile() {
   } catch {
     /* Recover via the settings form. */
   }
-  return {
+  const active = {
     id: profile?.id ?? personalId,
     shared: profile?.shared ?? false,
     settings,
   };
+  return { active, raw: values[aiProviderSettingsKey] };
+}
+
+export async function readAiProviderProfile() {
+  return (await readProfileSettings()).active;
+}
+
+export async function readAiProviderPreferences() {
+  const { active, raw } = await readProfileSettings();
+  return {
+    ...active,
+    catalog: rememberModelList(catalogFrom(raw), active.settings),
+  };
+}
+
+function catalogFrom(raw: unknown) {
+  return raw && typeof raw === "object" && "modelCatalog" in raw
+    ? readModelCatalog(raw.modelCatalog)
+    : {};
 }
 
 export async function saveAiProviderSettings(
@@ -63,20 +84,33 @@ export async function saveAiProviderSettings(
 ) {
   const provider = parseAiProviderSettings(settings);
   const override = settings.conversationBase?.trim();
-  await writeSettings(
-    "local",
-    {
-      [aiProviderSettingsKey]: provider,
-      [aiConversationBaseKey]:
-        provider.provider === "custom" && override
-          ? {
-              providerBase: provider.base,
-              base: parseProviderBase(override, "Conversations base URL"),
-            }
-          : null,
-    },
-    id,
-  );
+  await navigator.locks.request("mods.aiProvider.save." + id, async () => {
+    const values = await readSettings("local", aiProviderSettingsKey, id);
+    const raw = values[aiProviderSettingsKey];
+    let catalog = catalogFrom(raw);
+    try {
+      catalog = rememberModelList(catalog, parseAiProviderSettings(raw));
+    } catch {
+      // Replace invalid legacy settings without losing other saved model lists.
+    }
+    await writeSettings(
+      "local",
+      {
+        [aiProviderSettingsKey]: {
+          ...provider,
+          modelCatalog: rememberModelList(catalog, provider),
+        },
+        [aiConversationBaseKey]:
+          provider.provider === "custom" && override
+            ? {
+                providerBase: provider.base,
+                base: parseProviderBase(override, "Conversations base URL"),
+              }
+            : null,
+      },
+      id,
+    );
+  });
 }
 
 async function legacySlot(profile: string, settings: AiProviderSettings) {

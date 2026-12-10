@@ -30,6 +30,20 @@ export async function chatStore(profile: AiProviderProfile) {
   );
   const indexKey = "mods.assistant.chats." + provider;
   const modeKey = "mods.assistant.mode." + profile.id;
+  const modelKey =
+    "mods.assistant.model." +
+    (await sha256(
+      JSON.stringify([
+        profile.id,
+        profile.settings.provider,
+        profile.settings.base,
+      ]),
+    ));
+  function readModel(value: unknown) {
+    return typeof value === "string" && profile.settings.models.includes(value)
+      ? value
+      : null;
+  }
   const tierKey = "mods.assistant.serviceTier." + profile.id;
   const compatibilityKey = "mods.assistant.provider." + provider;
   async function list() {
@@ -66,11 +80,17 @@ export async function chatStore(profile: AiProviderProfile) {
     async preferences(): Promise<{
       mode: ScopeMode;
       tier: AssistantServiceTier;
+      model: string | null;
     }> {
-      const values = await chrome.storage.local.get([modeKey, tierKey]);
+      const values = await chrome.storage.local.get([
+        modeKey,
+        tierKey,
+        modelKey,
+      ]);
       return {
         mode: values[modeKey] === "all" ? "all" : "tab",
         tier: readServiceTier(values[tierKey]),
+        model: readModel(values[modelKey]),
       };
     },
     saveMode: (mode: ScopeMode) =>
@@ -79,6 +99,20 @@ export async function chatStore(profile: AiProviderProfile) {
       const tier = serviceTier.parse(value);
       if (tier === "inherit") await chrome.storage.local.remove(tierKey);
       else await chrome.storage.local.set({ [tierKey]: tier });
+    },
+    async saveModel(model: string | null) {
+      if (model === null) await chrome.storage.local.remove(modelKey);
+      else if (readModel(model) !== null)
+        await chrome.storage.local.set({ [modelKey]: model });
+    },
+    watchModel(change: (model: string | null) => void) {
+      function changed(changes: Record<string, chrome.storage.StorageChange>) {
+        if (modelKey in changes) change(readModel(changes[modelKey]?.newValue));
+      }
+      chrome.storage.local.onChanged.addListener(changed);
+      return () => {
+        chrome.storage.local.onChanged.removeListener(changed);
+      };
     },
     watchServiceTier(change: (tier: AssistantServiceTier) => void) {
       function changed(changes: Record<string, chrome.storage.StorageChange>) {

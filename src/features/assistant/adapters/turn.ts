@@ -26,7 +26,12 @@ import { addBrowserTools } from "./browser-tools";
 import { addModTools } from "./mod-tools";
 import { addPageTools } from "./page-tools";
 import { createScope, type ScopeMode } from "./scope";
-import { clearCheckpoint, saveCheckpoint, type Checkpoint } from "./checkpoint";
+import {
+  checkpointFingerprint,
+  clearCheckpoint,
+  saveCheckpoint,
+  type Checkpoint,
+} from "./checkpoint";
 
 type Provider = Awaited<ReturnType<typeof openConversationProvider>>;
 type CallOutput = ResponseInputItem.FunctionCallOutput;
@@ -186,11 +191,16 @@ export async function runTurn(
   signal: AbortSignal,
   restored?: Checkpoint,
   serviceTier = profile.settings.tier,
+  model = profile.settings.model,
 ) {
-  const fingerprint = JSON.stringify(profile);
+  const fingerprint = checkpointFingerprint(profile);
   async function checkProfile() {
     signal.throwIfAborted();
-    if (JSON.stringify(await readAiProviderProfile()) !== fingerprint)
+    const latest = await readAiProviderProfile();
+    if (
+      checkpointFingerprint(latest) !== fingerprint ||
+      !latest.settings.models.includes(model)
+    )
       throw Error(
         "The AI provider or Browser Mods profile changed. Start a new turn.",
       );
@@ -198,7 +208,9 @@ export async function runTurn(
   }
   if (
     restored &&
-    (restored.fingerprint !== fingerprint ||
+    (restored.fingerprint !==
+      checkpointFingerprint(profile, restored.model === undefined) ||
+      (restored.model ?? profile.settings.model) !== model ||
       restored.windowId !== tools.windowId ||
       restored.mode !== tools.mode ||
       restored.expires <= Date.now())
@@ -367,7 +379,7 @@ export async function runTurn(
   const agent = new Agent<unknown, AgentOutputType>({
     name: "Browser Mods",
     instructions: assistantInstructions(tools.mode, tools.hasCurrent),
-    model: settings.model,
+    model,
     modelSettings,
     tools: [programmaticToolCallingTool(), ...agentTools],
   });
@@ -510,6 +522,7 @@ export async function runTurn(
       if (proposals.length) {
         await saveCheckpoint(id, {
           fingerprint,
+          model,
           windowId: tools.windowId,
           mode: tools.mode,
           expires: Date.now() + 10 * 60 * 1000,

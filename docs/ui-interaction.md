@@ -94,7 +94,9 @@ Select **This tab** or **All tabs** in the composer. The selector remembers the 
 
 Assistant responses use storage so the provider can save messages and pending tool calls in their conversation. Browser Mods attempts to delete the separate Response records after the run advances or stops. If cleanup is interrupted or unsupported, those records are subject to the provider’s retention settings. Deleting a chat removes its saved conversation items and the conversation.
 
-The composer’s service tier applies to assistant messages and their tool continuations. Choose **Provider tier** to follow the tier from **Maintenance → AI provider**. A sidebar override is remembered on this device for the active Browser Mods profile. The provider compatibility check uses the configured provider settings.
+In **Maintenance → AI provider**, use **Manage models** to add model IDs and select the **Task model** used by Page Scripts and other shared AI operations. Existing profiles keep their configured model as the initial task model. Model lists are saved per provider and API base. The assistant composer can follow the task model or use a saved model of its own. The selection is remembered on this device per Browser Mods profile and provider. Switching models keeps the chat history. An interrupted approval resumes with the model that started it, if that model is still in the list.
+
+The composer’s service tier applies to assistant messages and their tool continuations. Choose **Provider tier** to follow the tier from **Maintenance → AI provider**. A sidebar override is remembered on this device for the active Browser Mods profile. The compatibility check uses the selected assistant model and configured provider connection.
 
 **Tools** opens the searchable catalog. Expand a run’s tool activity to see which operations ran. Review the pending action list before applying saved changes or other consequential actions. **Stop** cancels local execution. A pending review can be reopened from **Chat history** within ten minutes in the same browser session and window. It requires a new confirmation before any changes run.
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.27 — 2026-12-10
+
+- Save multiple model IDs per AI provider and choose the task model for Page Scripts and other shared AI features.
+- Choose a model in the AI Assistant sidebar. Browser Mods remembers it on this device for the current profile and provider. A resumed approval keeps the model that started the turn.
+
 ## 0.12.26 — 2026-12-10
 
 - On Kubuntu, opt in per Chrome profile to record hostname-only time in local ActivityWatch. Recording follows the foreground tab and pauses when Chrome loses focus, the device is idle or locked, or an incognito window is in front. Requires desktop helper 0.6.2.

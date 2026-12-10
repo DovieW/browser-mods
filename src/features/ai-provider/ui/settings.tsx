@@ -3,7 +3,7 @@ import { Checkbox } from "../../../ui/checkbox";
 import { Select } from "../../../ui/select";
 import { Input } from "../../../ui/input";
 import {
-  readAiProviderProfile,
+  readAiProviderPreferences,
   readProviderKey,
   removeProviderKey,
   saveAiProviderSettings,
@@ -13,21 +13,27 @@ import {
 import {
   defaults,
   efforts,
+  maxProviderModels,
+  modelCatalogKey,
+  validModelId,
   tiers,
   type AiProviderSettings,
+  type ModelCatalog,
 } from "../domain/settings";
 
 const modelPresets = ["gpt-6.2-sol", "gpt-6.2-astra"];
+const emptyModels = { model: "", models: [] };
 
 export function AiProviderPreferences() {
   const [profile, setProfile] =
-    useState<Awaited<ReturnType<typeof readAiProviderProfile>>>();
+    useState<Awaited<ReturnType<typeof readAiProviderPreferences>>>();
   const [settings, setSettings] = useState<AiProviderSettings>(defaults);
   const [secret, setSecret] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const [sync, setSync] = useState(false);
   const [keyStatus, setKeyStatus] = useState("");
-  const [customModel, setCustomModel] = useState(false);
+  const [catalog, setCatalog] = useState<ModelCatalog>({});
+  const [modelInput, setModelInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -48,12 +54,12 @@ export function AiProviderPreferences() {
 
   useEffect(() => {
     let live = true;
-    void readAiProviderProfile()
+    void readAiProviderPreferences()
       .then((result) => {
         if (!live) return;
         setProfile(result);
         setSettings(result.settings);
-        setCustomModel(!modelPresets.includes(result.settings.model));
+        setCatalog(result.catalog);
         return status(result.id, result.settings);
       })
       .catch(() => {
@@ -82,6 +88,28 @@ export function AiProviderPreferences() {
     }
   }
 
+  const modelKey = modelCatalogKey(settings);
+  const selection =
+    catalog[modelKey] ??
+    (settings.provider === "openai" ? defaults : emptyModels);
+  function addModel() {
+    const model = modelInput.trim();
+    if (
+      !validModelId(model) ||
+      selection.models.includes(model) ||
+      selection.models.length >= maxProviderModels
+    )
+      return;
+    setCatalog({
+      ...catalog,
+      [modelKey]: {
+        model: selection.model || model,
+        models: [...selection.models, model],
+      },
+    });
+    setModelInput("");
+  }
+
   return (
     <section
       className="workflow-settings"
@@ -90,18 +118,23 @@ export function AiProviderPreferences() {
       aria-label="AI provider settings"
     >
       <p>
-        Choose the AI provider and model that Browser Mods features can use in
-        this profile.
+        Configure a provider and its models for this profile. The AI Assistant
+        sidebar has its own model picker.
       </p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!profile) return;
+          if (!profile || !selection.model || modelInput.trim()) return;
           void act(async () => {
-            await saveAiProviderSettings(profile.id, settings);
-            const saved = await readAiProviderProfile();
+            await saveAiProviderSettings(profile.id, {
+              ...settings,
+              model: selection.model,
+              models: selection.models,
+            });
+            const saved = await readAiProviderPreferences();
             setSettings(saved.settings);
             setProfile(saved);
+            setCatalog(saved.catalog);
             await status(saved.id, saved.settings);
           }, "Provider settings saved.");
         }}
@@ -118,14 +151,17 @@ export function AiProviderPreferences() {
                   ? {
                       ...defaults,
                       provider,
-                      base: "",
+                      base:
+                        Object.keys(catalog)
+                          .find((key) => key.startsWith("custom "))
+                          ?.slice(7) ?? "",
                       api: "chat",
                       tier: "provider",
                       effort: "provider",
                     }
                   : defaults,
               );
-              setCustomModel(provider === "custom");
+              setModelInput("");
             }}
 
             options={[
@@ -188,41 +224,98 @@ export function AiProviderPreferences() {
           </>
         )}
         <label className="field">
-          Model
+          Task model
           <Select
-            aria-label="Model"
+            aria-label="Task model"
+            aria-describedby="ai-provider-model-help"
             id="ai-provider-model"
-            value={customModel ? "custom" : settings.model}
-            onValueChange={(value) => {
-              const selected = value;
-              setCustomModel(selected === "custom");
-              if (selected !== "custom")
-                setSettings({
-                  ...settings,
-                  model: selected,
-                  effort:
-                    settings.provider === "openai" ? "low" : settings.effort,
-                });
+            value={selection.model}
+            placeholder="Add a model below"
+            onValueChange={(model) => {
+              setCatalog({ ...catalog, [modelKey]: { ...selection, model } });
             }}
-
-            options={[
-              ...modelPresets.map((name) => [name, name] as const),
-              ["custom", "Custom model ID"],
-            ]}
-            disabled={busy}
+            options={selection.models.map((model) => [model, model])}
+            disabled={busy || !selection.models.length}
           />
         </label>
-        {customModel && (
+        <p className="muted" id="ai-provider-model-help">
+          Used for Page Scripts search, explanations, and other AI tasks.
+        </p>
+        <details>
+          <summary>Manage models</summary>
           <label className="field">
-            Custom model ID
+            Model ID
             <Input
-              value={settings.model}
+              value={modelInput}
+              maxLength={180}
+              list={
+                settings.provider === "openai"
+                  ? "openai-model-presets"
+                  : undefined
+              }
+              placeholder="Enter a model ID"
+              disabled={busy}
               onChange={(event) => {
-                setSettings({ ...settings, model: event.currentTarget.value });
+                setModelInput(event.currentTarget.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing)
+                  return;
+                event.preventDefault();
+                addModel();
               }}
             />
           </label>
-        )}
+          {settings.provider === "openai" && (
+            <datalist id="openai-model-presets">
+              {modelPresets
+                .filter((id) => !selection.models.includes(id))
+                .map((id) => (
+                  <option value={id} key={id} />
+                ))}
+            </datalist>
+          )}
+          <button
+            type="button"
+            onClick={addModel}
+            disabled={
+              busy ||
+              !validModelId(modelInput.trim()) ||
+              selection.models.includes(modelInput.trim()) ||
+              selection.models.length >= maxProviderModels
+            }
+          >
+            Add model
+          </button>
+          {selection.models.length === maxProviderModels && (
+            <p className="muted">Remove a model to add another.</p>
+          )}
+          <ul>
+            {selection.models.map((model) => (
+              <li key={model} className="settings-actions">
+                <span>{model}</span>
+                {model !== selection.model && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label={`Remove model ${model}`}
+                    onClick={() => {
+                      setCatalog({
+                        ...catalog,
+                        [modelKey]: {
+                          ...selection,
+                          models: selection.models.filter((id) => id !== model),
+                        },
+                      });
+                    }}
+                  >
+                    Remove
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
         <label className="field">
           Service tier
           <Select
@@ -266,7 +359,7 @@ export function AiProviderPreferences() {
               .filter(
                 (effort) =>
                   settings.provider !== "openai" ||
-                  customModel ||
+                  !modelPresets.includes(selection.model) ||
                   (effort !== "none" && effort !== "minimal"),
               )
               .map((effort) => [
@@ -276,7 +369,12 @@ export function AiProviderPreferences() {
             disabled={busy}
           />
         </label>
-        <button type="submit" disabled={busy || !profile}>
+        <button
+          type="submit"
+          disabled={
+            busy || !profile || !selection.model || Boolean(modelInput.trim())
+          }
+        >
           Save provider
         </button>
       </form>

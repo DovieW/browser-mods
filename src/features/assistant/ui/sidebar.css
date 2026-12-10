@@ -305,9 +305,18 @@ body,
 }
 [data-slot="input-group-addon"] {
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
   align-items: center;
   padding: 4px 6px;
+}
+#assistant-model {
+  max-width: 100%;
+}
+#assistant-model [data-slot="select-value"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 [data-slot="input-group-addon"] > :last-child {
   margin-left: auto;

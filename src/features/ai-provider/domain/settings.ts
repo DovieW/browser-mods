@@ -23,6 +23,7 @@ export const defaults = {
   base: "https://api.openai.com/v1",
   api: "responses" as "responses" | "chat",
   model: "gpt-6.2-sol",
+  models: ["gpt-6.2-sol"] as readonly string[],
   effort: "low" as (typeof efforts)[number],
   tier: "default" as (typeof tiers)[number],
 };
@@ -53,13 +54,86 @@ export function assistantBase(settings: AiProviderSettings) {
   return settings.conversationBase ?? settings.base;
 }
 
+export const maxProviderModels = 24;
+const maxSavedProviders = 8;
+export type ProviderModels = Pick<AiProviderSettings, "model" | "models">;
+export type ModelCatalog = Record<string, ProviderModels>;
+
+export function validModelId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= 180 &&
+    value.trim() === value &&
+    !/[\r\n\t]/.test(value)
+  );
+}
+
+function modelList(raw: Partial<ProviderModels>): ProviderModels {
+  const model =
+    typeof raw.model === "string" ? raw.model.trim() : defaults.model;
+  if (!validModelId(model)) throw Error("Enter a valid model ID.");
+  const models = Array.isArray(raw.models)
+    ? [...new Set(raw.models.filter(validModelId))].slice(0, maxProviderModels)
+    : [];
+  return {
+    model,
+    models: models.includes(model)
+      ? models
+      : [...models.slice(0, maxProviderModels - 1), model],
+  };
+}
+
+export function modelCatalogKey(
+  settings: Pick<AiProviderSettings, "provider" | "base">,
+) {
+  if (settings.provider === "openai") return "openai";
+  try {
+    return "custom " + parseProviderBase(settings.base, "API base URL");
+  } catch {
+    return "custom";
+  }
+}
+
+export function readModelCatalog(value: unknown): ModelCatalog {
+  if (!value || typeof value !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(value)
+      .slice(0, maxSavedProviders)
+      .flatMap(([key, item]: [string, unknown]) => {
+        if (
+          (key !== "openai" &&
+            (!key.startsWith("custom ") || key.length > 2048)) ||
+          !item ||
+          typeof item !== "object"
+        )
+          return [];
+        try {
+          return [[key, modelList(item)]];
+        } catch {
+          return [];
+        }
+      }),
+  );
+}
+
+export function rememberModelList(
+  catalog: ModelCatalog,
+  settings: AiProviderSettings,
+): ModelCatalog {
+  const key = modelCatalogKey(settings);
+  return Object.fromEntries([
+    [key, { model: settings.model, models: settings.models }],
+    ...Object.entries(catalog)
+      .filter(([id]) => id !== key)
+      .slice(0, maxSavedProviders - 1),
+  ]);
+}
+
 export function parseAiProviderSettings(value: unknown): AiProviderSettings {
   if (!value || typeof value !== "object") return defaults;
   const raw = value as Partial<AiProviderSettings>;
   const custom = raw.provider === "custom";
-  const model =
-    typeof raw.model === "string" ? raw.model.trim() : defaults.model;
-  if (!model || model.length > 180) throw Error("Enter a valid model ID.");
   return {
     provider: custom ? "custom" : "openai",
     base: custom
@@ -69,7 +143,7 @@ export function parseAiProviderSettings(value: unknown): AiProviderSettings {
         )
       : defaults.base,
     api: custom && raw.api === "chat" ? "chat" : "responses",
-    model,
+    ...modelList(raw),
     effort: efforts.includes(raw.effort ?? "provider")
       ? (raw.effort ?? "provider")
       : "provider",

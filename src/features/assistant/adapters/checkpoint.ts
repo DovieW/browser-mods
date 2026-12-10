@@ -1,3 +1,4 @@
+import type { AiProviderProfile } from "../../ai-provider/public";
 import { z } from "zod";
 import { scopeSnapshot } from "./scope";
 import { pageSnapshot } from "./page-tools";
@@ -8,6 +9,7 @@ const targetsSnapshot = z.object({
 });
 const pendingReview = z.object({
   fingerprint: z.string().max(3000),
+  model: z.string().min(1).max(180).optional(),
   windowId: z.number().int(),
   mode: z.enum(["tab", "all"]),
   expires: z.number(),
@@ -24,6 +26,19 @@ const pendingReview = z.object({
 });
 
 export type Checkpoint = z.infer<typeof pendingReview>;
+// A catalog edit alone does not invalidate a paused turn. Its chosen model
+// is validated separately when the turn resumes.
+export function checkpointFingerprint(
+  profile: AiProviderProfile,
+  legacy = false,
+) {
+  const settings = Object.fromEntries(
+    Object.entries(profile.settings).filter(
+      ([key]) => key !== "models" && (key !== "model" || legacy),
+    ),
+  );
+  return JSON.stringify({ ...profile, settings });
+}
 const key = (id: string) => "mods.assistant.review." + id;
 
 export async function readCheckpoint(id: string) {

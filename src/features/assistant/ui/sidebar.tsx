@@ -1,4 +1,8 @@
-import { clearCheckpoint, readCheckpoint } from "../adapters/checkpoint";
+import {
+  checkpointFingerprint,
+  clearCheckpoint,
+  readCheckpoint,
+} from "../adapters/checkpoint";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -77,6 +81,7 @@ function Assistant({ windowId }: { windowId: number }) {
   const [profile, setProfile] = useState<AiProviderProfile>();
   const [store, setStore] = useState<Store>();
   const [mode, setMode] = useState<ScopeMode>("tab");
+  const [model, setModel] = useState<string | null>(null);
   const [tier, setTier] = useState<AssistantServiceTier>("inherit");
   const [tab, setTab] = useState<chrome.tabs.Tab>();
   const [chats, setChats] = useState<Chat[]>([]);
@@ -152,6 +157,7 @@ function Assistant({ windowId }: { windowId: number }) {
         setStore(index);
         setMode(preferences.mode);
         setTier(preferences.tier);
+        setModel(preferences.model);
         setChats(history);
         setProviderAccess(allowed);
       } catch (failure) {
@@ -198,6 +204,9 @@ function Assistant({ windowId }: { windowId: number }) {
 
   useEffect(() => store?.watchServiceTier(setTier), [store]);
 
+  useEffect(() => store?.watchModel(setModel), [store]);
+
+  const activeModel = model ?? profile?.settings.model;
   const site = URL.parse(tab?.url ?? "")?.hostname;
   const fallback = siteGrant(tab?.url);
   function problem(reason: unknown) {
@@ -264,9 +273,10 @@ function Assistant({ windowId }: { windowId: number }) {
 
   async function ensureCompatibility(
     provider: Awaited<ReturnType<typeof openConversationProvider>>,
+    modelId: string,
     force = false,
   ) {
-    const identity = JSON.stringify(profile);
+    const identity = JSON.stringify([profile, modelId]);
     if (
       !force &&
       (compatible.current === identity ||
@@ -289,15 +299,19 @@ function Assistant({ windowId }: { windowId: number }) {
       (resume && !selected) ||
       !profile ||
       !store ||
+      !activeModel ||
       running
     )
       return;
     void perform(async (signal) => {
       const startingTab = await activeTab(windowId);
-      const provider = await openConversationProvider(profile, signal);
-      if (!resume) await ensureCompatibility(provider);
+      const provider = resume
+        ? undefined
+        : await openConversationProvider(profile, signal, activeModel);
+      if (provider) await ensureCompatibility(provider, activeModel);
       let chat = selected;
       if (!chat) {
+        if (!provider) return;
         chat = {
           id: await provider.create(),
           title: input.slice(0, 100),
@@ -318,6 +332,16 @@ function Assistant({ windowId }: { windowId: number }) {
             "That review has expired. Send a new message to continue.",
           );
         }
+        const turnModel = restored
+          ? (restored.model ?? profile.settings.model)
+          : activeModel;
+        if (!profile.settings.models.includes(turnModel))
+          throw Error(
+            "The model used for that review was removed. Send a new message to continue.",
+          );
+        const turnProvider =
+          provider ??
+          (await openConversationProvider(profile, signal, turnModel));
         setPendingReview(false);
         setReasoning([]);
         setDraft("");
@@ -325,7 +349,7 @@ function Assistant({ windowId }: { windowId: number }) {
         setActivities([]);
         setHosts([]);
         const persisted = historyMessages(
-          (await provider.items(currentChat.id, 100)).data.reverse(),
+          (await turnProvider.items(currentChat.id, 100)).data.reverse(),
         );
         setMessages(
           resume ? persisted : [...persisted, { role: "user", text: input }],
@@ -346,7 +370,7 @@ function Assistant({ windowId }: { windowId: number }) {
         let frame: number | undefined;
         try {
           const result = await runTurn(
-            provider,
+            turnProvider,
             profile,
             currentChat.id,
             input,
@@ -373,6 +397,7 @@ function Assistant({ windowId }: { windowId: number }) {
             signal,
             restored,
             tier === "inherit" ? profile.settings.tier : tier,
+            turnModel,
           );
           signal.throwIfAborted();
           setInfo(
@@ -408,7 +433,11 @@ function Assistant({ windowId }: { windowId: number }) {
       setPendingReview(
         checkpoint?.windowId === windowId &&
           checkpoint.mode === mode &&
-          checkpoint.fingerprint === JSON.stringify(profile),
+          checkpoint.fingerprint ===
+            checkpointFingerprint(profile, checkpoint.model === undefined) &&
+          profile.settings.models.includes(
+            checkpoint.model ?? profile.settings.model,
+          ),
       );
       setReasoning([]);
       setMessages(historyMessages(page.data.reverse()));
@@ -703,6 +732,33 @@ function Assistant({ windowId }: { windowId: number }) {
           disabled={!profile}
         >
           <Select
+            id="assistant-model"
+            aria-label="Assistant model"
+            value={model === null ? "task" : "model:" + model}
+            onValueChange={(value) => {
+              if (!store || running) return;
+              void store
+                .saveModel(
+                  value === "task" ? null : value.slice("model:".length),
+                )
+                .catch((failure: unknown) => {
+                  setError(problem(failure));
+                });
+            }}
+            disabled={!store || running}
+            options={[
+              [
+                "task",
+                profile
+                  ? `Task model · ${profile.settings.model}`
+                  : "Task model",
+              ],
+              ...(profile?.settings.models.map(
+                (id) => ["model:" + id, id] as const,
+              ) ?? []),
+            ]}
+          />
+          <Select
             aria-label="Assistant access"
             value={mode}
             onValueChange={setAccess}
@@ -794,10 +850,15 @@ function Assistant({ windowId }: { windowId: number }) {
               type="button"
               disabled={!profile || running}
               onClick={() => {
-                if (profile)
+                if (profile && activeModel)
                   void perform(async (signal) =>
                     ensureCompatibility(
-                      await openConversationProvider(profile, signal),
+                      await openConversationProvider(
+                        profile,
+                        signal,
+                        activeModel,
+                      ),
+                      activeModel,
                       true,
                     ),
                   );
