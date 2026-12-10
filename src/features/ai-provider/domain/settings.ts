@@ -56,7 +56,7 @@ export function assistantBase(settings: AiProviderSettings) {
 
 export const maxProviderModels = 24;
 const maxSavedProviders = 8;
-export type ProviderModels = Pick<AiProviderSettings, "model" | "models">;
+type ProviderModels = Pick<AiProviderSettings, "model" | "models">;
 export type ModelCatalog = Record<string, ProviderModels>;
 
 export function validModelId(value: unknown): value is string {
