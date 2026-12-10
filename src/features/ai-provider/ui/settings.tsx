@@ -292,7 +292,7 @@ export function AiProviderPreferences() {
           )}
           <ul>
             {selection.models.map((model) => (
-              <li key={model} className="settings-actions">
+              <li key={model} className="custom-row">
                 <span>{model}</span>
                 {model !== selection.model && (
                   <button
