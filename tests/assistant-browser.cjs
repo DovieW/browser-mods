@@ -208,6 +208,51 @@ async function fixture() {
           assert.deepEqual(JSON.parse(result.output), { number: 17 });
           responsive.push(programOutput, message("probe", "17"));
         }
+      } else if (chat.topic === "Inspect the previous page's live HTML") {
+        if (chat.step === 0) {
+          assert.match(
+            payload.instructions,
+            /protected Chrome or extension page/,
+          );
+          assert.match(payload.instructions, /tab=previous/);
+          responsive.push(
+            call("dom", "page_dom", {
+              tab: "previous",
+              selector: "table",
+              ref: null,
+            }),
+          );
+        } else if (chat.step === 1) {
+          const dom = JSON.parse(
+            input.find((entry) => entry.call_id === "dom").output,
+          );
+          assert.equal(dom.ok, true, JSON.stringify(dom));
+          assert.equal(dom.data.elements[0].openingTag, "<table>");
+          responsive.push(
+            call("styles", "page_styles", {
+              tab: "previous",
+              ref: dom.data.ref,
+            }),
+            call("scripts", "page_scripts", { tab: "previous", offset: null }),
+            call("resources", "page_resources", {
+              tab: "previous",
+              offset: null,
+            }),
+          );
+        } else {
+          const result = (id) =>
+            JSON.parse(input.find((entry) => entry.call_id === id).output);
+          assert.equal(result("styles").data.computed.display, "table");
+          assert(
+            result("scripts").data.items.some(
+              (script) => script.kind === "inline",
+            ),
+          );
+          assert(result("resources").data.document);
+          responsive.push(
+            message("inspection", "Inspected the previous tab in place."),
+          );
+        }
       } else if (chat.topic?.startsWith("Compare both windows")) {
         const hosted = !chat.topic.endsWith("directly");
         if (chat.step === 0) {
@@ -1046,6 +1091,34 @@ async function fixture() {
     );
     await source.goto(base + "/north?variant=1");
     assert.equal(await source.locator("#promo").isVisible(), true);
+    await source.bringToFront();
+    const protectedTab = await worker.evaluate(async () => {
+      const [current] = await chrome.tabs.query({
+        active: true,
+        lastFocusedWindow: true,
+      });
+      return chrome.tabs.create({
+        windowId: current.windowId,
+        url: "chrome://extensions/",
+        active: true,
+      });
+    });
+    const countTabs = () =>
+      worker.evaluate(async () => (await chrome.tabs.query({})).length);
+    const tabCount = await countTabs();
+    await click("New chat");
+    await prompt("Inspect the previous page's live HTML");
+    await waitForText("Inspected the previous tab in place.");
+    assert.equal(await countTabs(), tabCount);
+    assert.equal(
+      await worker.evaluate(
+        async (id) => (await chrome.tabs.get(id)).active,
+        protectedTab.id,
+      ),
+      true,
+    );
+    await worker.evaluate((id) => chrome.tabs.remove(id), protectedTab.id);
+    await source.bringToFront();
     const diagnostic = fixtureServer.compatibility;
     diagnostic.unavailable = true;
     await click("New chat");

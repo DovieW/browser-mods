@@ -72,6 +72,56 @@ export function addPageTools(
 
   tools.add({
     group,
+    name: "page_dom",
+    access: "read",
+    schema: z.strictObject({
+      ...target,
+      selector: query,
+      ref: reference.nullable(),
+    }),
+    description:
+      "Inspect bounded live DOM markup with opening tags, structural attributes, parent links and element references. Use a tag, ID, or class selector, or an element ref. Set both null for the document root. This preview omits form fields, text, script bodies and frames.",
+    run: async ({ tab, ref, selector }) =>
+      succeed(
+        await invoke(tab, "dom", {
+          ...(ref ? { ref } : selector ? { query: selector } : {}),
+        }),
+      ),
+  });
+  tools.add({
+    group,
+    name: "page_styles",
+    access: "read",
+    schema: z.strictObject(element),
+    description:
+      "Read an element’s computed CSS and box bounds. Get a reference from page_dom or page_elements first.",
+    run: async ({ tab, ref }) => succeed(await invoke(tab, "styles", { ref })),
+  });
+  for (const [name, operation, description] of [
+    [
+      "page_scripts",
+      "scripts",
+      "List inline and external script elements by type, document location and source URL. Returns metadata for scripts in the live document.",
+    ],
+    [
+      "page_resources",
+      "resources",
+      "List recorded resource load timings, initiator types, transfer sizes and available HTTP status codes. Also returns document timing.",
+    ],
+  ] as const) {
+    tools.add({
+      group,
+      name,
+      access: "read",
+      schema: z.strictObject({ ...target, offset }),
+      description:
+        description + " Set offset to null for the first page and follow next.",
+      run: async ({ tab, offset }) =>
+        succeed(await invoke(tab, operation, { offset: offset ?? 0 })),
+    });
+  }
+  tools.add({
+    group,
     name: "page_info",
     access: "read",
     schema: z.strictObject(target),

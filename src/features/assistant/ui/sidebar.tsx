@@ -46,6 +46,7 @@ import {
 } from "../../ai-provider/public";
 import {
   activeTab,
+  previousWebTab,
   allSites,
   siteGrant,
   type ScopeMode,
@@ -109,6 +110,7 @@ function Assistant({ windowId }: { windowId: number }) {
   const [recent, setRecent] = useState<ActionLogEntry[]>();
   const [activityError, setActivityError] = useState(false);
   const [deleteChat, setDeleteChat] = useState<Chat>();
+  const [priorTab, setPriorTab] = useState<chrome.tabs.Tab>();
   const [providerAccess, setProviderAccess] = useState(false);
   const current = useRef<AbortController | undefined>(undefined);
   const compatible = useRef("");
@@ -225,7 +227,23 @@ function Assistant({ windowId }: { windowId: number }) {
     effort: effort === "inherit" ? profile.settings.effort : effort,
   };
   const site = URL.parse(tab?.url ?? "")?.hostname;
-  const fallback = siteGrant(tab?.url);
+  const currentSiteGrant = siteGrant(tab?.url);
+  useEffect(() => {
+    let live = true;
+    setPriorTab(undefined);
+    if (mode === "all" && !currentSiteGrant) {
+      void previousWebTab(windowId, tab?.id).then(
+        (prior) => {
+          if (live) setPriorTab(prior);
+        },
+        () => {},
+      );
+    }
+    return () => {
+      live = false;
+    };
+  }, [mode, windowId, tab?.id, tab?.url, Boolean(currentSiteGrant)]);
+  const fallback = currentSiteGrant ?? siteGrant(priorTab?.url);
   function problem(reason: unknown) {
     return reason instanceof Error
       ? reason.message
@@ -327,6 +345,10 @@ function Assistant({ windowId }: { windowId: number }) {
       return;
     void perform(async (signal) => {
       const startingTab = await activeTab(windowId);
+      const previous =
+        !resume && mode === "all"
+          ? await previousWebTab(windowId, startingTab?.id)
+          : undefined;
       const provider = resume
         ? undefined
         : await openConversationProvider(profile, signal, generation);
@@ -431,6 +453,7 @@ function Assistant({ windowId }: { windowId: number }) {
             );
           },
           restored,
+          previous,
         );
         let pending = "";
         let frame: number | undefined;
@@ -962,7 +985,9 @@ function Assistant({ windowId }: { windowId: number }) {
                   );
                 }}
               >
-                Allow this site
+                {currentSiteGrant
+                  ? "Allow this site"
+                  : "Allow previous web tab site"}
               </button>
             )}
             {profile && !providerAccess && (

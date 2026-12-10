@@ -135,6 +135,172 @@ export function runPage(
     };
   }
 
+  const excluded =
+    "script,style,template,noscript,input,textarea,select,iframe,[contenteditable]";
+  function inspectable(node: Element) {
+    return !node.closest(excluded);
+  }
+  function markup(root: Element) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
+      acceptNode(node) {
+        return node instanceof Element && inspectable(node)
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT;
+      },
+    });
+    const nodes: Element[] = [root];
+    let next: Node | null;
+    while (nodes.length < 40 && (next = walker.nextNode()) instanceof Element)
+      nodes.push(next);
+    const escape = (value: string) =>
+      value
+        .replaceAll("&", "&amp;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    return {
+      kind: "Live DOM element preview",
+      ref: reference(root),
+      elements: nodes.map((node) => ({
+        ref: reference(node),
+        parent:
+          node === root || !node.parentElement
+            ? null
+            : reference(node.parentElement),
+        openingTag:
+          "<" +
+          node.localName +
+          [
+            "id",
+            "class",
+            "role",
+            "aria-hidden",
+            "hidden",
+            "type",
+            "lang",
+            "dir",
+          ]
+            .flatMap((name) => {
+              const value = node.getAttribute(name);
+              return value === null
+                ? []
+                : [" " + name + '="' + escape(value.slice(0, 120)) + '"'];
+            })
+            .join("") +
+          ">",
+      })),
+      limited: nodes.length === 40,
+    };
+  }
+  if (operation === "dom") {
+    let root: Element | null | undefined;
+    if (args.ref) root = session.elements.get(args.ref)?.deref();
+    else if (args.query) {
+      // No attribute predicates or pseudo-classes over sensitive DOM values.
+      if (!/^[a-zA-Z0-9_ .#>+~,*-]+$/.test(args.query))
+        return { error: "Use tag, ID, class, or combinator selectors." };
+      try {
+        root = document.querySelector(args.query);
+      } catch {
+        return { error: "Invalid selector." };
+      }
+    } else root = document.documentElement;
+    if (!root?.isConnected || !inspectable(root))
+      return { error: "No inspectable element matches." };
+    return markup(root);
+  }
+  if (operation === "scripts") {
+    const offset = args.offset ?? 0;
+    const end = Math.min(document.scripts.length, offset + 24);
+    const items = [];
+    for (let index = offset; index < end; index++) {
+      const script = document.scripts[index];
+      if (script)
+        items.push({
+          index,
+          kind: script.hasAttribute("src") ? "external" : "inline",
+          url: script.src
+            ? sanitizedAddress(script.src)?.slice(0, 300)
+            : undefined,
+          type: tidy(script.type, 80) || "classic",
+          async: script.async,
+          defer: script.defer,
+          section: document.head.contains(script) ? "head" : "body",
+        });
+    }
+    return { items, next: end < document.scripts.length ? end : null };
+  }
+  if (operation === "resources") {
+    const resources = performance.getEntriesByType("resource");
+    const offset = args.offset ?? 0;
+    const items = resources.slice(offset, offset + 24).flatMap((entry) => {
+      if (!(entry instanceof PerformanceResourceTiming)) return [];
+      const url = sanitizedAddress(entry.name);
+      return url
+        ? [
+            {
+              url: url.slice(0, 300),
+              initiator: entry.initiatorType,
+              startMs: Math.round(entry.startTime),
+              durationMs: Math.round(entry.duration),
+              transferBytes: entry.transferSize,
+              status: entry.responseStatus || null,
+            },
+          ]
+        : [];
+    });
+    const [navigation] = performance.getEntriesByType("navigation");
+    return {
+      items,
+      next: offset + 24 < resources.length ? offset + 24 : null,
+      document:
+        navigation instanceof PerformanceNavigationTiming
+          ? {
+              domReadyMs: Math.round(navigation.domContentLoadedEventEnd),
+              loadMs: Math.round(navigation.loadEventEnd),
+            }
+          : null,
+    };
+  }
+  if (operation === "styles") {
+    const node = session.elements.get(args.ref ?? "")?.deref();
+    if (!node?.isConnected || !inspectable(node))
+      return {
+        error: "Find an inspectable element with page_dom or page_elements.",
+      };
+    const styles = getComputedStyle(node);
+    const bounds = node.getBoundingClientRect();
+    return {
+      tag: node.localName,
+      bounds: [bounds.x, bounds.y, bounds.width, bounds.height].map(Math.round),
+      computed: Object.fromEntries(
+        [
+          "display",
+          "visibility",
+          "opacity",
+          "position",
+          "z-index",
+          "overflow",
+          "width",
+          "height",
+          "box-sizing",
+          "margin",
+          "padding",
+          "border-width",
+          "grid-template-columns",
+          "flex-direction",
+          "align-items",
+          "gap",
+          "color",
+          "background-color",
+          "font-size",
+          "font-weight",
+          "line-height",
+        ].map((name) => [name, styles.getPropertyValue(name).slice(0, 180)]),
+      ),
+    };
+  }
+
   switch (operation) {
     case "identity":
       return { title: tidy(document.title), origin: location.origin };

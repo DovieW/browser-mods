@@ -151,8 +151,15 @@ export function catalog(
   signal: AbortSignal,
   touched: (host: string) => void,
   restored?: Checkpoint,
+  previous?: chrome.tabs.Tab,
 ) {
-  const scope = createScope(mode, tab, signal, restored?.targets.scope);
+  const scope = createScope(
+    mode,
+    tab,
+    signal,
+    restored?.targets.scope,
+    previous,
+  );
   const tools = createTools();
   addBrowserTools(tools, scope, windowId);
   const pageState = addPageTools(
@@ -167,6 +174,8 @@ export function catalog(
     ...tools,
     mode,
     hasCurrent: scope.hasCurrent,
+    hasPrevious: scope.hasPrevious,
+    currentIsWeb: scope.currentIsWeb,
     windowId,
     targets: () => ({ scope: scope.snapshot(), pages: pageState() }),
   };
@@ -383,7 +392,12 @@ export async function runTurn(
   });
   const agent = new Agent<unknown, AgentOutputType>({
     name: "Browser Mods",
-    instructions: assistantInstructions(tools.mode, tools.hasCurrent),
+    instructions: assistantInstructions(
+      tools.mode,
+      tools.hasCurrent,
+      tools.currentIsWeb,
+      tools.hasPrevious,
+    ),
     model,
     modelSettings,
     tools: hostedTools

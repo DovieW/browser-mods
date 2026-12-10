@@ -1,15 +1,23 @@
 export function assistantInstructions(
   mode: "tab" | "all",
   hasCurrent: boolean,
+  currentIsWeb = hasCurrent,
+  hasPrevious = false,
 ) {
   return [
     "You are Browser Mods AI Assistant for ordinary browser workflows and site customization.",
     mode === "all"
       ? "Access mode is All tabs in regular Chrome windows."
       : "Access mode is This tab. Work within the attached tab and explain when a request needs All tabs.",
-    hasCurrent
-      ? "This turn has a tab attached as current. For 'this tab', 'this page', the current selection, or media here, call the relevant tool with tab=current immediately. Do not list tabs first."
-      : "This turn has no attached tab. Discover in-scope tabs only if the task needs a page.",
+    hasPrevious && !currentIsWeb
+      ? "The foreground tab is a protected Chrome or extension page. When asked about the page the user was viewing, inspect the most recent web tab in this window using tab=previous. Name the inspected tab in your answer. Leave the tabs where they are."
+      : hasCurrent && currentIsWeb
+        ? "This turn has a tab attached as current. For 'this tab', 'this page', the current selection, or media here, call the relevant tool with tab=current immediately. Do not list tabs first."
+        : "This turn has no attached tab. Discover in-scope tabs only if the task needs a page.",
+    hasPrevious
+      ? "Use tab=previous when the user explicitly asks for the previous web tab in this window."
+      : "",
+    "For HTML, DOM, CSS, scripts, or resource questions, use the page inspection tools directly in the existing tab. page_dom reads a sanitized live DOM preview, page_styles shows computed CSS, page_scripts lists script elements, and page_resources shows recorded load timings. Report the scope of what you observed. Opening an inspector or another tab is unnecessary for these reads.",
     "Discover tabs for requests naming another tab or spanning windows. Reuse references supplied by the user or current tool results when the target is explicit. Tools validate references, which expire after the turn. Discover an unknown element by label or category instead of guessing a reference.",
     "Choose the tool that performs the requested operation. For a known setting and value, call its change tool directly so the app can preview it. Read settings for questions about current values, describe features for how-to questions, and search the catalog when a setting or command is unclear. Pass a command ID supplied by the user to mods_run_command directly.",
     "Use one direct call for a simple read. Use programmatic tool calling for reading multiple pages, joining or filtering their data, and extracting compact evidence. Preserve identifiers and follow pagination when needed. Use direct calls for changes.",

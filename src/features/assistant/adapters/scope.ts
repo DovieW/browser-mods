@@ -33,6 +33,22 @@ export async function activeTab(windowId: number) {
   return tab?.incognito === false ? tab : undefined;
 }
 
+export async function previousWebTab(windowId: number, activeId?: number) {
+  const tabs = await chrome.tabs.query({ windowId, windowType: "normal" });
+  return tabs
+    .filter(
+      (tab) =>
+        tab.id !== activeId &&
+        !tab.active &&
+        !tab.incognito &&
+        !tab.discarded &&
+        !tab.frozen &&
+        !tab.pendingUrl &&
+        publicUrl(tab.url),
+    )
+    .sort((a, b) => b.lastAccessed - a.lastAccessed)[0];
+}
+
 const tabTarget = z.object({
   id: z.number().int(),
   windowId: z.number().int(),
@@ -40,6 +56,7 @@ const tabTarget = z.object({
 });
 export const scopeSnapshot = z.object({
   current: z.string().optional(),
+  previous: z.string().optional(),
   tabs: z.array(z.tuple([z.string(), tabTarget])).max(2000),
 });
 type ScopeSnapshot = z.infer<typeof scopeSnapshot>;
@@ -49,6 +66,7 @@ export function createScope(
   initial: chrome.tabs.Tab | undefined,
   signal: AbortSignal,
   restored?: ScopeSnapshot,
+  previousTab?: chrome.tabs.Tab,
 ) {
   const handles = new Map(restored?.tabs ?? []);
   const names = new Map(
@@ -66,6 +84,9 @@ export function createScope(
     return name;
   }
   const current = restored ? restored.current : initial && remember(initial);
+  const previous =
+    mode === "all" &&
+    (restored ? restored.previous : previousTab && remember(previousTab));
   async function list() {
     signal.throwIfAborted();
     const tabs =
@@ -78,9 +99,9 @@ export function createScope(
   }
   async function resolve(ref: string, page = false) {
     signal.throwIfAborted();
-    const remembered = handles.get(
-      ref === "current" && current ? current : ref,
-    );
+    const name =
+      ref === "current" ? current : ref === "previous" ? previous : ref;
+    const remembered = name ? handles.get(name) : undefined;
     if (remembered?.id === undefined)
       throw Error("Tab is outside this turn’s access. List tabs first.");
     const tab = await chrome.tabs.get(remembered.id).catch(() => undefined);
@@ -96,16 +117,24 @@ export function createScope(
       throw Error(
         "Tab changed or closed. Start a new turn to use its current page.",
       );
-    if (page && (tab.discarded || tab.frozen || !publicUrl(tab.url)))
-      throw Error("This tab’s page is unavailable.");
+    if (page && !publicUrl(tab.url))
+      throw Error(
+        mode === "all" && previous
+          ? "Chrome protects this tab. Use tab=previous for the previous web tab, or list tabs to choose another."
+          : "Chrome protects this tab. Select an ordinary web tab to inspect its page.",
+      );
+    if (page && (tab.discarded || tab.frozen))
+      throw Error("This tab is unloaded or frozen. Its page is unavailable.");
     return { ...tab, id: tab.id };
   }
   function snapshot() {
-    return { current, tabs: [...handles] };
+    return { current, ...(previous ? { previous } : {}), tabs: [...handles] };
   }
   return {
     mode,
     hasCurrent: Boolean(current),
+    hasPrevious: Boolean(previous),
+    currentIsWeb: Boolean(publicUrl(initial?.url)),
     list,
     remember,
     resolve,
