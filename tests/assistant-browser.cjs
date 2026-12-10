@@ -713,14 +713,13 @@ async function fixture() {
         clickCount: 1,
       });
     }
-    // The panel is a separate Chrome target. Exercise the confirmation handler
-    // without relying on which target owns headless pointer or keyboard focus.
+    // Activate controls without depending on headless focus across browser targets.
     async function activate(label) {
       await until(
         () =>
           evaluate(`(() => {
           const button = Array.from(document.querySelectorAll("button")).find(
-            (element) => !element.disabled && element.textContent.trim() === ${JSON.stringify(label)},
+            (element) => !element.disabled && (element.getAttribute("aria-label") === ${JSON.stringify(label)} || element.textContent.trim() === ${JSON.stringify(label)}),
           );
           if (!button) return false;
           button.click();
@@ -878,8 +877,9 @@ async function fixture() {
     );
     await click("Assistant model");
     await click("Task model · fixture");
-    await click("Chat history");
-    await click("Compare both windows");
+    await waitForText("Task model · fixture");
+    await activate("Chat history");
+    await activate("Compare both windows");
     await click("Resume pending review");
     await waitForText("Review proposed actions");
 
