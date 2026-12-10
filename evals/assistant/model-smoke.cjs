@@ -13,7 +13,15 @@ const server = http.createServer(async (request, response) => {
     const { instructions, tools, model } = JSON.parse(Buffer.concat(parts));
     assert.equal(model, "responses-fixture");
     assert.match(instructions, /You are Browser Mods AI Assistant/);
-    assert.equal(tools.filter(({ type }) => type === "function").length, 47);
+    assert.equal(tools.filter(({ type }) => type === "function").length, 56);
+    assert.deepEqual(
+      tools.find(({ name }) => name === "mods_run_command").allowed_callers,
+      ["direct"],
+    );
+    assert.deepEqual(
+      tools.find(({ name }) => name === "mods_recent_activity").allowed_callers,
+      ["direct", "programmatic"],
+    );
     const scroll = tools.find(({ name }) => name === "page_scroll");
     assert.deepEqual(scroll.allowed_callers, ["direct"]);
     response.setHeader("Content-Type", "application/json");

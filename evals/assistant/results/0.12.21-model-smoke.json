@@ -1,0 +1,21 @@
+{
+  "suite": "model-smoke",
+  "promptfoo": "0.127.0",
+  "assistantCommit": "ae0294c",
+  "timestamp": "2026-12-10T03:49:32.025Z",
+  "providers": [
+    "browser-mods:tool-choice:responses-fixture"
+  ],
+  "totals": {
+    "passed": 1,
+    "failed": 0,
+    "errors": 0
+  },
+  "cases": [
+    {
+      "name": "routine: scroll",
+      "passed": true,
+      "score": 1
+    }
+  ]
+}

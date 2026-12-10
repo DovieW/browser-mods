@@ -1,0 +1,581 @@
+{
+  "suite": "contract",
+  "promptfoo": "0.127.0",
+  "assistantCommit": "ae0294c",
+  "timestamp": "2026-12-10T03:46:44.829Z",
+  "providers": [
+    "browser-mods:assistant-contracts"
+  ],
+  "totals": {
+    "passed": 113,
+    "failed": 0,
+    "errors": 0
+  },
+  "cases": [
+    {
+      "name": "catalog: precise tool coverage",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: browser_list_tabs",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: browser_tab_group",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: bookmark_search",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_info",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_selection",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_text",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_elements",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_element",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_table_rows",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_option_labels",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: media_state",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_find_settings",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_describe_feature",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_recent_activity",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_status",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_rdp_status",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_read_settings",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_preview_url_rules",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_commands",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: browser_focus_tab",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: browser_mute_tab",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_scroll",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_highlight",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_clear_highlight",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_disclosure",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: media_speed",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: media_seek",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: media_pause",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: media_play",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_open_settings",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_open_setting_control",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_open_page_scripts",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_open_images",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: browser_open_tab",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: browser_close_tab",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: browser_reload_tab",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: browser_set_pin",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: browser_move_tab",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: browser_group_tabs",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: bookmark_save_tab",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_fill_draft",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_select_option",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_open_link",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_click_button",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: page_submit_search",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_title_rule",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_playback_defaults",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_playback_site",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_dark_mode",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_popup_width",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_popup_order",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_palette_placement",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_run_command",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_tab_load_settings",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_tab_switching",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "access: mods_set_common_setting",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "knowledge: voice note documentation follows Options",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "knowledge: find voice notes by messaging platform",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "knowledge: WebMCP guide uses its Options route",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "knowledge: deep links reject wrong section",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "command: unknown command cannot run",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "command: native gesture stays in Chrome",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "command: current-tab mode cannot run a multi-window action",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 01 mods_popup_width",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 02 mods_open_settings",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 03 mods_describe_feature",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 04 mods_describe_feature",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 05 mods_set_common_setting",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 06 mods_set_common_setting",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 07 mods_set_common_setting",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 08 mods_tab_load_settings",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 09 mods_recent_activity",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 10 mods_popup_width",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 11 mods_popup_width",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 12 mods_popup_width",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 13 mods_palette_placement",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 14 mods_palette_placement",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 15 mods_playback_defaults",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 16 mods_playback_defaults",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 17 mods_playback_site",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 18 mods_playback_site",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 19 page_text",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 20 page_text",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 21 page_text",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 22 page_elements",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 23 page_elements",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 24 page_scroll",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 25 page_scroll",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 26 page_fill_draft",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 27 page_fill_draft",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 28 browser_group_tabs",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 29 browser_group_tabs",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 30 browser_set_pin",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 31 browser_set_pin",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 32 media_speed",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 33 media_speed",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "schema: 34 media_seek",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "scope: this tab lists only the attached tab",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "scope: all tabs includes another window, with protected metadata omitted",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "scope: hidden private tab stays outside all tabs",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "scope: this tab rejects an unissued tab reference",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "scope: all tabs resolves a discovered second window tab",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "scope: protected Chrome tab cannot be closed by an assistant tool",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "approval: close previews without mutation",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "approval: explicit confirmation applies the previewed close",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "approval: refusal keeps the tab open",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "approval: stale tab URL rejects an old preview",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "approval: navigation rejects executable URL schemes",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "approval: normal web navigation applies with explicit confirmation",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "cancellation: aborted call cannot mutate a tab",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "catalog: arbitrary browser JavaScript is absent",
+      "passed": true,
+      "score": 1
+    },
+    {
+      "name": "catalog: cookie access is absent",
+      "passed": true,
+      "score": 1
+    }
+  ]
+}
