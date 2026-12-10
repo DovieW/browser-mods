@@ -1,4 +1,10 @@
 import { z } from "zod";
+import { readEditingProfile } from "../../../platform/storage/settings-profiles";
+import {
+  cosmeticCandidates,
+  cosmeticRule,
+  saveCosmeticPageRule,
+} from "../../page-rules/public";
 import { fail, reference, succeed, type Tools } from "../domain/tools";
 import { runPage } from "./page-runtime";
 import { publicUrl, type Scope } from "./scope";
@@ -110,16 +116,18 @@ export function addPageTools(
         "fields",
         "tables",
         "options",
+        "sections",
       ]),
       query,
       offset,
     }),
     description:
-      "List visible elements by category and return references. Use null for no filter or the first page; follow next. Use options for select controls.",
+      "List visible elements by category and return references. Use null for no filter or the first page; follow next. Use options for select controls and sections for persistent cosmetic hiding.",
     run: async (args) =>
       succeed(
         await invoke(args.tab, "list", {
           category: args.category,
+          ...(args.category === "sections" && { value: cosmeticCandidates }),
           ...(args.query && { query: args.query }),
           ...(args.offset !== null && { offset: args.offset }),
         }),
@@ -133,6 +141,77 @@ export function addPageTools(
     description:
       "Inspect a visible element by reference: its label, role, bounds, and relevant metadata.",
     run: async ({ tab, ref }) => succeed(await invoke(tab, "inspect", { ref })),
+  });
+  tools.add({
+    group,
+    name: "page_hide_section",
+    access: "review",
+    schema: z.strictObject(element),
+    description:
+      "After approval, save a Browser Mods Hide element rule for an ordinary visible section on this exact page. First find its reference with page_elements (sections). This is cosmetic display only. Never use it to conceal security, consent, access, or policy notices.",
+    async run({ tab, ref }) {
+      const target = await scope.resolve(tab, true);
+      const address = target.url ?? "";
+      if (URL.parse(address)?.search)
+        return fail(
+          "This page has query parameters. Open a version without query parameters to save a Hide element rule.",
+        );
+      const before = await invoke(tab, "cosmetic_target", { ref });
+      if (
+        !("id" in before) ||
+        typeof before.id !== "string" ||
+        typeof before.tag !== "string"
+      )
+        return fail("This section needs a stable HTML ID.");
+      const { tag, id } = before;
+      const rule = cosmeticRule(address, tag, id);
+      if (!rule)
+        return fail("This section cannot be saved as a Hide element rule.");
+      const confirmTarget = async () => {
+        const seen = await invoke(tab, "cosmetic_target", {
+          ref,
+          value: rule.detail,
+        });
+        if (
+          !("id" in seen) ||
+          seen.id !== id ||
+          seen.tag !== tag ||
+          seen.label !== before.label
+        )
+          throw Error("Section changed during review. Find it again.");
+      };
+      await confirmTarget();
+      const documentId = documents.get(target.id);
+      if (!documentId) return fail("The page document is unavailable.");
+      const profile = await readEditingProfile();
+      return {
+        preview: `Hide “${before.label || id}” (#${id}) on ${rule.source} in the ${profile?.name ?? "Personal"} profile.`,
+        version: JSON.stringify([
+          documentId,
+          profile?.id ?? "personal",
+          tag,
+          id,
+        ]),
+        check: confirmTarget,
+        async apply() {
+          signal.throwIfAborted();
+          const idOfRule = await saveCosmeticPageRule({
+            tabId: target.id,
+            documentId,
+            address,
+            tag,
+            id,
+            profile: profile?.id ?? "personal",
+          });
+          return {
+            ruleId: idOfRule,
+            name: rule.name,
+            page: rule.source,
+            reloadToSeeChange: true,
+          };
+        },
+      };
+    },
   });
   tools.add({
     group,

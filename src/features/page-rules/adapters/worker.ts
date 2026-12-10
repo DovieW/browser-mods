@@ -2,10 +2,13 @@ import { maxEffectiveRules } from "../../../core/settings-profiles/model";
 import {
   editorProfile,
   hasProfiles,
+  writeProfileTarget,
   writeSettings,
 } from "../../../platform/storage/settings-profiles";
 import { originPattern } from "../../../core/rules/scope";
 import { isOptionsSender } from "../../../platform/chrome/options-sender";
+import { isAssistantPanel } from "../../../platform/chrome/side-panel";
+import { cosmeticRule, cosmeticRuleTarget } from "../domain/cosmetic";
 import {
   pageNetworkRules,
   firstPageNetworkId,
@@ -138,6 +141,105 @@ export function registerPageRules() {
       console.error("Browser Mods: Could not reconcile page rules.");
     });
   }
+  async function save(
+    previous: Awaited<ReturnType<typeof readRuleSettings>>,
+    rules: PageRule[],
+    markLinks: boolean,
+    edit?: string,
+    updateMark = false,
+  ) {
+    if (await hasProfiles()) {
+      await writeSettings(
+        "local",
+        updateMark
+          ? { [markedLinksKey]: markLinks }
+          : { [pageRulesKey]: rules },
+        edit,
+      );
+      return;
+    }
+    try {
+      await apply(rules, markLinks, previous);
+    } catch {
+      await readRuleSettings()
+        .then((saved) => apply(previous.rules, previous.markLinks, saved))
+        .catch(() => {});
+      throw Error(
+        "Chrome could not apply this change. Check the address length and permissions.",
+      );
+    }
+  }
+
+  async function saveAssistantRule(
+    request: object,
+    sender: chrome.runtime.MessageSender,
+  ) {
+    if (!(await isAssistantPanel(sender)))
+      throw Error("Open AI Assistant in the sidebar to save a rule.");
+    const parsed = cosmeticRuleTarget.safeParse(request);
+    if (!parsed.success) throw Error("Invalid Hide element target.");
+    const { tabId, documentId, tag, id, address, profile } = parsed.data;
+    const rule = cosmeticRule(address, tag, id);
+    if (!rule)
+      throw Error("This element cannot be saved as a Hide element rule.");
+    return queue(async () => {
+      const tab = await chrome.tabs.get(tabId);
+      if (
+        tab.incognito ||
+        tab.pendingUrl ||
+        tab.url !== address ||
+        tab.discarded ||
+        tab.frozen
+      )
+        throw Error("Page changed during review.");
+      if (!(await chrome.permissions.contains({ origins: ruleOrigins(rule) })))
+        throw Error("Allow site access in the sidebar to save this rule.");
+      const active = (await writeProfileTarget()) ?? "personal";
+      if (profile !== active)
+        throw Error("Settings profile changed during review.");
+      const [frame] = await chrome.scripting
+        .executeScript({
+          target: { tabId, documentIds: [documentId] },
+          func: (url, selector, detail) => {
+            const matches = document.querySelectorAll(selector);
+            const element = matches[0];
+            return (
+              location.href === url &&
+              matches.length === 1 &&
+              !!element?.matches(detail) &&
+              !!element.getClientRects().length &&
+              !element.closest("[hidden],[inert],[aria-hidden='true']") &&
+              getComputedStyle(element).visibility === "visible"
+            );
+          },
+          args: [address, `#${id}`, rule.detail],
+        })
+        .catch(() => []);
+      if (frame?.frameId !== 0 || frame.result !== true)
+        throw Error("Page or element changed during review.");
+      const previous = await readRuleSettings(active);
+      const existing = previous.rules.find(
+        (entry) =>
+          entry.enabled &&
+          entry.action === rule.action &&
+          entry.scope === rule.scope &&
+          entry.source === rule.source &&
+          entry.detail === rule.detail &&
+          !entry.exceptions.length,
+      );
+      if (existing) return existing.id;
+      if (previous.rules.length >= maxPageRules)
+        throw Error(`You can save up to ${maxPageRules} page rules.`);
+      const saved = { ...rule, id: crypto.randomUUID() };
+      await save(
+        previous,
+        [...previous.rules, saved],
+        previous.markLinks,
+        active,
+      );
+      return saved.id;
+    });
+  }
   // A worker can restart between writes while the browser stays open.
   void queue(async () => {
     if (
@@ -174,6 +276,27 @@ export function registerPageRules() {
     });
 
   chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
+    if (
+      raw &&
+      typeof raw === "object" &&
+      "type" in raw &&
+      raw.type === "mods.pageRules.assistantHide"
+    ) {
+      void saveAssistantRule(raw, sender).then(
+        (ruleId) => {
+          respond({ ruleId });
+        },
+        (reason: unknown) => {
+          respond({
+            error:
+              reason instanceof Error
+                ? reason.message
+                : "Could not save the Hide element rule.",
+          });
+        },
+      );
+      return true;
+    }
     if (
       !isOptionsSender(sender) ||
       !raw ||
@@ -263,28 +386,13 @@ export function registerPageRules() {
           if (rule) rules.splice(target, 0, rule);
         } else throw Error("Unknown rule change.");
       } else throw Error("Unknown rule change.");
-      if (await hasProfiles()) {
-        await writeSettings(
-          "local",
-          {
-            ...(request.operation === "mark"
-              ? { [markedLinksKey]: markLinks }
-              : { [pageRulesKey]: rules }),
-          },
-          edit,
-        );
-        return;
-      }
-      try {
-        await apply(rules, markLinks, previous);
-      } catch {
-        await readRuleSettings()
-          .then((saved) => apply(previous.rules, previous.markLinks, saved))
-          .catch(() => {});
-        throw Error(
-          "Chrome could not apply this change. Check the address length and permissions.",
-        );
-      }
+      await save(
+        previous,
+        rules,
+        markLinks,
+        edit,
+        request.operation === "mark",
+      );
     }).then(
       () => {
         respond({ ok: true });

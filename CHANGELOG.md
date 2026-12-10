@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.30 — 2026-12-10
+
+- AI Assistant can find visible sections and propose a cosmetic Hide element rule for the exact page. Approve the rule in the sidebar, then reload the page to see it take effect.
+
 ## 0.12.29 — 2026-12-10
 
 - Website time drops an interval when its checkpoint finds that Chrome lost focus or the active site changed without an event.

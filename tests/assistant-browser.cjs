@@ -74,7 +74,9 @@ async function fixture() {
       if (!url.pathname.startsWith("/v1/")) {
         const point = url.pathname === "/south" ? "South" : "North";
         return res.end(
-          `<!doctype html><title>${point} inventory</title><h1>${point} inventory</h1><table><tr><th>Region</th><th>Units</th></tr><tr><td>${point}</td><td>${point === "South" ? 19 : 12}</td></tr></table>`,
+          `<!doctype html><title>${point} inventory</title><h1>${point} inventory</h1><table><tr><th>Region</th><th>Units</th></tr><tr><td>${point}</td><td>${point === "South" ? 19 : 12}</td></tr></table>
+            <aside id="promo">Newsletter promotion<script>document.documentElement.dataset.inlineRan = "yes";</script></aside>
+            <aside id="account-alert" role="alert">Newsletter account alert</aside>`,
         );
       }
       if (url.pathname === "/v1/conversations" && req.method === "POST") {
@@ -270,6 +272,49 @@ async function fixture() {
             ),
           );
         }
+      } else if (chat.topic?.endsWith("the newsletter promotion")) {
+        if (chat.step === 0) {
+          assert.deepEqual(
+            payload.tools.find((entry) => entry.name === "page_hide_section")
+              .allowed_callers,
+            ["direct"],
+          );
+          responsive.push(
+            call("sections", "page_elements", {
+              tab: "current",
+              category: "sections",
+              query: "Newsletter",
+              offset: null,
+            }),
+          );
+        } else if (chat.step === 1) {
+          const result = JSON.parse(
+            input.find(({ call_id }) => call_id === "sections").output,
+          );
+          assert.deepEqual(
+            result.data.items.map(({ label }) => label),
+            ["Newsletter promotion"],
+          );
+          responsive.push(
+            call("hide", "page_hide_section", {
+              tab: "current",
+              ref: result.data.items[0].ref,
+            }),
+          );
+        } else {
+          const result = input.find(({ call_id }) => call_id === "hide").output;
+          if (chat.topic.startsWith("Hide")) {
+            assert.equal(JSON.parse(result).ok, true, result);
+            assert.equal(JSON.parse(result).data.reloadToSeeChange, true);
+            responsive.push(
+              message("hide", "Newsletter promotion rule saved."),
+            );
+          } else {
+            responsive.push(
+              message("hide", "Newsletter promotion rule skipped."),
+            );
+          }
+        }
       } else if (chat.topic === "Pin this tab and check activity") {
         if (chat.step === 0) {
           responsive.push(
@@ -464,6 +509,12 @@ async function fixture() {
       false,
       "An ordinary tab cannot dispatch assistant commands",
     );
+    const blockedRule = await imposter.evaluate(() =>
+      chrome.runtime.sendMessage({
+        type: "mods.pageRules.assistantHide",
+      }),
+    );
+    assert.match(blockedRule.error, /Open AI Assistant in the sidebar/);
     await imposter.close();
     await worker.evaluate(async (api) => {
       await chrome.storage.local.set({
@@ -930,6 +981,40 @@ async function fixture() {
           path === `${gateway}/conversations/${gatewayChat}`,
       ),
     );
+
+    await source.bringToFront();
+    await prompt("Preview hiding the newsletter promotion");
+    await waitForText("Review proposed actions");
+    await waitForText("#promo");
+    await screenshot("assistant-hide-section-review", 360);
+    await activate("Decline");
+    await waitForText("Newsletter promotion rule skipped.");
+    const savedRules = () =>
+      worker.evaluate(async () => {
+        const key = "mods.pageRules.v1";
+        return (await chrome.storage.local.get(key))[key] ?? [];
+      });
+    assert.deepEqual(await savedRules(), []);
+    assert.equal(await source.locator("#promo").isVisible(), true);
+
+    await prompt("Hide the newsletter promotion");
+    await waitForText("Review proposed actions");
+    await activate("Approve action");
+    await waitForText("Newsletter promotion rule saved.");
+    const [rule] = await savedRules();
+    assert.equal(rule.action, "hide-element");
+    assert.equal(rule.scope, "exact");
+    assert.equal(rule.source, base + "/north");
+    await source.reload();
+    await source.locator("#promo").waitFor({ state: "hidden" });
+    assert.equal(await source.locator("#promo").count(), 1);
+    assert.equal(await source.locator("#account-alert").isVisible(), true);
+    assert.equal(
+      await source.locator("html").getAttribute("data-inline-ran"),
+      "yes",
+    );
+    await source.goto(base + "/north?variant=1");
+    assert.equal(await source.locator("#promo").isVisible(), true);
     assert.deepEqual(faults, []);
     assert.equal(
       responseCopies.size,
@@ -937,7 +1022,7 @@ async function fixture() {
       "Response copies should be deleted while saved chat items remain available",
     );
     console.log(
-      "Assistant browser check passed: programmatic multi-window table reads, approval, command dispatch, activity, persistence and deletion.",
+      "Assistant browser check passed: programmatic multi-window table reads, approval, cosmetic Page rules, command dispatch, activity, persistence and deletion.",
     );
   } finally {
     await browser?.close();

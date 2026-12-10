@@ -160,7 +160,8 @@ export function runPage(
         tables: "table",
         options: "select",
       };
-      const selector = selectors[args.category ?? ""];
+      const filter = args.category === "sections" ? args.value : undefined;
+      const selector = filter ? "[id]" : selectors[args.category ?? ""];
       if (!selector) return { error: "Unknown element category." };
       const elements = document.querySelectorAll(selector);
       const offset = args.offset ?? 0;
@@ -170,6 +171,7 @@ export function runPage(
         const node = elements[i];
         if (
           node &&
+          (!filter || node.matches(filter)) &&
           visible(node) &&
           (!args.query ||
             label(node).toLowerCase().includes(args.query.toLowerCase()))
@@ -203,6 +205,20 @@ export function runPage(
   if (!element?.isConnected || !visible(element))
     return { error: "Element changed or is unavailable. Find it again." };
   if (operation === "inspect") return describe(element);
+  if (operation === "cosmetic_target") {
+    const id = element.id;
+    const tag = element.localName;
+    if (
+      !(element instanceof HTMLElement) ||
+      !/^[a-zA-Z_][\w-]{0,79}$/.test(id) ||
+      document.querySelectorAll(`#${id}`).length !== 1 ||
+      (args.value && !element.matches(args.value))
+    )
+      return {
+        error: "Choose an ordinary visible section with a unique HTML ID.",
+      };
+    return { id, tag, label: label(element) };
+  }
   if (operation === "table" && element instanceof HTMLTableElement) {
     const offset = args.offset ?? 0;
     const rows = Array.from(element.rows).slice(offset, offset + 24);
