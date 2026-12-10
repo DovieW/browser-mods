@@ -42,6 +42,7 @@ const ruleSchema = z.object({
   name: z.string().check(z.maxLength(120)),
   detail: z.string().check(z.maxLength(262144)),
   enabled: z.boolean(),
+  reloadOnly: z.optional(z.literal(true)),
 });
 export type PageDraft = z.infer<typeof ruleSchema>;
 export type PageRule = PageDraft & { id: string } & ProfileRank;
@@ -85,7 +86,15 @@ export function validatePageRule(value: unknown): PageDraft | undefined {
   ) {
     detail = "";
   }
-  return { ...rule, name, detail };
+  const { reloadOnly, ...fields } = rule;
+  return {
+    ...fields,
+    name,
+    detail,
+    ...(rule.action === "remove-document-text" && reloadOnly
+      ? { reloadOnly }
+      : {}),
+  };
 }
 
 export function readPageRules(raw: unknown) {

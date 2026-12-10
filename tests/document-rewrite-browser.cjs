@@ -58,6 +58,10 @@ const { gzipSync } = require("node:zlib");
     const page = await context.newPage();
     await page.goto(base + "/fixture");
     assert.equal(await page.evaluate(() => window.fixtureValue), "ran");
+    const [tab] = await worker.evaluate(
+      (url) => chrome.tabs.query({ url }),
+      base + "/fixture",
+    );
     const options = await context.newPage();
     await options.goto(
       `chrome-extension://${new URL(worker.url()).host}/options.html#Page%20rules`,
@@ -122,6 +126,39 @@ const { gzipSync } = require("node:zlib");
     );
     await page.goto(base + "/fixture");
     assert.equal(await page.evaluate(() => window.fixtureValue), "ran");
+    await options.getByRole("button", { name: "Edit", exact: true }).click();
+    await options
+      .getByRole("checkbox", { name: "Only when I reload with rules" })
+      .click();
+    await options
+      .getByRole("checkbox", { name: "Enabled", exact: true })
+      .click();
+    await options
+      .getByRole("button", { name: "Save rule", exact: true })
+      .click();
+    await options.getByText("On demand", { exact: false }).waitFor();
+    const url = new URL(options.url());
+    url.searchParams.set("sourceTab", String(tab.id));
+    url.hash = encodeURIComponent("Page rules|page-scripts");
+    await options.goto(url.href);
+    const reload = options.getByRole("button", { name: "Reload with rules" });
+    await reload.waitFor();
+    await page.reload();
+    assert.equal(await page.evaluate(() => window.fixtureValue), "ran");
+    await Promise.all([page.waitForNavigation(), reload.click()]);
+    assert.equal(await page.evaluate(() => window.fixtureValue), undefined);
+    assert.equal(await page.evaluate(() => window.otherValue), "preserved");
+    await options.waitForFunction(
+      async (id) =>
+        (await chrome.debugger.getTargets()).some(
+          (target) => target.tabId === id && !target.attached,
+        ),
+      tab.id,
+    );
+    await page.reload();
+    assert.equal(await page.evaluate(() => window.fixtureValue), "ran");
+    await Promise.all([page.waitForNavigation(), reload.click()]);
+    assert.equal(await page.evaluate(() => window.fixtureValue), undefined);
     console.log("Document rewrite browser checks passed.");
   } finally {
     await context?.close();

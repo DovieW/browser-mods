@@ -40,6 +40,17 @@ async function change(change: Change) {
 }
 
 export const pageRulesOptions = {
+  async reloadWithRules(source: ScriptPage) {
+    await verifyScriptPage(source);
+    const result: { ok?: boolean; error?: string } | undefined =
+      await chrome.runtime.sendMessage({
+        type: "mods.pageRules.reloadWithRules",
+        tabId: source.id,
+        address: source.url,
+      });
+    if (!result?.ok)
+      throw Error(result?.error ?? "Could not reload with rules.");
+  },
   rewriteStatus: documentRewriteStatus,
   read: () => readRuleSettings(editorProfile()),
   async save(id: string | null, rule: PageDraft, grant: boolean) {

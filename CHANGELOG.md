@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.37
+
+- Set a document rewrite rule to run only when you choose **Reload with rules** in Page Scripts. Browser Mods detaches the debugger after handling the response unless an automatic rewrite rule still needs it.
+
 ## 0.12.36 — 2026-12-10
 
 - Save Page rules that remove exact text from matching HTML responses. AI Assistant can identify an inline script or fragment, propose a rule, and check whether the response was rewritten.

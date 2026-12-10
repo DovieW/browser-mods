@@ -1,9 +1,12 @@
-import { matchesScope } from "../../../core/rules/scope";
+import { httpUrl, matchesScope } from "../../../core/rules/scope";
 import { activePageRulesKey } from "./storage";
 import { readPageRules, type PageRule } from "../domain/rules";
 
 const maxDocumentBytes = 4 * 1024 * 1024;
-type Session = { frameId: string };
+type Session = {
+  frameId: string;
+  timeout?: ReturnType<typeof setTimeout>;
+};
 type Header = { name: string; value: string };
 
 function headers(value: unknown): value is Header[] {
@@ -56,6 +59,7 @@ function removeOnce(document: string, source: string) {
 
 export function registerDocumentRewrite() {
   let rules: PageRule[] = [];
+  let automaticRules: PageRule[] = [];
   const sessions = new Map<number, Session>();
   const changes = new Map<number, Promise<void>>();
   const canceled = new Set<number>();
@@ -76,50 +80,152 @@ export function registerDocumentRewrite() {
     return work;
   }
 
-  async function reconcile(tabId: number) {
+  async function detach(tabId: number, session: Session) {
+    if (sessions.get(tabId) !== session) return;
+    clearTimeout(session.timeout);
+    sessions.delete(tabId);
+    await chrome.debugger.detach({ tabId }).catch(() => {});
+  }
+
+  async function attach(tabId: number, address: string) {
+    const target = { tabId };
+    await chrome.debugger.attach(target, "1.3");
+    let session: Session | undefined;
+    try {
+      const result = await chrome.debugger.sendCommand<
+        object,
+        {
+          frameTree?: { frame?: { id?: string } };
+        }
+      >(target, "Page.getFrameTree");
+      const frame = result?.frameTree?.frame;
+      const tab = await chrome.tabs.get(tabId);
+      if (!frame?.id || tab.incognito || tab.pendingUrl || tab.url !== address)
+        throw Error("The tab changed before the rule was ready.");
+      session = { frameId: frame.id };
+      sessions.set(tabId, session);
+      await chrome.debugger.sendCommand(target, "Fetch.enable", {
+        patterns: [{ resourceType: "Document", requestStage: "Response" }],
+      });
+      return session;
+    } catch (error) {
+      if (session) await detach(tabId, session);
+      else await chrome.debugger.detach(target).catch(() => {});
+      throw error;
+    }
+  }
+
+  function reconcile(tabId: number) {
     return serialize(tabId, async () => {
       const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-      const needed =
-        !!tab &&
+      const matches = matching(rules, tab?.url);
+      const session = sessions.get(tabId);
+      if (session?.timeout && matches.length) return;
+      const address =
+        tab &&
         !tab.incognito &&
         !tab.discarded &&
         !tab.frozen &&
-        matching(rules, tab.url).length > 0;
-      if (!needed && sessions.has(tabId)) {
-        sessions.delete(tabId);
-        await chrome.debugger.detach({ tabId }).catch(() => {});
+        matches.some((rule) => !rule.reloadOnly) &&
+        tab.url;
+      if (!address && session) {
+        await detach(tabId, session);
         failures.delete(tabId);
       }
-      if (!needed || sessions.has(tabId) || canceled.has(tabId)) return;
-      const target = { tabId };
-      let attached = false;
+      if (!address || sessions.has(tabId) || canceled.has(tabId)) return;
       try {
-        await chrome.debugger.attach(target, "1.3");
-        attached = true;
-        const frame = await chrome.debugger.sendCommand<
-          object,
-          {
-            frameTree?: { frame?: { id?: string } };
-          }
-        >(target, "Page.getFrameTree");
-        const frameId = frame?.frameTree?.frame?.id;
-        if (!frameId) throw Error("The main frame is unavailable.");
-        const current = await chrome.tabs.get(tabId);
-        if (current.incognito || !matching(rules, current.url).length)
-          throw Error("The tab changed before the rule was ready.");
-        sessions.set(tabId, { frameId });
-        await chrome.debugger.sendCommand(target, "Fetch.enable", {
-          patterns: [{ resourceType: "Document", requestStage: "Response" }],
-        });
+        await attach(tabId, address);
         failures.delete(tabId);
       } catch {
-        sessions.delete(tabId);
-        if (attached) await chrome.debugger.detach(target).catch(() => {});
         failures.set(
           tabId,
           "Chrome could not start document rewriting for this tab.",
         );
       }
+    });
+  }
+
+  async function reload(tabId: number, address: string, windowId: number) {
+    await refresh();
+    return serialize(tabId, async () => {
+      const url = httpUrl(address);
+      const tab = await chrome.tabs.get(tabId);
+      if (
+        !url ||
+        tab.incognito ||
+        tab.url !== address ||
+        tab.windowId !== windowId ||
+        tab.pendingUrl ||
+        tab.discarded ||
+        tab.frozen
+      )
+        throw Error("The original tab changed or closed.");
+      const matches = matching(rules, address);
+      if (
+        !matches.length ||
+        !(await chrome.permissions.contains({
+          origins: [`${url.protocol}//${url.hostname}/*`],
+        }))
+      )
+        throw Error(
+          "No enabled document rewrite with site access matches this tab.",
+        );
+      let session = sessions.get(tabId);
+      if (session?.timeout)
+        throw Error("A reload with rules is already in progress.");
+      const temporary = !session;
+      if (!session)
+        session = await attach(tabId, address).catch(() => {
+          throw Error(
+            "Chrome could not attach its debugger to this tab. Close DevTools if it is open.",
+          );
+        });
+      const attached = session;
+      outcomes.delete(tabId);
+      failures.delete(tabId);
+      // A timeout also covers downloads, aborted navigations and missing responses.
+      attached.timeout = setTimeout(() => {
+        void finishReload(tabId, attached);
+      }, 30_000);
+      try {
+        const result = await chrome.debugger.sendCommand<
+          object,
+          {
+            frameTree?: { frame?: { loaderId?: string } };
+          }
+        >({ tabId }, "Page.getFrameTree");
+        const current = await chrome.tabs.get(tabId);
+        const loaderId = result?.frameTree?.frame?.loaderId;
+        if (
+          !loaderId ||
+          current.url !== address ||
+          current.pendingUrl ||
+          current.windowId !== windowId
+        )
+          throw Error("The original tab changed before reload.");
+        await chrome.debugger.sendCommand({ tabId }, "Page.reload", {
+          ignoreCache: true,
+          loaderId,
+        });
+      } catch (error) {
+        clearTimeout(attached.timeout);
+        delete attached.timeout;
+        if (temporary) await detach(tabId, attached);
+        throw error;
+      }
+    });
+  }
+
+  function finishReload(tabId: number, session: Session) {
+    return serialize(tabId, async () => {
+      if (sessions.get(tabId) !== session || !session.timeout) return;
+      clearTimeout(session.timeout);
+      delete session.timeout;
+      const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+      if (!matching(automaticRules, tab?.url).length)
+        await detach(tabId, session);
+      if (!outcomes.has(tabId))
+        outcomes.set(tabId, "No matching document response was rewritten.");
     });
   }
 
@@ -130,21 +236,23 @@ export function registerDocumentRewrite() {
     rules = readPageRules(values[activePageRulesKey]).filter(
       (rule) => rule.enabled && rule.action === "remove-document-text",
     );
+    automaticRules = rules.filter((rule) => !rule.reloadOnly);
     if (rules.length) observe(true);
     if (!rules.length && !sessions.size) {
       observe(false);
       return;
     }
-    const tabs = await chrome.tabs.query({});
-    await Promise.all(
-      tabs
-        .filter(
-          (tab) =>
-            tab.id !== undefined &&
-            (sessions.has(tab.id) || matching(rules, tab.url).length > 0),
+    const affected = new Set(sessions.keys());
+    if (automaticRules.length) {
+      for (const tab of await chrome.tabs.query({}))
+        if (
+          tab.id !== undefined &&
+          !tab.incognito &&
+          matching(automaticRules, tab.url).length
         )
-        .map((tab) => reconcile(tab.id as number)),
-    );
+          affected.add(tab.id);
+    }
+    await Promise.all([...affected].map(reconcile));
     if (current === revision && !rules.length) observe(false);
   }
 
@@ -161,17 +269,27 @@ export function registerDocumentRewrite() {
     };
     if (typeof event.requestId !== "string") return;
     const requestId = event.requestId;
+    const session = sessions.get(target.tabId);
+    const isDocument =
+      event.frameId === session?.frameId && event.resourceType === "Document";
+    const redirect =
+      typeof event.responseStatusCode === "number" &&
+      [301, 302, 303, 307, 308].includes(event.responseStatusCode) &&
+      headers(event.responseHeaders) &&
+      event.responseHeaders.some(
+        ({ name }) => name.toLowerCase() === "location",
+      );
     let continued = false;
     try {
-      const session = sessions.get(target.tabId);
       const relevant =
         typeof event.request?.url === "string"
-          ? matching(rules, event.request.url)
+          ? matching(rules, event.request.url).filter(
+              (rule) => !rule.reloadOnly || session?.timeout,
+            )
           : [];
       if (
         !session ||
-        event.frameId !== session.frameId ||
-        event.resourceType !== "Document" ||
+        !isDocument ||
         typeof event.responseStatusCode !== "number" ||
         event.responseStatusCode < 200 ||
         event.responseStatusCode >= 300 ||
@@ -179,6 +297,17 @@ export function registerDocumentRewrite() {
         !relevant.length
       )
         return;
+      if (session.timeout) {
+        const url =
+          typeof event.request?.url === "string" && httpUrl(event.request.url);
+        if (
+          !url ||
+          !(await chrome.permissions.contains({
+            origins: [`${url.protocol}//${url.hostname}/*`],
+          }))
+        )
+          return;
+      }
       const type =
         event.responseHeaders.find(
           (header) => header.name.toLowerCase() === "content-type",
@@ -289,6 +418,8 @@ export function registerDocumentRewrite() {
         await chrome.debugger
           .sendCommand(target, "Fetch.continueRequest", { requestId })
           .catch(() => {});
+      if (session?.timeout && isDocument && !redirect)
+        await finishReload(target.tabId, session);
     }
   }
 
@@ -309,6 +440,7 @@ export function registerDocumentRewrite() {
     reason: `${chrome.debugger.DetachReason}`,
   ) {
     if (target.tabId === undefined || !sessions.has(target.tabId)) return;
+    clearTimeout(sessions.get(target.tabId)?.timeout);
     sessions.delete(target.tabId);
     if (reason === "canceled_by_user") {
       canceled.add(target.tabId);
@@ -318,10 +450,20 @@ export function registerDocumentRewrite() {
       );
     }
   }
-  function updated(tabId: number, info: chrome.tabs.OnUpdatedInfo) {
-    if (rules.length && info.status === "complete") void reconcile(tabId);
+  function updated(
+    tabId: number,
+    info: chrome.tabs.OnUpdatedInfo,
+    tab: chrome.tabs.Tab,
+  ) {
+    if (
+      info.status === "complete" &&
+      (sessions.has(tabId) ||
+        (!tab.incognito && matching(automaticRules, tab.url).length))
+    )
+      void reconcile(tabId);
   }
   function removed(tabId: number) {
+    clearTimeout(sessions.get(tabId)?.timeout);
     sessions.delete(tabId);
     canceled.delete(tabId);
     failures.delete(tabId);
@@ -350,6 +492,7 @@ export function registerDocumentRewrite() {
   });
   void refresh();
   return {
+    reload,
     async ready(tabId: number) {
       await refresh();
       await reconcile(tabId);

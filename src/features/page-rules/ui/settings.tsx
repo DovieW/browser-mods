@@ -45,7 +45,7 @@ const notes: Record<PageDraft["action"], string> = {
   "block-script":
     "Blocks a network script by its exact resource URL on the requesting domain and its subdomains. Reload to apply. Inline and extension-injected scripts are outside this rule’s scope.",
   "remove-document-text":
-    "Removes one exact match from the HTML response before the page runs. Chrome shows its debugging notice while the rule is active for a tab. Reload after adding a rule or opening a matching tab.",
+    "Removes one exact match from the HTML response before the page runs. Chrome shows a notice while its debugger is attached.",
   "hide-element": "Hides elements matching a CSS selector on this page.",
   "dark-element":
     "Applies a dark background and light text to matching elements.",
@@ -400,18 +400,38 @@ export function PageRulesSettings({
               </label>
             )}
             {draft.action === "remove-document-text" && (
-              <label className="field">
-                Exact document text to remove
-                <textarea
-                  required
-                  maxLength={262144}
-                  rows={8}
-                  value={draft.detail}
-                  onChange={(event) => {
-                    edit(editor.id, { ...draft, detail: event.target.value });
-                  }}
-                />
-              </label>
+              <>
+                <label className="field">
+                  Exact document text to remove
+                  <textarea
+                    required
+                    maxLength={262144}
+                    rows={8}
+                    value={draft.detail}
+                    onChange={(event) => {
+                      edit(editor.id, { ...draft, detail: event.target.value });
+                    }}
+                  />
+                </label>
+                <label className="check">
+                  <Checkbox
+                    checked={draft.reloadOnly === true}
+                    disabled={busy}
+                    onCheckedChange={(value) => {
+                      edit(editor.id, {
+                        ...draft,
+                        reloadOnly: value === true ? true : undefined,
+                      });
+                    }}
+                  />
+                  Only when I reload with rules
+                </label>
+                <p className="muted">
+                  Open Page scripts from the target tab and choose Reload with
+                  rules. Browser Mods detaches after the response unless an
+                  automatic rewrite rule still matches.
+                </p>
+              </>
             )}
             <label className="check">
               <Checkbox
@@ -475,6 +495,7 @@ export function PageRulesSettings({
               <strong>{rule.name}</strong>
               <div className="muted">
                 {pageActions[rule.action]} · {rule.source || "All websites"} ·{" "}
+                {rule.reloadOnly ? "On demand · " : ""}
                 {active
                   ? "Active"
                   : rule.enabled
@@ -627,6 +648,14 @@ export function PageRulesSettings({
             source={source}
             cacheRevision={cacheRevision}
             activeRules={settings?.active}
+            reloadWithRules={
+              matchingPageRules(
+                settings?.active ?? [],
+                new URL(source.url),
+              ).some((rule) => rule.action === "remove-document-text")
+                ? () => port.reloadWithRules(source)
+                : undefined
+            }
             editScriptScope={editScriptScope}
           />
         ) : (

@@ -52,11 +52,13 @@ export function ScriptInspector({
   activeRules,
   editScriptScope,
   cacheRevision,
+  reloadWithRules,
 }: {
   source: ScriptPage;
   activeRules: PageRule[] | undefined;
   editScriptScope: (url: string, name: string) => void;
   cacheRevision: number;
+  reloadWithRules: (() => Promise<void>) | undefined;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [inspection, setInspection] = useState<Inspection>();
@@ -218,18 +220,19 @@ export function ScriptInspector({
             >
               {needsAccess ? "Allow access and scan" : "Scan again"}
             </button>
-            {scan && (
+            {(scan || reloadWithRules) && (
               <button
                 type="button"
                 disabled={busy || explanations.running}
                 onClick={() =>
                   void act(async () => {
-                    await reloadScriptPage(source);
+                    if (reloadWithRules) await reloadWithRules();
+                    else await reloadScriptPage(source);
                     setNotice("Reload requested in the original tab.");
                   })
                 }
               >
-                Reload tab
+                {reloadWithRules ? "Reload with rules" : "Reload tab"}
               </button>
             )}
           </div>

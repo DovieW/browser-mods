@@ -370,6 +370,37 @@ export function registerPageRules() {
 
   chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
     if (
+      isOptionsSender(sender) &&
+      raw &&
+      typeof raw === "object" &&
+      "type" in raw &&
+      raw.type === "mods.pageRules.reloadWithRules" &&
+      "tabId" in raw &&
+      typeof raw.tabId === "number" &&
+      Number.isSafeInteger(raw.tabId) &&
+      "address" in raw &&
+      typeof raw.address === "string" &&
+      sender.tab?.windowId !== undefined &&
+      !sender.tab.incognito
+    ) {
+      void documentRewrite
+        .reload(raw.tabId, raw.address, sender.tab.windowId)
+        .then(
+          () => {
+            respond({ ok: true });
+          },
+          (error: unknown) => {
+            respond({
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "Could not reload with rules.",
+            });
+          },
+        );
+      return true;
+    }
+    if (
       raw &&
       typeof raw === "object" &&
       "type" in raw &&

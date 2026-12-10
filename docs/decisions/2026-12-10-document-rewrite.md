@@ -1,5 +1,14 @@
 # Document rewrite rules
 
+Choose **Only when I reload with rules** in the Page Rules editor to use a
+temporary debugger session. From **Page Scripts** for the target tab, choose
+**Reload with rules**. Browser Mods attaches, reloads the same document, and
+detaches after handling the final document response unless an automatic rule
+still matches. Chrome shows its usual debugger notice during the attachment.
+A 30-second timeout ends an attempt if a response never arrives. An on-demand
+rule never attaches on its own and requires no repeated approval. Rules saved
+before this option use their original automatic mode.
+
 Page rules can remove a single exact text match from a UTF-8 HTML response before Chrome parses it. The rule editor accepts the text directly. AI Assistant can locate an inline script, propose removing its whole source or an exact fragment, and report the latest interception outcome for the tab. The assistant checks the selected document and source again at approval. The saved text stays in the existing local Page rules profile storage. The assistant sends the fingerprint and length for review rather than returning the saved source as a tool result.
 
 The feature uses Chrome's existing debugger permission and the site's existing host access. An enabled rule attaches the debugger to matching regular tabs and intercepts Document responses with Fetch. Newly opened matching tabs may finish their first load before the debugger can attach. Reload after it is ready. Chrome displays its debugger notice while attached. Canceling the notice detaches and stops rewriting for that tab. DevTools opened on the tab can also disconnect the session. Debugger commands and full-page screenshot capture can share an existing Browser Mods session. Only the top-level frame is rewritten. A dynamically inserted script or changed script text may not exist in the original response. Missing text, multiple matches, unsupported encodings, and oversized documents pass through unchanged. Status is the latest observed outcome, and a fresh reload provides a current observation.
