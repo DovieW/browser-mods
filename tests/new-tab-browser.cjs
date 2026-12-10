@@ -510,12 +510,8 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     await narrow.keyboard.press("Escape");
     await narrow.getByRole("listbox").waitFor({ state: "hidden" });
     assert.equal(await panel.isVisible(), true);
-    assert.equal(
-      await combo("Style").evaluate(
-        (trigger) => document.activeElement === trigger,
-      ),
-      true,
-    );
+    // The select restores focus after the listbox unmounts.
+    await combo("Style").and(narrow.locator(":focus")).waitFor();
     assert.equal(await combo("Preset").count(), 0);
     const marks = narrow.locator(".background-mark");
     const markWidth = () =>
