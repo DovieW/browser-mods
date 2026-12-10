@@ -15,6 +15,11 @@ const COMMAND_ERROR_MESSAGES = {
   profile_permission:
     "Chrome could not grant temporary access. Use the toolbar icon or the assigned shortcut on the page you want to profile.",
   no_window: "Open a regular Chrome window, then try again.",
+  page_images_tab:
+    "Choose an active web page in a regular window and try again.",
+  page_images_access:
+    "Could not read this tab. Open the toolbar on the page and try again.",
+  page_images_open: "Could not open the image gallery.",
   no_tab: "The tab or window closed. Choose an open tab and try again.",
   no_previous_tab: "No previous tab is available yet. Switch tabs first.",
   history_end:

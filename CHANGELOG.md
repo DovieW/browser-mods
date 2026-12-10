@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.17 — 2026-12-09
+
+- Browse the current page’s images in a gallery. Copy one, copy a selection or the entire gallery, or paste one contact sheet.
+
 ## 0.12.16 — 2026-12-09
 
 - Reorder toolbar popup items and command palette actions with drag handles, an insertion indicator, auto-scroll, and keyboard controls.

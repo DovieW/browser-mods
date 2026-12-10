@@ -174,6 +174,10 @@ Bound total pixels, temporary blobs and composition memory; use tiled/paginated 
 
 Sources: [tabs/capture limits](https://developer.chrome.com/docs/extensions/reference/api/tabs), [debugger](https://developer.chrome.com/docs/extensions/reference/api/debugger), [CDP Page](https://chromedevtools.github.io/devtools-protocol/tot/Page/).
 
+### Page image gallery and bulk clipboard copy
+
+Open **Page images** from the command palette or add it to the toolbar popup. Browse a compact grid of unique images in page order, including responsive images, images below the fold, and CSS backgrounds. Preview an image, copy it on its own, or use Shift-click to select a range. **Copy selected** and **Copy all** preserve the order in the gallery. **Copy as contact sheet** produces one bitmap for applications that accept only one image. See the [page image gallery decision](decisions/2026-12-09-page-image-gallery.md) for clipboard compatibility and scan limits.
+
 ### Capture both panes of Chrome Split View
 
 The Copy highlighted tab URLs shortcut includes both panes of the active split in tab-strip order. It uses the existing tab metadata and leaves explicit multi-tab selections available.

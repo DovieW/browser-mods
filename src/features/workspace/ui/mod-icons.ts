@@ -31,6 +31,7 @@ export const commandIcons: Readonly<Record<CommandId, ModIconName>> = {
   "walk-recent-tabs-forward": "tab-switching",
   "copy-url": "copy-links",
   "page-scripts": "page-rules",
+  "page-images": "screenshots",
   "copy-page-markdown": "page-markdown",
   "copy-screenshot": "screenshots",
   "copy-full-page-screenshot": "screenshots",

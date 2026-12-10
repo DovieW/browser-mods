@@ -59,7 +59,10 @@ import { createChatgptScreenshot } from "../features/chatgpt-screenshot/public";
 import { chatgptMarkdownCommands } from "../contracts/chatgpt-markdown";
 import { createChatgptMarkdown } from "../features/chatgpt-markdown/public";
 
+import { createPageImages } from "../features/page-images/public";
+
 const sourceSensitiveCommands = [
+  "page-images",
   "page-scripts",
   "discard-domain-tabs",
   "discard-domain-and-subdomain-tabs",
@@ -238,6 +241,7 @@ export function createWorker(
     "copy-full-page-screenshot": fullPageHandler(),
     "copy-full-page-fast": fullPageHandler("fast"),
     "copy-full-page-scroll": fullPageHandler("scroll"),
+    "page-images": createPageImages(chrome),
     "copy-url": clipboard.copyUrls,
     [COPY_PAGE_MARKDOWN]: createPageMarkdown(chrome, offscreen),
     "copy-screenshot": clipboard.copyScreenshot,
@@ -374,6 +378,7 @@ export function createWorker(
         (message.command === chatgptMarkdownCommands.copy ||
           message.command === chatgptMarkdownCommands.download ||
           message.command === COPY_PAGE_MARKDOWN ||
+          message.command === "page-images" ||
           message.command === "page-scripts") &&
         !isLauncher &&
         sender.url !== chrome.runtime.getURL("popup.html")
