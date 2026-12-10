@@ -487,6 +487,22 @@ async function fixture() {
         clickCount: 1,
       });
     }
+    // The panel is a separate Chrome target. Exercise the confirmation handler
+    // without relying on which target owns headless pointer or keyboard focus.
+    async function activate(label) {
+      await until(
+        () =>
+          evaluate(`(() => {
+          const button = Array.from(document.querySelectorAll("button")).find(
+            (element) => !element.disabled && element.textContent.trim() === ${JSON.stringify(label)},
+          );
+          if (!button) return false;
+          button.click();
+          return true;
+        })()`),
+        "Could not activate " + label,
+      );
+    }
     async function prompt(text) {
       await evaluate(`(() => {
         const input = document.querySelector("textarea");
@@ -549,7 +565,7 @@ async function fixture() {
     await click("Resume pending review");
     await waitForText("Review proposed actions");
 
-    await click("Approve actions");
+    await activate("Approve actions");
     await waitForText("Applied both changes.");
     assert.equal(
       await worker.evaluate(
@@ -589,7 +605,7 @@ async function fixture() {
     assert.equal(chats.size, 1);
     await click("Chat history");
     await click("Delete chat Compare both windows");
-    await click("Approve action");
+    await activate("Approve action");
     await until(
       () => chats.size === 0,
       "Remote conversation was not deleted",
