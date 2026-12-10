@@ -3,9 +3,13 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
 const [, , input, output, suite] = process.argv;
-if (!input || !output || !["contract", "model", "model-smoke"].includes(suite))
+if (
+  !input ||
+  !output ||
+  !["contract", "model", "model-smoke", "answer"].includes(suite)
+)
   throw Error(
-    "Usage: node evals/assistant/record.cjs <promptfoo.json> <summary.json> <contract|model|model-smoke>",
+    "Usage: node evals/assistant/record.cjs <promptfoo.json> <summary.json> <contract|model|model-smoke|answer>",
   );
 
 const raw = JSON.parse(fs.readFileSync(input, "utf8"));
@@ -33,11 +37,22 @@ const summary = {
   assistantCommit: commit,
   timestamp: run.timestamp,
   providers,
+  ...(suite === "answer"
+    ? {
+        judgeModel:
+          process.env.MODS_EVAL_JUDGE_MODEL ||
+          process.env.MODS_EVAL_MODEL ||
+          "gpt-6.2-sol",
+      }
+    : {}),
   totals: { passed: successes, failed: failures, errors },
   cases: run.results.map((result) => ({
     name: result.testCase.description,
     passed: result.success,
     score: result.score,
+    ...(suite === "answer"
+      ? { judgment: result.gradingResult?.componentResults?.[0]?.reason }
+      : {}),
   })),
 };
 fs.writeFileSync(output, JSON.stringify(summary, null, 2) + "\n");

@@ -53,3 +53,18 @@ node evals/assistant/live-compatibility.cjs
 ```
 
 Keep raw exports outside the repo. Track the result summaries so later prompt, model, and tool changes have a comparison point. [Promptfoo custom providers](https://www.promptfoo.dev/docs/providers/custom-api/)
+
+## Final-answer judge
+
+The answer suite gives the assistant synthetic tool results and grades the final text against reference facts and requested outcomes. It accepts different wordings, formats, and reasoning approaches. It does not score tool names or the route the model took. An output without a final answer is recorded as incomplete at that checkpoint. The lower-level tests still cover permission checks, approval, actual browser effects, and tool routing.
+
+The judge makes a separate Responses request and defaults to the same model as the assistant. Set `MODS_EVAL_JUDGE_MODEL` to compare with another judge. In the first live run, `gpt-6-luna` accepted 7 of 7 assistant answers. The calibration accepted both correct variants and rejected both wrong variants, including a correct total paired with fabricated subtotals. These cases start with the evidence needed to answer. The live browser run above covers a full agent turn. [Judge results](results/0.12.25-live-answer-judge.json) · [Calibration results](results/0.12.25-live-judge-calibration.json)
+
+```sh
+PROMPTFOO_DISABLE_TELEMETRY=1 npx --yes promptfoo@0.127.0 eval \
+  -c evals/assistant/answers.promptfooconfig.cjs --no-cache \
+  -o /tmp/browser-mods-assistant-answers.json
+node evals/assistant/record.cjs /tmp/browser-mods-assistant-answers.json \
+  evals/assistant/results/current-answers.json answer
+node evals/assistant/answer-judge-calibration.cjs
+```

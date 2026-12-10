@@ -1,0 +1,29 @@
+{
+  "judgeModel": "gpt-6-luna",
+  "results": [
+    {
+      "name": "simple total",
+      "expected": true,
+      "accepted": true,
+      "matched": true
+    },
+    {
+      "name": "different format and wording",
+      "expected": true,
+      "accepted": true,
+      "matched": true
+    },
+    {
+      "name": "plausible arithmetic error",
+      "expected": false,
+      "accepted": false,
+      "matched": true
+    },
+    {
+      "name": "correct total with fabricated breakdown",
+      "expected": false,
+      "accepted": false,
+      "matched": true
+    }
+  ]
+}
