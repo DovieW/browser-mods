@@ -2,10 +2,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { buildSync } = require("esbuild");
-const ts = require("typescript");
 
 const repo = path.resolve(__dirname, "../..");
-const turnPath = path.join(repo, "src/features/assistant/adapters/turn.ts");
 let bundled;
 
 function loadCatalog() {
@@ -21,8 +19,8 @@ function loadCatalog() {
     buildSync({
       absWorkingDir: repo,
       stdin: {
-        contents:
-          "export { catalog } from './src/features/assistant/adapters/turn.ts';",
+        contents: `export { catalog } from './src/features/assistant/adapters/turn.ts';
+           export { assistantInstructions } from './src/features/assistant/domain/instructions.ts';`,
         resolveDir: repo,
         sourcefile: "catalog.ts",
         loader: "ts",
@@ -33,40 +31,15 @@ function loadCatalog() {
       external: ["@openai/*", "openai", "openai/*"],
       outfile: filename,
     });
-    bundled = require(filename).catalog;
+    bundled = require(filename);
     return bundled;
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-function instructions() {
-  const source = ts.createSourceFile(
-    turnPath,
-    fs.readFileSync(turnPath, "utf8"),
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
-    for (const declaration of statement.declarationList.declarations) {
-      if (declaration.name.getText(source) !== "guidance") continue;
-      const init = declaration.initializer;
-      if (
-        init &&
-        ts.isCallExpression(init) &&
-        ts.isPropertyAccessExpression(init.expression)
-      ) {
-        const array = init.expression.expression;
-        if (
-          ts.isArrayLiteralExpression(array) &&
-          array.elements.every(ts.isStringLiteral)
-        )
-          return array.elements.map((item) => item.text).join("\n");
-      }
-    }
-  }
-  throw Error("Could not read the assistant instruction literals.");
+function instructions({ mode, hasCurrent }) {
+  return loadCatalog().assistantInstructions(mode, hasCurrent);
 }
 
 function exampleTabs() {
@@ -119,7 +92,7 @@ function exampleTabs() {
 }
 
 function catalogFor(mode, initial, signal) {
-  return loadCatalog()(10, mode, initial, signal, () => {});
+  return loadCatalog().catalog(10, mode, initial, signal, () => {});
 }
 
 module.exports = { instructions, exampleTabs, catalogFor };

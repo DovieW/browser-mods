@@ -162,6 +162,13 @@ async function fixture() {
       } else if (chat.topic?.startsWith("Compare both windows")) {
         const hosted = !chat.topic.endsWith("directly");
         if (chat.step === 0) {
+          assert.match(payload.instructions, /Access mode is All tabs/);
+          assert.match(payload.instructions, /tab=current immediately/);
+          const changeSchema = payload.tools.find(
+            (entry) => entry.name === "mods_set_common_setting",
+          ).parameters.properties.change;
+          assert.equal(changeSchema.oneOf, undefined);
+          assert.equal(changeSchema.anyOf.length, 6);
           assert(
             payload.tools.some(
               (entry) => entry.type === "programmatic_tool_calling",

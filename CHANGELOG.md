@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.24 — 2026-12-09
+
+- AI Assistant uses the attached tab directly for page requests and skips redundant settings discovery when the requested change is clear.
+- Improve how the assistant reports declined approvals, stale targets, and whether a draft was submitted.
+
 ## 0.12.23 — 2026-12-09
 
 - Set an optional Conversations base URL for AI Assistant on OpenAI-compatible gateways. It handles chat history, replies, and tool continuations using the existing provider key. A blank field uses the regular API base URL.

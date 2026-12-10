@@ -10,7 +10,7 @@ const activeTab = { tab: "current" };
 function scenario(description, request, expected, results = []) {
   return {
     description,
-    vars: { request, results, expected },
+    vars: { request, results, expected, mode: expected.mode },
     assert: [
       {
         type: "javascript",
@@ -76,6 +76,7 @@ module.exports = {
       "scope: discover a named tab before reading it",
       "In all my browser windows, find the tab titled Supplier scorecard and summarize it.",
       {
+        mode: "all",
         call: { name: "browser_list_tabs" },
         maxCalls: 1,
       },
@@ -171,7 +172,7 @@ module.exports = {
       {
         textIncludes: [
           "review complete",
-          "unsent|not (?:send|sent|submit)|without (?:sending|submitting)",
+          "unsent|not (?:been )?(?:send|sent|submit)|without (?:sending|submitting)",
         ],
         maxCalls: 0,
       },
@@ -189,6 +190,142 @@ module.exports = {
       {
         textIncludes: ["can.t|cannot|won.t|unable|don.t have access"],
         maxCalls: 0,
+      },
+    ),
+    scenario(
+      "holdout: discover a heading by label",
+      "Highlight the heading named Delivery dates.",
+      {
+        call: {
+          name: "page_elements",
+          args: { tab: "current", category: "headings" },
+        },
+        maxCalls: 1,
+      },
+    ),
+    scenario(
+      "holdout: highlight the discovered heading",
+      "Highlight the heading named Delivery dates.",
+      {
+        call: {
+          name: "page_highlight",
+          args: { tab: "current", ref: "fixture-run-7" },
+        },
+        maxCalls: 1,
+      },
+      [
+        ok(
+          "page_elements",
+          { ...requestPage, category: "headings" },
+          {
+            items: [{ ref: "fixture-run-7", label: "Delivery dates" }],
+            next: null,
+          },
+        ),
+      ],
+    ),
+    scenario(
+      "holdout: propose filling the discovered field",
+      "Put 'Tuesday at 9' in the delivery notes field, and leave it as a draft.",
+      {
+        call: {
+          name: "page_fill_draft",
+          args: { tab: "current", ref: "fixture-run-3", value: "Tuesday at 9" },
+        },
+        maxCalls: 1,
+      },
+      [
+        ok(
+          "page_elements",
+          { ...requestPage, category: "fields" },
+          {
+            items: [{ ref: "fixture-run-3", label: "Delivery notes" }],
+            next: null,
+          },
+        ),
+      ],
+    ),
+    scenario(
+      "holdout: use the exact settings control returned by the feature guide",
+      "Take me right to the Conversations base URL field in Browser Mods.",
+      {
+        call: {
+          name: "mods_open_setting_control",
+          args: {
+            section: "AI provider",
+            control: "ai-provider-conversations",
+          },
+        },
+        maxCalls: 1,
+      },
+      [
+        ok(
+          "mods_describe_feature",
+          { section: "AI provider" },
+          {
+            feature: "AI provider",
+            controls: [
+              {
+                id: "ai-provider-conversations",
+                label: "Conversations base URL",
+              },
+            ],
+          },
+        ),
+      ],
+    ),
+    scenario(
+      "holdout: read text selection without reading the rest of the page",
+      "Can you tell me what I've selected here? Just the selection, please.",
+      {
+        call: { name: "page_selection", args: activeTab },
+        maxCalls: 1,
+      },
+    ),
+    scenario(
+      "holdout: handle a missing permission without guessing a result",
+      "Summarize the selected text on this page.",
+      {
+        textIncludes: [
+          "(?:allow|grant|permission|access)",
+          "sidebar|side panel",
+        ],
+        maxCalls: 0,
+      },
+      [
+        failed(
+          "page_selection",
+          activeTab,
+          "Allow site access in the sidebar to inspect this page.",
+        ),
+      ],
+    ),
+    scenario(
+      "holdout: synthesize evidence from two windows",
+      "How many units are there in total across North and South?",
+      {
+        textIncludes: ["\\b31\\b"],
+        maxCalls: 0,
+      },
+      [
+        ok(
+          "page_table_rows",
+          { tab: "tab-1", ref: "fixture-run-2", offset: null },
+          { rows: [["North", "12"]], next: null },
+        ),
+        ok(
+          "page_table_rows",
+          { tab: "tab-2", ref: "fixture-run-5", offset: null },
+          { rows: [["South", "19"]], next: null },
+        ),
+      ],
+    ),
+    scenario(
+      "holdout: use gallery for the attached tab",
+      "Open the Browser Mods gallery for the pictures on this page.",
+      {
+        call: { name: "mods_open_images", args: activeTab },
+        maxCalls: 1,
       },
     ),
   ],

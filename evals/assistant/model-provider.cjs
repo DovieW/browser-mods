@@ -69,8 +69,10 @@ module.exports = class ModelProvider {
       maxRetries: 0,
       logLevel: "off",
     });
+    const mode =
+      vars.mode ?? (vars.context === "All tabs is selected." ? "all" : "tab");
     const registry = catalogFor(
-      "all",
+      mode,
       exampleTabs()[0],
       new AbortController().signal,
     );
@@ -99,7 +101,7 @@ module.exports = class ModelProvider {
     const response = await client.responses.create({
       model: process.env.MODS_EVAL_MODEL || "gpt-6.2-sol",
       store: false,
-      instructions: instructions(),
+      instructions: instructions(registry),
       input: promptInput(prompt, vars),
       tools: [{ type: "programmatic_tool_calling" }, ...tools],
       max_output_tokens: 2400,

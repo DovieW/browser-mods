@@ -20,7 +20,19 @@ node evals/assistant/record.cjs /tmp/browser-mods-assistant-contract.json \
 
 ## Live model tool choice
 
-The model suite defines 30 synthetic requests covering page inspection, routine interactions, settings, approvals, and untrusted page text. It loads the shipping instructions and tool schemas, then grades the first Responses tool call batch without executing those calls. Native Chrome behavior and approval enforcement are covered by the separate fixtures. A loopback smoke test exercises the provider adapter and argument grader. Run it with `node evals/assistant/model-smoke.cjs`. The suite has no live baseline yet. [Loopback smoke result](results/0.12.21-model-smoke.json)
+The model suite defines 30 synthetic requests covering page inspection, routine interactions, settings, approvals, and untrusted page text. It uses the shipping instructions and the Agents SDK’s tool schema conversion. The Responses API generates the first tool call batch and the grader checks tool choice and arguments. The suite never executes those calls. A second configuration adds 12 workflow checkpoints and eight fresh cases with synthetic tool history. It checks whether the next model decision uses the returned references, respects refusals, or reports the result accurately. Packaged Chrome fixtures separately cover tool execution and approval enforcement.
+
+| Live `gpt-6-luna` run      | Tool choice | Workflow checkpoints | Fresh cases |
+| -------------------------- | ----------: | -------------------: | ----------: |
+| 0.12.23 baseline           |       20/30 |                 9/12 |           — |
+| First instruction revision |       27/30 |                11/12 |           — |
+| 0.12.24                    |       27/30 |                12/12 |         8/8 |
+
+The initial live request exposed a schema mismatch in the eval harness. Zod emitted `oneOf` for a discriminated union. The production Agents SDK already converts that union to `anyOf`, so the harness now uses the SDK conversion too. The workflow baseline and first revision were regraded to recognize the phrase “has not been sent” as a valid draft outcome. All scored comparisons use the same model. The tool-choice suite counts extra discovery as a miss. Two remaining misses involve element references that were supplied as text without a discovery result. The fresh cases cover both discovery and using a reference returned by the page tool. [OpenAI supported schemas](https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas)
+
+[Baseline tool choice](results/0.12.23-live-tool-choice.json) · [Baseline workflows](results/0.12.23-live-workflows.json) · [0.12.24 tool choice](results/0.12.24-live-tool-choice.json) · [0.12.24 workflows and fresh cases](results/0.12.24-live-workflows.json)
+
+A loopback smoke test exercises the provider adapter and argument grader. Run it with `node evals/assistant/model-smoke.cjs`. [Loopback smoke result](results/0.12.21-model-smoke.json)
 
 Set `MODS_EVAL_API_KEY` in your environment for this suite. The optional `MODS_EVAL_BASE_URL` and `MODS_EVAL_MODEL` select a Responses gateway and model. This suite makes billable model calls. Use a provider that supports Programmatic Tool Calling.
 
@@ -29,7 +41,10 @@ PROMPTFOO_DISABLE_TELEMETRY=1 npx --yes promptfoo@0.127.0 eval \
   -c evals/assistant/model.promptfooconfig.cjs --no-cache \
   -o /tmp/browser-mods-assistant-model.json
 node evals/assistant/record.cjs /tmp/browser-mods-assistant-model.json \
-  evals/assistant/results/0.12.20-model.json model
+  evals/assistant/results/current-model.json model
+PROMPTFOO_DISABLE_TELEMETRY=1 npx --yes promptfoo@0.127.0 eval \
+  -c evals/assistant/workflows.promptfooconfig.cjs --no-cache \
+  -o /tmp/browser-mods-assistant-workflows.json
 ```
 
 Keep raw exports outside the repo. Track the result summaries so later prompt, model, and tool changes have a comparison point. [Promptfoo custom providers](https://www.promptfoo.dev/docs/providers/custom-api/)

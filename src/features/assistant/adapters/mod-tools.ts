@@ -196,7 +196,7 @@ export function addModTools(tools: Tools, scope: Scope, windowId: number) {
     access: "routine",
     schema: z.strictObject({ tab: reference }),
     description:
-      "Open the Page Scripts inspector for a particular tab. The inspector stays in Browser Mods.",
+      "Open the Page Scripts inspector for a tab. Use tab=current directly for the attached page. The inspector stays in Browser Mods.",
     async run({ tab }) {
       const source = await scope.resolve(tab, true);
       await openPageScripts(
@@ -213,7 +213,7 @@ export function addModTools(tools: Tools, scope: Scope, windowId: number) {
     access: "routine",
     schema: z.strictObject({ tab: reference }),
     description:
-      "Open the image gallery for the specified active tab. Focus that tab first if necessary.",
+      "Open the Browser Mods image gallery for a tab. Use tab=current directly for the attached page. A different tab must be active in its window.",
     async run({ tab }) {
       const source = await scope.resolve(tab, true);
       const api = createBrowserPort(chrome);
@@ -495,7 +495,7 @@ export function addModTools(tools: Tools, scope: Scope, windowId: number) {
     access: "review",
     schema: z.strictObject({ command: commandId, tab: reference }),
     description:
-      "Run an enabled Browser Mods command after approval through the normal command handler. Use mods_commands for exact IDs and scope. The target regular web tab must be active in its window. Tab scope acts on that tab, window and all scope require All tabs, and native commands need the toolbar, shortcut, or feature UI.",
+      "Run an enabled Browser Mods command after approval. Use the command ID supplied by the user or returned by mods_commands. The target web tab must be active in its window. Window and all scope require All tabs, and native commands need the toolbar, shortcut, or feature UI.",
     async run({ command, tab }, { signal }) {
       const access = assistantCommandAccess(command);
       if (!access || !Object.hasOwn(commands, command))
