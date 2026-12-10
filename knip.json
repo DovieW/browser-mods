@@ -3,7 +3,8 @@
     "src/entrypoints/**/*.{ts,tsx}",
     "src/core/actions/catalog.ts",
     "src/native-ai/main.ts",
-    "tests/module-harness.cjs"
+    "tests/module-harness.cjs",
+    "evals/assistant/catalog-entry.ts"
   ],
   "project": ["src/**/*.{ts,tsx}"],
   "ignoreBinaries": ["cf", "chrome-devtools"],

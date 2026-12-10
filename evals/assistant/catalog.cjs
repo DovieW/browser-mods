@@ -18,14 +18,7 @@ function loadCatalog() {
     );
     buildSync({
       absWorkingDir: repo,
-      stdin: {
-        contents: `export { catalog, testCompatibility } from './src/features/assistant/adapters/turn.ts';
-           export { conversationProvider } from './src/features/ai-provider/adapters/conversations.ts';
-           export { assistantInstructions } from './src/features/assistant/domain/instructions.ts';`,
-        resolveDir: repo,
-        sourcefile: "catalog.ts",
-        loader: "ts",
-      },
+      entryPoints: [path.join(__dirname, "catalog-entry.ts")],
       bundle: true,
       platform: "node",
       format: "cjs",
