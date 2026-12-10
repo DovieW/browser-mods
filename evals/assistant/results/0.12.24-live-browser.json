@@ -1,0 +1,15 @@
+{
+  "suite": "live packaged sidebar",
+  "commit": "d5c240c",
+  "model": "gpt-6-luna",
+  "provider": "api.openai.com",
+  "scenario": "Read two synthetic inventory pages in separate Chrome windows and report each count and the combined total",
+  "passed": true,
+  "tools": ["browser_mods_probe", "browser_list_tabs", "page_text"],
+  "north": 12,
+  "south": 19,
+  "combined": 31,
+  "responses": 5,
+  "responseCopiesDeleted": 5,
+  "testConversationsDeleted": 2
+}

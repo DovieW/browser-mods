@@ -36,6 +36,8 @@ A loopback smoke test exercises the provider adapter and argument grader. Run it
 
 The live compatibility probe runs the shipped Conversations and Programmatic Tool Calling check with a synthetic tool that returns 17. It verifies that a hosted program can continue after receiving a tool result, that the provider saved conversation history, and that the probe and its separate response copies were deleted. A live run found that OpenAI omitted the pending tool call and message from the conversation when the assistant sent `store: false`. Using stored responses and deleting the separate response copies preserved the conversation and completed the program. [Live compatibility result](results/0.12.24-live-compatibility.json)
 
+A separate live browser smoke test opened the packaged sidebar in a disposable Chromium profile and ran an inventory comparison over two synthetic localhost tabs. A temporary loopback relay sent the model requests to OpenAI and kept the API key in the test process. The agent reported 12 and 19 units, for 31 total. The relay confirmed deletion of five response copies and both test conversations. [Live browser result](results/0.12.24-live-browser.json)
+
 Set `MODS_EVAL_API_KEY` in your environment for this suite. The optional `MODS_EVAL_BASE_URL` and `MODS_EVAL_MODEL` select a Responses gateway and model. This suite makes billable model calls. Use a provider that supports Programmatic Tool Calling.
 
 ```sh
