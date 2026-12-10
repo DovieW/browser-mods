@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.29 — 2026-12-10
+
+- Website time drops an interval when its checkpoint finds that Chrome lost focus or the active site changed without an event.
+
 ## 0.12.28 — 2026-12-10
 
 - Choose a remembered reasoning effort in the AI Assistant sidebar. AI provider settings identify the tier and effort used by the task model and inherited by the sidebar when set to Default.

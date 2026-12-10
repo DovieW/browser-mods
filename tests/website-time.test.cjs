@@ -208,3 +208,48 @@ test("checkpoints preserve a continuous visit and discard an unverifiable gap af
     clock + 180_000,
   );
 });
+
+test("checkpoints drop time after a missed Chrome blur", async () => {
+  const f = fixture();
+  f.enabled(true);
+  await f.drain();
+  f.at(3_000);
+  f.window({ id: 1, focused: false });
+  f.at(61_000);
+  f.chrome.alarms.onAlarm.emit({ name: "website-time-checkpoint" });
+  await f.drain();
+  assert.deepEqual(f.writes, []);
+  assert.equal(f.alarms.size, 0);
+  assert.equal(
+    (await f.chrome.storage.session.get(visitKey))[visitKey],
+    undefined,
+  );
+});
+
+test("checkpoints start a new interval if the focused host changed without a navigation event", async () => {
+  const f = fixture();
+  f.enabled(true);
+  await f.drain();
+  f.at(3_000);
+  f.tab({ id: 1, url: "https://new.example.test/" });
+  f.at(61_000);
+  f.chrome.alarms.onAlarm.emit({ name: "website-time-checkpoint" });
+  await f.drain();
+  assert.deepEqual(f.writes, []);
+  const { [visitKey]: visit } = await f.chrome.storage.session.get(visitKey);
+  assert.equal(visit.hostname, "new.example.test");
+  assert.equal(visit.started, clock + 61_000);
+});
+
+test("a delivered tab switch still writes the elapsed interval", async () => {
+  const f = fixture();
+  f.enabled(true);
+  await f.drain();
+  f.at(3_000);
+  f.tab({ id: 2, url: "https://next.example.test/" });
+  f.chrome.tabs.onActivated.emit({ tabId: 2, windowId: 1 });
+  await f.drain();
+  assert.equal(f.writes.length, 1);
+  assert.equal(f.writes[0].hostname, "example.test");
+  assert.equal(f.writes[0].durationMs, 3_000);
+});

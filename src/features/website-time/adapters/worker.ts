@@ -99,6 +99,12 @@ export function registerWebsiteTime() {
       (await optional.idle?.queryState(idleSeconds)) === "active"
         ? await focusedSite().catch(() => undefined)
         : undefined;
+    const sameSite =
+      site &&
+      visit &&
+      site.hostname === visit.hostname &&
+      site.tabId === visit.tabId &&
+      site.windowId === visit.windowId;
     const ended =
       boundary.kind === "removed" ||
       (boundary.kind === "navigated" &&
@@ -107,25 +113,21 @@ export function registerWebsiteTime() {
     if (
       !ended &&
       boundary.kind !== "checkpoint" &&
-      site &&
-      visit &&
-      at < visit.deadline &&
-      site.hostname === visit.hostname &&
-      site.tabId === visit.tabId &&
-      site.windowId === visit.windowId
+      sameSite &&
+      at < visit.deadline
     )
       return;
 
-    const previous = finishedVisit(visit, at);
+    // A checkpoint has no timestamp for a missed focus or tab transition.
+    // Discard the interval if the focused site cannot corroborate it.
+    const previous =
+      boundary.kind === "checkpoint" && !sameSite
+        ? undefined
+        : finishedVisit(visit, at);
     if (site) {
       // Count from the new sample. Continue at the old boundary only when the
       // checkpoint verified the same tab and the gap was within alarm jitter.
-      const continued =
-        boundary.kind === "checkpoint" &&
-        previous &&
-        visit?.tabId === site.tabId &&
-        visit.windowId === site.windowId &&
-        visit.hostname === site.hostname;
+      const continued = boundary.kind === "checkpoint" && previous && sameSite;
       const next = beginVisit(site, continued ? visit.deadline : Date.now());
       await chrome.storage.session.set({ [visitKey]: next });
       await chrome.alarms.create(checkpoint, { when: next.deadline });

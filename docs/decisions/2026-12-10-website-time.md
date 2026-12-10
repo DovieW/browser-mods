@@ -28,3 +28,11 @@ With recording off, `npm run test:performance` used Chromium 153 and Node 26.15 
 | 1,000 synthetic tabs p95  |   7.35 | 10.12 |
 
 [Chrome idle API](https://developer.chrome.com/docs/extensions/reference/api/idle) · [ActivityWatch REST API](https://docs.activitywatch.net/en/latest/api/rest.html)
+
+## Checkpoint focus regression
+
+A checkpoint now writes only if Chrome still reports the same foreground window, active tab, and hostname. An observed blur or tab switch still closes the interval at the time of the event. If the checkpoint discovers a transition that Chrome did not report, it discards the interval because no transition timestamp is available.
+
+On the IdeaPad, a disposable Chromium 153 window running on KDE Wayland was minimized by KWin. Chrome's focus query changed from focused to unfocused without a focus-loss callback. The packaged 0.12.29 worker, with a test interval at its deadline, cleared the interval and made zero native writes. The production Chrome profile was outside this test. There were no new permissions, repeated checks, or helper changes.
+
+The packaged popup benchmark compared 15 opens each on 0.12.28 and 0.12.29. Warm median was 118.8 ms before and 118.4 ms after. Warm p95 was 150.9 ms before and 136.0 ms after. The comparator flagged no metric for review.
