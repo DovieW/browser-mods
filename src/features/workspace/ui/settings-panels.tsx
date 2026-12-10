@@ -108,6 +108,11 @@ const ChatgptActivitySettings = lazy(async () => {
   return { default: ChatgptActivitySettings };
 });
 
+const WebsiteTimeSettings = lazy(async () => {
+  const { WebsiteTimeSettings } =
+    await import("../../website-time/public-options");
+  return { default: WebsiteTimeSettings };
+});
 const SiteAccess = lazy(async () => {
   const { SiteAccess } = await import("./site-access");
   return { default: SiteAccess };
@@ -168,6 +173,7 @@ const panels: Partial<
       <PageAlertSettings />
     </>
   ),
+  "Website time": () => <WebsiteTimeSettings />,
   "WebMCP inspector": () => <WebmcpSettings />,
   "Virtual desktops": () => <DesktopMoveSettings />,
   "Copy root domain": () => <RootDomainSettings />,

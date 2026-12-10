@@ -36,6 +36,8 @@ import { registerYouTubeAutoplay } from "../features/youtube-autoplay/public";
 import { pagePerformance } from "../features/performance/public";
 import { webmcp, registerWebmcpPanel } from "../features/webmcp/public";
 
+import { registerWebsiteTime } from "../features/website-time/public";
+
 export default defineBackground(() => {
   const customNewTab =
     chrome.runtime.getManifest().chrome_url_overrides?.newtab === "newtab.html";
@@ -68,6 +70,7 @@ export default defineBackground(() => {
   registerWebmcpPanel();
   registerSelectionHighlight();
   registerChatgptActivity();
+  registerWebsiteTime();
   registerTabActions(
     async () => !(await readPreferences()).disabled.includes("Tabs"),
     (changed) => watchPreferences(changed, "disabled"),

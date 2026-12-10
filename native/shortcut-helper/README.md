@@ -4,6 +4,10 @@ The helper supports Google Chrome on **Kubuntu x64** and **Windows x64**. It che
 
 Starting with helper 0.5.0, the Dark Reader context-menu action sends **Alt+Shift+E** to a focused Chrome window. Set Dark Reader's **Toggle current site** command to that shortcut in Chrome. The extension first checks the selected page's brightness.
 
+## Website time on Kubuntu
+
+Helper 0.6.2 can write hostname-only events to ActivityWatch at `127.0.0.1:5600`. This uses `/usr/bin/curl` from Kubuntu's `curl` package and needs no ActivityWatch access from Chrome itself. Enable it in Browser Mods under **Website time** after testing the connection and disabling the official watcher for the same Chrome profile.
+
 ## OpenAI features
 
 Realtime and configurable chunk transcription require helper 0.6.0. Individual voice notes from WhatsApp Web or Google Messages require helper 0.6.1. The helper starts its bundled OpenAI SDK companion when an AI feature runs. Place the key in the helper’s private configuration. Enter it directly into the local file and keep it out of browser settings, source control and chat.

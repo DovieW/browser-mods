@@ -211,6 +211,12 @@ Icons are resized from the generated image at `assets/icon.png`; `npm run icons`
 
 The optional [desktop helper](native/shortcut-helper/README.md) checks for an existing Remote Desktop connection before downloading and can invoke the Bitwarden shortcut during RDP sign-in. It has separate releases for Windows and Kubuntu.
 
+### Website time on Kubuntu
+
+Install [desktop helper 0.6.2](https://github.com/DovieW/browser-mods/releases/tag/helper-v0.6.2) and start local ActivityWatch. In the Chrome profile you want to record, open **Options → Features → Website time** and choose **Test connection**. After testing, turn off **ActivityWatch Web Watcher** in that profile, then turn on **Record website time in this Chrome profile**.
+
+The ActivityWatch **Activity → Browser** view and `dot-traffic --by 15min --with-activity` use the existing Chrome timeline. Browser Mods records the hostname and duration of the foreground HTTP(S) tab while you're active, excluding incognito windows. Earlier events keep the data that the previous watcher recorded. To switch back, turn off recording in Browser Mods before enabling the previous watcher.
+
 ## Release packaging
 
 Run `npm run package` to create `/tmp/browser-mods-release-<version>/browser-mods-v<version>.zip`. It requires the `zip` command. The archive contains the built extension with `manifest.json` at its root and uses the signed Browser Mods ID. To choose another output directory, use `npm run package -- /path/to/output`.

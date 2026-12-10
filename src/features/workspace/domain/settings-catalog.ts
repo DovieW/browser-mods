@@ -147,6 +147,16 @@ const settingsCatalog = {
       ],
     ],
   },
+  "Website time": {
+    icon: "performance",
+    section: "Features",
+    search: [
+      [
+        "website-time",
+        "Record website time and hostnames in local ActivityWatch",
+      ],
+    ],
+  },
   "Tab Discarder": {
     icon: "tab-discarder",
     section: "Features",
@@ -475,6 +485,8 @@ export const settingsHelp = {
     "Can download an RDP file after the configured portal flow reaches its desktop page. Automatic downloads and foreground-only behavior are configurable.",
   Performance:
     "The dashboard shows browser events, tab inventory, recording status, and the tab profiler. Tab-load protection queues loads when the configured limit is reached. Page alerts can flag slow tabs.",
+  "Website time":
+    "Opt in per Chrome profile on Kubuntu to record hostname-only time in local ActivityWatch. Test the connection and disable the ActivityWatch Web Watcher before enabling. See the Browser view in ActivityWatch.",
   "Tab Discarder":
     "Unload a tab's contents while keeping its tab open. Filter the inventory and review selected targets. Active, pinned, and audible tabs are protected by default.",
   Rules:

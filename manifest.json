@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "version": "0.12.25",
+  "version": "0.12.26",
   "name": "Dovie's Browser Mods",
   "description": "Simple Chrome extension that adds useful shortcuts.",
   "icons": {
@@ -41,6 +41,7 @@
     "bookmarks",
     "downloads",
     "nativeMessaging",
+    "idle",
     "identity",
     "management",
     "contextMenus",

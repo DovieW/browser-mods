@@ -13,6 +13,8 @@ mod desktops;
 mod openai;
 mod performance;
 mod rdp;
+#[cfg(target_os = "linux")]
+mod website_time;
 
 const HOST: &str = "com.doview.browser_mods";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -83,6 +85,16 @@ fn handle(
                 Ok(()) => json!({"ok":true}),
                 Err(code) => json!({"ok":false,"code":code}),
             }
+        }
+        #[cfg(target_os = "linux")]
+        Ok(value)
+            if matches!(
+                value["action"].as_str(),
+                Some("website-time-status" | "website-time-write")
+            ) =>
+        {
+            website_time::request(&value)
+                .unwrap_or_else(|| json!({"ok":false,"code":"invalid_request"}))
         }
         Ok(value) => openai::request(&value)
             .or_else(|| codex::request(&value))

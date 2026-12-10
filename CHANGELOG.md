@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.26 — 2026-12-10
+
+- On Kubuntu, opt in per Chrome profile to record hostname-only time in local ActivityWatch. Recording follows the foreground tab and pauses when Chrome loses focus, the device is idle or locked, or an incognito window is in front. Requires desktop helper 0.6.2.
+
 ## 0.12.25 — 2026-12-10
 
 - Choose Standard, Flex, or Priority from the AI Assistant sidebar. The override is remembered on this device per Browser Mods profile and applies to assistant replies and tool continuations.
