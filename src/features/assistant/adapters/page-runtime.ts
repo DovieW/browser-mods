@@ -1,5 +1,5 @@
 // This function is serialized by Chrome and runs in the isolated world.
-export function runPage(
+export async function runPage(
   expectedUrl: string,
   runId: string,
   operation: string,
@@ -293,6 +293,7 @@ export function runPage(
         hits.push({
           ...scriptMetadata(script, index),
           matchStart,
+          totalCharacters: source.length,
           excerptStart: from,
           excerpt: excerpt(
             source,
@@ -329,10 +330,22 @@ export function runPage(
     const source = script.text;
     const start = Math.min(args.offset ?? 0, source.length);
     const end = Math.min(start + 1800, source.length);
+    const hash =
+      isSecureContext && source.length <= 262_144
+        ? await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(source),
+          )
+        : undefined;
     return {
       start,
       source: excerpt(source, start, end),
       totalCharacters: source.length,
+      sha256: hash
+        ? [...new Uint8Array(hash)]
+            .map((byte) => byte.toString(16).padStart(2, "0"))
+            .join("")
+        : null,
       next: end < source.length ? end : null,
     };
   }

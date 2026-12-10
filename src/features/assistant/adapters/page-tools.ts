@@ -6,6 +6,7 @@ import {
   saveCosmeticPageRule,
 } from "../../page-rules/public";
 import { fail, reference, succeed, type Tools } from "../domain/tools";
+import { collectPageDiagnostics } from "./page-debugger";
 import { runPage } from "./page-runtime";
 import { publicUrl, type Scope } from "./scope";
 
@@ -72,6 +73,38 @@ export function addPageTools(
   }
 
   tools.add({
+    group: "DevTools",
+    name: "page_devtools_inspect",
+    access: "review",
+    schema: z.strictObject({
+      ...target,
+      capture: z.enum(["scripts", "network"]),
+    }),
+    description:
+      "After approval, briefly attach Chrome DevTools Protocol to this authorized tab. Choose scripts for parsed script fingerprints, sizes, locations and execution contexts. Choose network to additionally watch request origins, statuses and initiator types for three seconds, beginning after approval. Script and request data are bounded and scoped to the top-level document. Does not reload, retrieve bodies or headers, or prove script execution or injection provenance.",
+    async run({ tab, capture }) {
+      const { id, url } = await scope.resolve(tab, true);
+      if (!url) return fail("This tab’s page is unavailable.");
+      await invoke(tab, "identity");
+      const documentId = documents.get(id);
+      if (!documentId) return fail("The page document is unavailable.");
+      const check = async () => {
+        await invoke(tab, "identity");
+      };
+      const action =
+        capture === "scripts"
+          ? "Inspect parsed scripts in Chrome DevTools"
+          : "Observe network metadata for 3 seconds in Chrome DevTools";
+      return {
+        preview: `${action} for ${new URL(url).hostname}. Send the resulting metadata to the configured AI provider.`,
+        version: documentId,
+        check,
+        apply: () =>
+          collectPageDiagnostics(id, url, capture === "network", signal, check),
+      };
+    },
+  });
+  tools.add({
     group,
     name: "page_dom",
     access: "read",
@@ -125,7 +158,7 @@ export function addPageTools(
     access: "read",
     schema: z.strictObject({ ...element, offset: sourceOffset.nullable() }),
     description:
-      "Read up to 1,800 characters of inline JavaScript in the live top-level document. Use sourceRef from page_find_inline_scripts or page_scripts as ref. Pass an excerpt offset, null for the start, or next to continue. Credential-like values can be masked.",
+      "Read up to 1,800 characters of inline JavaScript in the live top-level document. Use sourceRef from page_find_inline_scripts or page_scripts as ref. Pass an excerpt offset, null for the start, or next to continue. Returns totalCharacters and, for supported script sizes in secure contexts, a SHA-256 fingerprint of the original source. Credential-like values can be masked.",
     run: async ({ tab, ref, offset }) =>
       succeed(await invoke(tab, "inline_source", { ref, offset: offset ?? 0 })),
   });

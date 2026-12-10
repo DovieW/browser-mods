@@ -83,7 +83,7 @@ async function fixture() {
         return res.end(
           `<!doctype html><title>${point} inventory</title><h1>${point} inventory</h1><table><tr><th>Region</th><th>Units</th></tr><tr><td>${point}</td><td>${point === "South" ? 19 : 12}</td></tr></table>
             <aside id="promo">Newsletter promotion<script>document.documentElement.dataset.inlineRan = "yes"; /* password = "fixtureSecretOnly" */</script></aside>
-            ${url.searchParams.has("variant") ? `<style>table { border-spacing: 4px }</style><script type="application/json">{"value":"data_only_marker"}</script><script>/* ${" ".repeat(256_100)}large_script_marker */</script>` : ""}
+            ${url.searchParams.has("variant") ? `<style>table { border-spacing: 4px }</style><script type="application/json">{"value":"data_only_marker"}</script><script>/* ${" ".repeat(256_100)}large_script_marker */</script><script>window.captureFixtureResource = () => fetch("/capture-probe?fixture=discard-this-query");</script>` : ""}
             <aside id="account-alert" role="alert">Newsletter account alert</aside>`,
         );
       }
@@ -310,6 +310,11 @@ async function fixture() {
             /document.documentElement.dataset.inlineRan/,
           );
           assert(!result("source").source.includes("fixtureSecretOnly"));
+          assert.match(result("source").sha256, /^[a-f0-9]{64}$/);
+          assert.equal(
+            result("source").totalCharacters,
+            result("source").source.length,
+          );
           const [largeHit] = result("continued").hits;
           assert.match(largeHit.excerpt, /large_script_marker/);
           assert.deepEqual(result("no-match").hits, []);
@@ -329,6 +334,38 @@ async function fixture() {
           assert.equal(source.next, 1800);
           responsive.push(
             message("inspection", "Inspected the previous tab in place."),
+          );
+        }
+      } else if (chat.topic === "Use DevTools to observe request initiators") {
+        if (chat.step === 0) {
+          assert.match(payload.instructions, /page_devtools_inspect/);
+          responsive.push(
+            call("capture", "page_devtools_inspect", {
+              tab: "current",
+              capture: "network",
+            }),
+          );
+        } else {
+          const output = input.find((entry) => entry.call_id === "capture");
+          const result = JSON.parse(output.output);
+          assert.equal(result.ok, true, JSON.stringify(result));
+          assert(result.data.contexts.some(({ world }) => world === "default"));
+          assert(
+            result.data.parsedScripts.some(
+              ({ sha256, characters }) =>
+                /^[a-f0-9]{64}$/.test(sha256) && characters > 0,
+            ),
+          );
+          assert(
+            result.data.requests.some(
+              ({ initiator, status, location }) =>
+                initiator === "script" && status === 200 && location,
+            ),
+          );
+          assert(!output.output.includes("discard-this-query"));
+          assert(!output.output.includes("/capture-probe"));
+          responsive.push(
+            message("cdp", "Observed a script-initiated request."),
           );
         }
       } else if (chat.topic?.startsWith("Compare both windows")) {
@@ -1232,6 +1269,34 @@ async function fixture() {
     );
     await worker.evaluate((id) => chrome.tabs.remove(id), protectedTab.id);
     await source.bringToFront();
+    await click("New chat");
+    await prompt("Use DevTools to observe request initiators");
+    await waitForText("Observe network metadata for 3 seconds");
+    const isDebuggerAttached = () =>
+      worker.evaluate(async (address) => {
+        const [tab] = await chrome.tabs.query({ url: address });
+        try {
+          await chrome.debugger.sendCommand(
+            { tabId: tab.id },
+            "Page.getFrameTree",
+          );
+          return true;
+        } catch {
+          return false;
+        }
+      }, base + "/north?variant=1");
+    assert.equal(await isDebuggerAttached(), false);
+    await activate("Approve action");
+    await until(isDebuggerAttached, "The approved debugger did not attach");
+    await source.evaluate(() => {
+      let count = 0;
+      const send = setInterval(() => {
+        void window.captureFixtureResource();
+        if (++count === 6) clearInterval(send);
+      }, 250);
+    });
+    await waitForText("Observed a script-initiated request.");
+    assert.equal(await isDebuggerAttached(), false);
     const diagnostic = fixtureServer.compatibility;
     diagnostic.unavailable = true;
     await click("New chat");
