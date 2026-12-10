@@ -1,13 +1,19 @@
-import { profileStateKey } from "../../../core/settings-profiles/model";
+import {
+  aiConversationBaseKey,
+  personalId,
+  profileStateKey,
+} from "../../../core/settings-profiles/model";
 import { sha256 } from "../../../platform/crypto/sha256";
 import { aiDataTransaction } from "../../../platform/storage/ai-data";
 import {
   defaults,
   aiProviderSettingsKey,
   parseAiProviderSettings,
+  parseProviderBase,
   type AiProviderSettings,
 } from "../domain/settings";
 import {
+  legacySettingsProfileId,
   readEditingProfile,
   readSettings,
   writeSettings,
@@ -17,20 +23,35 @@ const encoder = new TextEncoder();
 const prefix = "mods.scriptExplanationKey.";
 export async function readAiProviderProfile() {
   const profile = await readEditingProfile();
-  let settings = defaults;
+  const values =
+    profile?.values ??
+    (await readSettings("local", [
+      aiProviderSettingsKey,
+      aiConversationBaseKey,
+    ]));
+  let settings: AiProviderSettings = defaults;
   try {
-    settings = parseAiProviderSettings(
-      profile
-        ? profile.values[aiProviderSettingsKey]
-        : (await readSettings("local", aiProviderSettingsKey))[
-            aiProviderSettingsKey
-          ],
-    );
+    settings = parseAiProviderSettings(values[aiProviderSettingsKey]);
+    const override = values[aiConversationBaseKey] as
+      { providerBase?: unknown; base?: unknown } | undefined;
+    if (
+      settings.provider === "custom" &&
+      override?.providerBase === settings.base &&
+      typeof override.base === "string"
+    ) {
+      settings = {
+        ...settings,
+        conversationBase: parseProviderBase(
+          override.base,
+          "Conversations base URL",
+        ),
+      };
+    }
   } catch {
     /* Recover via the settings form. */
   }
   return {
-    id: profile?.id ?? "personal",
+    id: profile?.id ?? personalId,
     shared: profile?.shared ?? false,
     settings,
   };
@@ -40,11 +61,34 @@ export async function saveAiProviderSettings(
   id: string,
   settings: AiProviderSettings,
 ) {
+  const provider = parseAiProviderSettings(settings);
+  const override = settings.conversationBase?.trim();
   await writeSettings(
     "local",
-    { [aiProviderSettingsKey]: parseAiProviderSettings(settings) },
+    {
+      [aiProviderSettingsKey]: provider,
+      [aiConversationBaseKey]:
+        provider.provider === "custom" && override
+          ? {
+              providerBase: provider.base,
+              base: parseProviderBase(override, "Conversations base URL"),
+            }
+          : null,
+    },
     id,
   );
+}
+
+async function legacySlot(profile: string, settings: AiProviderSettings) {
+  if (profile !== personalId && profile === (await legacySettingsProfileId()))
+    return slot(personalId, settings);
+}
+
+async function readDeviceKey(id: string) {
+  const value: unknown = await aiDataTransaction("keys", "readonly", (table) =>
+    table.get(id),
+  );
+  return typeof value === "string" ? value : "";
 }
 
 async function slot(profile: string, settings: AiProviderSettings) {
@@ -103,10 +147,13 @@ export async function readProviderKey(
         : "";
     return { key, synced: true };
   }
-  const value: unknown = await aiDataTransaction("keys", "readonly", (table) =>
-    table.get(id),
-  );
-  return { key: typeof value === "string" ? value : "", synced: false };
+  let key = await readDeviceKey(id);
+  if (!key) {
+    // The first Settings Profile owns the device credentials saved before it existed.
+    const legacy = await legacySlot(profile, settings);
+    if (legacy) key = await readDeviceKey(legacy);
+  }
+  return { key, synced: false };
 }
 
 export async function saveProviderKey(
@@ -119,6 +166,7 @@ export async function saveProviderKey(
     throw Error("Enter a valid API key.");
   const id = await slot(profile, settings);
   await navigator.locks.request(id, async () => {
+    const legacy = await legacySlot(profile, settings);
     if (passphrase !== undefined) {
       if (passphrase.length < 12)
         throw Error("Use a sync passphrase with at least 12 characters.");
@@ -134,11 +182,15 @@ export async function saveProviderKey(
         [id]: { cipher, salt: encode(salt), iv: encode(iv) },
       });
       await chrome.storage.session.set({ [id]: { version: cipher, key } });
-      await aiDataTransaction("keys", "readwrite", (table) => table.delete(id));
+      await aiDataTransaction("keys", "readwrite", (table) => {
+        if (legacy) table.delete(legacy);
+        return table.delete(id);
+      });
     } else {
-      await aiDataTransaction("keys", "readwrite", (table) =>
-        table.put(key, id),
-      );
+      await aiDataTransaction("keys", "readwrite", (table) => {
+        if (legacy) table.delete(legacy);
+        return table.put(key, id);
+      });
       await chrome.storage.sync.remove(id);
       await chrome.storage.session.remove(id);
     }
@@ -173,7 +225,11 @@ export async function removeProviderKey(
 ) {
   const id = await slot(profile, settings);
   await navigator.locks.request(id, async () => {
-    await aiDataTransaction("keys", "readwrite", (table) => table.delete(id));
+    const legacy = await legacySlot(profile, settings);
+    await aiDataTransaction("keys", "readwrite", (table) => {
+      if (legacy) table.delete(legacy);
+      return table.delete(id);
+    });
     await chrome.storage.sync.remove(id);
     await chrome.storage.session.remove(id);
   });
@@ -181,7 +237,11 @@ export async function removeProviderKey(
 
 export function watchAiProviderProfile(refresh: () => void) {
   const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
-    if (aiProviderSettingsKey in changes || profileStateKey in changes)
+    if (
+      aiProviderSettingsKey in changes ||
+      aiConversationBaseKey in changes ||
+      profileStateKey in changes
+    )
       refresh();
   };
   chrome.storage.local.onChanged.addListener(changed);

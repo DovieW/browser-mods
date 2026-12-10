@@ -129,6 +129,20 @@ async function until(read, expected) {
       },
       { rulesKey, pinKey, preferenceKey, privateKey, legacyRuleId, base },
     );
+    const providerPage = "#Page%20rules%7Cscript-explanations";
+    const provider = options.getByRole("region", {
+      name: "AI provider settings",
+    });
+    const deviceKey = provider.getByText(
+      "Key saved on this device for api.openai.com.",
+      { exact: true },
+    );
+    await options.goto(optionsUrl + providerPage);
+    await provider
+      .getByLabel("API key", { exact: true })
+      .fill("fixture-legacy-device-key");
+    await provider.getByRole("button", { name: "Save API key" }).click();
+    await deviceKey.waitFor();
     assert.equal(await getState(), undefined);
     await options.goto(optionsUrl + "#Profiles");
     await options.getByRole("link", { name: "Edit Personal" }).waitFor();
@@ -160,6 +174,13 @@ async function until(read, expected) {
       ).length,
       0,
     );
+    await options.goto(
+      optionsUrl + `?settingsProfile=${personal}` + providerPage,
+    );
+    await deviceKey.waitFor();
+    await options.reload();
+    await deviceKey.waitFor();
+    await options.goto(optionsUrl + "#Profiles");
     await options.getByLabel("Profile name").fill("Work");
     await options.getByRole("button", { name: "Create profile" }).click();
     await options.getByRole("link", { name: "Edit Work" }).waitFor();
@@ -171,6 +192,10 @@ async function until(read, expected) {
     await options.waitForURL(
       (url) => url.searchParams.get("settingsProfile") === work,
     );
+    await options.goto(optionsUrl + `?settingsProfile=${work}` + providerPage);
+    await provider
+      .getByText("No key saved for api.openai.com.", { exact: true })
+      .waitFor();
     await options.goto(optionsUrl + `?settingsProfile=${work}#URL%20rules`);
     await options
       .getByText("Editing", { exact: false })

@@ -125,7 +125,9 @@ export function useScriptSearch(
   function ask(query: string, items: Candidate[]) {
     if (!profile || !index || active.current || !query.trim()) return;
     // Keep the optional provider grant tied to the user submitting the query.
-    const allowed = requestScriptAccess([aiProviderOrigin(profile.settings)]);
+    const allowed = requestScriptAccess([
+      aiProviderOrigin(profile.settings.base),
+    ]);
     void run("ai", async (signal) => {
       setAnswer(undefined);
       if (!(await allowed)) throw Error("Provider access was declined.");

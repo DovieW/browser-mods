@@ -11,14 +11,15 @@ type AiTextRequest = {
   maxOutputTokens?: number;
 };
 
-export function aiProviderOrigin(settings: AiProviderSettings) {
-  const endpoint = new URL(settings.base);
+export function aiProviderOrigin(base: string) {
+  const endpoint = new URL(base);
   return `${endpoint.protocol}//${endpoint.hostname}/*`;
 }
 
 export async function providerCredential(
   { id, settings }: AiProviderProfile,
   signal: AbortSignal,
+  base = settings.base,
 ) {
   signal.throwIfAborted();
   const credential = await readProviderKey(id, settings);
@@ -30,7 +31,7 @@ export async function providerCredential(
     );
   if (
     !(await chrome.permissions.contains({
-      origins: [aiProviderOrigin(settings)],
+      origins: [aiProviderOrigin(base)],
     }))
   )
     throw Error("Allow access to the configured provider.");

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.23 — 2026-12-09
+
+- Set an optional Conversations base URL for AI Assistant on OpenAI-compatible gateways. It handles chat history, replies, and tool continuations using the existing provider key. A blank field uses the regular API base URL.
+- Recover device API keys saved before the first Settings Profile was created. Show the provider host and HTTP status when the Conversations endpoint is unavailable.
+
 ## 0.12.22 — 2026-12-09
 
 - Request official OpenAI Structured Outputs for Page Scripts AI Search using the Zod answer schema. Compatible gateways that reject the schema get one retry with the existing tool protocol.

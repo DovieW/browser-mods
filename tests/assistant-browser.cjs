@@ -54,10 +54,16 @@ async function fixture() {
   const chats = new Map();
   const evidence = [];
   const faults = [];
+  const gatewayRequests = [];
   let number = 0;
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://localhost");
+      if (url.pathname.startsWith("/conversation-gateway/")) {
+        gatewayRequests.push({ path: url.pathname, method: req.method });
+        assert.equal(req.headers.authorization, "Bearer fixture-gateway-key");
+        url.pathname = url.pathname.slice("/conversation-gateway".length);
+      }
       res.setHeader("Cache-Control", "no-store");
       const json = (data, status = 200) => {
         res.writeHead(status, { "Content-Type": "application/json" });
@@ -348,6 +354,7 @@ async function fixture() {
     evidence,
     faults,
     chats,
+    gatewayRequests,
   };
 }
 
@@ -356,7 +363,7 @@ async function fixture() {
     path.join(os.tmpdir(), "mods-assistant-browser-"),
   );
   const fixtureServer = await fixture();
-  const { base, evidence, faults, chats } = fixtureServer;
+  const { base, evidence, faults, chats, gatewayRequests } = fixtureServer;
   let browser;
   try {
     const extension = path.join(root, "extension");
@@ -681,6 +688,82 @@ async function fixture() {
         `${error.message}\n${await evaluate("document.body?.innerText")}`,
       );
     });
+
+    // Save the override through Options, then use the same saved key for chat
+    // creation, inference, tool continuations, history, and remote cleanup.
+    assert.equal(gatewayRequests.length, 0);
+    const options = await browser.newPage();
+    await options.goto(origin + "/options.html#AI%20provider");
+    const provider = options.getByRole("region", {
+      name: "AI provider settings",
+    });
+    await provider
+      .getByLabel("API key", { exact: true })
+      .fill("fixture-gateway-key");
+    await provider.getByRole("button", { name: "Save API key" }).click();
+    await provider.getByText("API key saved.", { exact: true }).waitFor();
+    const override = provider.getByLabel("Conversations base URL (optional)");
+    assert.equal(await override.inputValue(), "");
+    await override.fill(base + "/conversation-gateway/v1/");
+    await provider.getByRole("button", { name: "Save provider" }).click();
+    await provider
+      .getByText("Provider settings saved.", { exact: true })
+      .waitFor();
+    await options.reload();
+    assert.equal(
+      await override.inputValue(),
+      base + "/conversation-gateway/v1",
+    );
+    await provider
+      .getByText(
+        "Key saved on this device for localhost:" + new URL(base).port + ".",
+        { exact: true },
+      )
+      .waitFor();
+    if (process.env.MODS_ASSISTANT_SCREENSHOTS) {
+      await provider.screenshot({
+        path: path.join(
+          process.env.MODS_ASSISTANT_SCREENSHOTS,
+          "conversations-provider.png",
+        ),
+      });
+    }
+    await options.close();
+    await waitForText("What are you working on?");
+    await prompt("Compare both windows");
+    await waitForText("Total: 31.");
+    const gatewayChat = [...chats.keys()][0];
+    assert(gatewayChat);
+    const gateway = "/conversation-gateway/v1";
+    assert(
+      gatewayRequests.some(({ path }) => path === gateway + "/conversations"),
+    );
+    assert(
+      gatewayRequests.filter(({ path }) => path === gateway + "/responses")
+        .length >= 6,
+    );
+    await click("New chat");
+    await click("Chat history");
+    await click("Compare both windows");
+    await waitForText("Total: 31.");
+    assert(
+      gatewayRequests.some(
+        ({ path, method }) =>
+          method === "GET" &&
+          path === `${gateway}/conversations/${gatewayChat}/items`,
+      ),
+    );
+    await click("Chat history");
+    await click("Delete chat Compare both windows");
+    await activate("Approve action");
+    await until(() => chats.size === 0, "Override chat was not deleted");
+    assert(
+      gatewayRequests.some(
+        ({ path, method }) =>
+          method === "DELETE" &&
+          path === `${gateway}/conversations/${gatewayChat}`,
+      ),
+    );
     assert.deepEqual(faults, []);
     console.log(
       "Assistant browser check passed: programmatic multi-window table reads, approval, command dispatch, activity, persistence and deletion.",

@@ -13,6 +13,11 @@ function loadCatalog() {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mods-eval-catalog-"));
   const filename = path.join(scratch, "catalog.cjs");
   try {
+    fs.symlinkSync(
+      path.join(repo, "node_modules"),
+      path.join(scratch, "node_modules"),
+      "junction",
+    );
     buildSync({
       absWorkingDir: repo,
       stdin: {

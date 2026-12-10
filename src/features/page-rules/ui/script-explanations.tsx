@@ -220,7 +220,7 @@ export function useScriptExplanations(
         row.type === "external" ? [scriptOrigin(row.url)] : [],
       ),
     );
-    if (ai) targets.add(aiProviderOrigin(profile.settings));
+    if (ai) targets.add(aiProviderOrigin(profile.settings.base));
     const origins = (
       await Promise.all(
         [...targets].map(async (origin) =>

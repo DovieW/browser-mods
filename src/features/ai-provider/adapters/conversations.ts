@@ -1,4 +1,5 @@
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses";
+import { assistantBase } from "../domain/settings";
 import {
   providerCredential,
   providerFailure,
@@ -10,17 +11,18 @@ export async function openConversationProvider(
   signal: AbortSignal,
 ) {
   const { settings } = profile;
-  if (settings.api !== "responses")
+  if (settings.api !== "responses" && !settings.conversationBase)
     throw Error(
       "AI Assistant requires a Responses provider with Conversations and Programmatic Tool Calling.",
     );
-  const key = await providerCredential(profile, signal);
+  const baseURL = assistantBase(settings);
+  const key = await providerCredential(profile, signal, baseURL);
   const { default: OpenAI } = await import("openai");
   signal.throwIfAborted();
   const client = new OpenAI({
     apiKey: key || "anonymous",
     ...(key ? {} : { defaultHeaders: { Authorization: null } }),
-    baseURL: settings.base,
+    baseURL,
     dangerouslyAllowBrowser: true,
     maxRetries: 0,
     logLevel: "off",
@@ -47,8 +49,8 @@ export async function openConversationProvider(
     )
       throw Error(
         stage === "Responses"
-          ? "Responses or Programmatic Tool Calling failed. Check model access and compatibility in AI provider settings."
-          : stage + " is unavailable for this provider or key.",
+          ? `Responses or Programmatic Tool Calling failed on ${new URL(baseURL).host} (HTTP ${status}). Check model access and compatibility in AI provider settings.`
+          : `${stage} is unavailable on ${new URL(baseURL).host} (HTTP ${status}). Check the Conversations base URL in AI provider settings.`,
       );
     throw providerFailure(status);
   }

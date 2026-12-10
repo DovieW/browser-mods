@@ -442,6 +442,10 @@ export async function readEditingProfile() {
   if (state) return profileForEditor(state, editorProfile() ?? activeEditor);
 }
 
+export async function legacySettingsProfileId() {
+  return (await savedState())?.profiles[0]?.id;
+}
+
 export async function readProfiles() {
   return locked(async () => {
     const previous = await savedState();

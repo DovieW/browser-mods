@@ -585,6 +585,9 @@ async function select(page, name, value) {
     assert.ok(await tier.evaluate((el) => el === document.activeElement));
     await select(options, "API format", "Chat Completions");
     await prefs.getByLabel("API base URL").fill(base + "/mock/v1");
+    await prefs
+      .getByLabel("Conversations base URL (optional)")
+      .fill(base + "/assistant-only/v1");
     await prefs.getByLabel("Custom model ID").fill("fixture-model");
     await prefs.getByRole("button", { name: "Save provider" }).click();
     await prefs.getByText("Provider settings saved.").waitFor();

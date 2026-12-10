@@ -26,34 +26,48 @@ export const defaults = {
   effort: "low" as (typeof efforts)[number],
   tier: "default" as (typeof tiers)[number],
 };
-export type AiProviderSettings = typeof defaults;
+export type AiProviderSettings = typeof defaults & {
+  conversationBase?: string;
+};
+
+export function parseProviderBase(value: string, label: string) {
+  const base = URL.parse(value.trim());
+  if (
+    !base ||
+    base.username ||
+    base.password ||
+    base.search ||
+    base.hash ||
+    !(
+      base.protocol === "https:" ||
+      (base.protocol === "http:" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname))
+    )
+  ) {
+    throw Error(`${label} must be an HTTPS URL or an HTTP loopback URL.`);
+  }
+  return base.href.replace(/\/+$/, "");
+}
+
+export function assistantBase(settings: AiProviderSettings) {
+  return settings.conversationBase ?? settings.base;
+}
 
 export function parseAiProviderSettings(value: unknown): AiProviderSettings {
   if (!value || typeof value !== "object") return defaults;
   const raw = value as Partial<AiProviderSettings>;
   const custom = raw.provider === "custom";
-  const base = typeof raw.base === "string" ? URL.parse(raw.base.trim()) : null;
-  if (
-    custom &&
-    (!base ||
-      base.username ||
-      base.password ||
-      base.search ||
-      base.hash ||
-      !(
-        base.protocol === "https:" ||
-        (base.protocol === "http:" &&
-          ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname))
-      ))
-  ) {
-    throw Error("Enter an HTTPS API base URL or an HTTP loopback URL.");
-  }
   const model =
     typeof raw.model === "string" ? raw.model.trim() : defaults.model;
   if (!model || model.length > 180) throw Error("Enter a valid model ID.");
   return {
     provider: custom ? "custom" : "openai",
-    base: custom && base ? base.href.replace(/\/+$/, "") : defaults.base,
+    base: custom
+      ? parseProviderBase(
+          typeof raw.base === "string" ? raw.base : "",
+          "API base URL",
+        )
+      : defaults.base,
     api: custom && raw.api === "chat" ? "chat" : "responses",
     model,
     effort: efforts.includes(raw.effort ?? "provider")

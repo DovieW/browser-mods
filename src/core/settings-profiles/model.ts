@@ -11,6 +11,7 @@ export const editorParameter = "settingsProfile";
 export const activeEditor = "active";
 export const webmcpMutePrefix = "mods.webmcp.muted.";
 export const rdpPreferencesKey = "mods.rdp.preferences";
+export const aiConversationBaseKey = "mods.aiProvider.conversationBase.v1";
 
 const rdpPortableFields = new Set([
   "enabled",
@@ -43,7 +44,10 @@ export function isWebmcpMuteKey(key: string) {
 export const maxEffectiveRules = 256;
 export const newTabBackgroundKey = "mods.newTab.background.v1";
 export const newTabLegacyKey = "new-tab-background";
-const privateKeys = new Set(["mods.instantBookmark.folder.v1"]);
+const privateKeys = new Set([
+  "mods.instantBookmark.folder.v1",
+  aiConversationBaseKey,
+]);
 
 export function isDeviceSetting(key: string) {
   return privateKeys.has(key);

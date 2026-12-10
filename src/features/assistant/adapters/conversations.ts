@@ -1,5 +1,8 @@
 import { z } from "zod";
-import type { AiProviderProfile } from "../../ai-provider/public";
+import {
+  assistantBase,
+  type AiProviderProfile,
+} from "../../ai-provider/public";
 import { sha256 } from "../../../platform/crypto/sha256";
 import type { ScopeMode } from "./scope";
 
@@ -15,7 +18,7 @@ export async function chatStore(profile: AiProviderProfile) {
     JSON.stringify([
       profile.id,
       profile.settings.provider,
-      profile.settings.base,
+      assistantBase(profile.settings),
     ]),
   );
   const indexKey = "mods.assistant.chats." + provider;

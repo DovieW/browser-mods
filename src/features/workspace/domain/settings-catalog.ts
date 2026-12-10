@@ -321,6 +321,7 @@ const settingsCatalog = {
     section: "Maintenance",
     search: [
       ["ai-provider", "AI provider setup for OpenAI and compatible providers"],
+      ["ai-provider-conversations", "Conversations base URL for AI Assistant"],
       ["ai-provider-key", "AI provider API key and encrypted key sync"],
       ["ai-provider-model", "AI model"],
       ["ai-provider-tier", "AI service tier"],
@@ -515,7 +516,7 @@ export const settingsHelp = {
   "Chrome theme":
     "Install the companion Chrome theme through its settings page.",
   "AI provider":
-    "Configure the shared AI provider, model, service tier, and reasoning effort. The sidebar uses Responses, Conversations, and Programmatic Tool Calling.",
+    "Configure the shared AI provider, model, service tier, and reasoning effort. Compatible gateways can use a separate Conversations base URL for the sidebar on this device. The sidebar uses Responses, Conversations, and Programmatic Tool Calling.",
   "Extension manager":
     "Search installed extensions and manage presets and profiles. The manager provides undo for supported operations.",
   "Extension ZIP export":

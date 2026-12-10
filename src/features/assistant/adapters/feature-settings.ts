@@ -3,6 +3,7 @@ import { readEditingProfile } from "../../../platform/storage/settings-profiles"
 import { recentActionLog } from "../../../platform/chrome/read-action-log";
 import {
   aiProviderOrigin,
+  assistantBase,
   readAiProviderProfile,
 } from "../../ai-provider/public";
 import { bhSearch } from "../../bh-search/public";
@@ -196,7 +197,7 @@ export const featureSettings: Partial<
       tier,
       effort,
       accessGranted: await chrome.permissions.contains({
-        origins: [aiProviderOrigin(settings)],
+        origins: [aiProviderOrigin(assistantBase(settings))],
       }),
     };
   },

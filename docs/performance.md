@@ -266,3 +266,9 @@ The toolbar and palette editors attach drag listeners only while their lists are
 The packaged shortcut-layout benchmark used 15 popup opens per build in Chromium 153.0.8010.12 on the IdeaPad. From the 0.12.15 release to the 0.12.16 build, first open measured 181 and 183 ms, warm median 108 and 124 ms, and warm p95 136 and 148 ms. The packaged Options fixture covers drag in both lists, a cancelled drop, a keyboard move, and an editor filtered to matching actions.
 
 AI Search work starts on submit and stops on cancel. Its session caps tool execution at 64 calls and 32 rounds, with 64 KiB of source and 160 KiB of tool output, reserving a final answer. The packaged Page Scripts test checks the final answer after parallel batches cross the tool limit on Responses, and checks ordinary tool calls on Chat Completions.
+
+### AI provider routing and key recovery in 0.12.23
+
+The URL override is read with the existing profile settings. It adds no listener, background work, or manifest permission. AI Assistant uses the existing site access control for the selected endpoint. Key recovery checks the old device slot only when the current slot is empty and the selected profile owns the legacy settings. Keys already saved under a current profile use the existing read path.
+
+In one packaged benchmark per build on the IdeaPad, first popup open went from 165 to 170 ms, warm median was 35 ms in both builds, and warm p95 went from 39 to 41 ms. The 500- and 1,000-tab copy-link workloads stayed within the review thresholds. The popup benchmark measures incidental impact. The packaged profile and assistant tests separately verify key recovery and routing through a loopback gateway.

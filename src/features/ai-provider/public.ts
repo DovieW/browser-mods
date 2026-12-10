@@ -9,3 +9,4 @@ export {
 } from "./adapters/text";
 export { requestAiTools } from "./adapters/tools";
 export { openConversationProvider } from "./adapters/conversations";
+export { assistantBase } from "./domain/settings";

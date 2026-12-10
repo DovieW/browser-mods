@@ -31,6 +31,7 @@ import {
 } from "../adapters/panel";
 import {
   aiProviderOrigin,
+  assistantBase,
   openConversationProvider,
   readAiProviderProfile,
   watchAiProviderProfile,
@@ -122,13 +123,13 @@ function Assistant({ windowId }: { windowId: number }) {
           index.mode(),
           index.list(),
           hasAccess({
-            origins: [aiProviderOrigin(next.settings)],
+            origins: [aiProviderOrigin(assistantBase(next.settings))],
           }),
         ]);
         if (!mounted || pass !== generation) return;
         const identity = JSON.stringify([
           next.id,
-          next.settings.base,
+          assistantBase(next.settings),
           next.settings.provider,
         ]);
         const snapshot = JSON.stringify(next);
@@ -722,7 +723,7 @@ function Assistant({ windowId }: { windowId: number }) {
           <p>
             Chats and tool results are saved by{" "}
             {profile
-              ? new URL(profile.settings.base).hostname
+              ? new URL(assistantBase(profile.settings)).hostname
               : "the configured provider"}
             . Only requested page content is read.
           </p>
@@ -755,7 +756,9 @@ function Assistant({ windowId }: { windowId: number }) {
                 disabled={running}
                 onClick={() => {
                   void allowAccess({
-                    origins: [aiProviderOrigin(profile.settings)],
+                    origins: [
+                      aiProviderOrigin(assistantBase(profile.settings)),
+                    ],
                   }).catch((e: unknown) => {
                     setError(problem(e));
                   });

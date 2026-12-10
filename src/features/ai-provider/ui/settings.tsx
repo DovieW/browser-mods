@@ -22,7 +22,7 @@ const modelPresets = ["gpt-6.2-sol", "gpt-6.2-astra"];
 export function AiProviderPreferences() {
   const [profile, setProfile] =
     useState<Awaited<ReturnType<typeof readAiProviderProfile>>>();
-  const [settings, setSettings] = useState(defaults);
+  const [settings, setSettings] = useState<AiProviderSettings>(defaults);
   const [secret, setSecret] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const [sync, setSync] = useState(false);
@@ -147,6 +147,25 @@ export function AiProviderPreferences() {
                 }}
               />
             </label>
+            <label className="field">
+              Conversations base URL (optional)
+              <Input
+                id="ai-provider-conversations"
+                value={settings.conversationBase ?? ""}
+                placeholder="Use API base URL"
+                aria-describedby="ai-provider-conversations-help"
+                onChange={(event) => {
+                  setSettings({
+                    ...settings,
+                    conversationBase: event.currentTarget.value,
+                  });
+                }}
+              />
+            </label>
+            <p className="muted" id="ai-provider-conversations-help">
+              On this device, AI Assistant sends its saved API key, chats, and
+              replies to this URL. Leave it blank to use the API base URL.
+            </p>
             <label className="field">
               API format
               <Select
