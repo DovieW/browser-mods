@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   assistantBase,
+  efforts,
   type AiProviderProfile,
 } from "../../ai-provider/public";
 import { sha256 } from "../../../platform/crypto/sha256";
@@ -14,6 +15,13 @@ const chat = z.object({
 export type Chat = z.infer<typeof chat>;
 const serviceTier = z.enum(["inherit", "default", "flex", "priority"]);
 export type AssistantServiceTier = z.infer<typeof serviceTier>;
+const reasoningEffort = z.enum(["inherit", ...efforts]);
+export type AssistantReasoningEffort = z.infer<typeof reasoningEffort>;
+
+function readReasoningEffort(value: unknown): AssistantReasoningEffort {
+  const parsed = reasoningEffort.safeParse(value);
+  return parsed.success ? parsed.data : "inherit";
+}
 
 function readServiceTier(value: unknown): AssistantServiceTier {
   const parsed = serviceTier.safeParse(value);
@@ -45,6 +53,7 @@ export async function chatStore(profile: AiProviderProfile) {
       : null;
   }
   const tierKey = "mods.assistant.serviceTier." + profile.id;
+  const effortKey = "mods.assistant.reasoningEffort." + profile.id;
   const compatibilityKey = "mods.assistant.provider." + provider;
   async function list() {
     const raw: unknown = (await chrome.storage.local.get(indexKey))[indexKey];
@@ -80,16 +89,19 @@ export async function chatStore(profile: AiProviderProfile) {
     async preferences(): Promise<{
       mode: ScopeMode;
       tier: AssistantServiceTier;
+      effort: AssistantReasoningEffort;
       model: string | null;
     }> {
       const values = await chrome.storage.local.get([
         modeKey,
         tierKey,
+        effortKey,
         modelKey,
       ]);
       return {
         mode: values[modeKey] === "all" ? "all" : "tab",
         tier: readServiceTier(values[tierKey]),
+        effort: readReasoningEffort(values[effortKey]),
         model: readModel(values[modelKey]),
       };
     },
@@ -114,10 +126,20 @@ export async function chatStore(profile: AiProviderProfile) {
         chrome.storage.local.onChanged.removeListener(changed);
       };
     },
-    watchServiceTier(change: (tier: AssistantServiceTier) => void) {
+    async saveReasoningEffort(value: string) {
+      const effort = reasoningEffort.parse(value);
+      if (effort === "inherit") await chrome.storage.local.remove(effortKey);
+      else await chrome.storage.local.set({ [effortKey]: effort });
+    },
+    watchGenerationPreferences(change: {
+      tier: (tier: AssistantServiceTier) => void;
+      effort: (effort: AssistantReasoningEffort) => void;
+    }) {
       function changed(changes: Record<string, chrome.storage.StorageChange>) {
         if (tierKey in changes)
-          change(readServiceTier(changes[tierKey]?.newValue));
+          change.tier(readServiceTier(changes[tierKey]?.newValue));
+        if (effortKey in changes)
+          change.effort(readReasoningEffort(changes[effortKey]?.newValue));
       }
       chrome.storage.local.onChanged.addListener(changed);
       return () => {

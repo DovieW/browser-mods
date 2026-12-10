@@ -190,9 +190,12 @@ export async function runTurn(
   events: Events,
   signal: AbortSignal,
   restored?: Checkpoint,
-  serviceTier = profile.settings.tier,
-  model = profile.settings.model,
+  generation: Pick<
+    AiProviderProfile["settings"],
+    "model" | "tier" | "effort"
+  > = profile.settings,
 ) {
+  const { model, tier, effort } = generation;
   const fingerprint = checkpointFingerprint(profile);
   async function checkProfile() {
     signal.throwIfAborted();
@@ -354,17 +357,14 @@ export async function runTurn(
       },
     }),
   );
-  const { settings } = profile;
   const modelSettings = {
     store: true,
     maxTokens: 6500,
     reasoning: {
       summary: "auto" as const,
-      ...(settings.effort !== "provider" ? { effort: settings.effort } : {}),
+      ...(effort !== "provider" ? { effort } : {}),
     },
-    ...(serviceTier !== "provider"
-      ? { providerData: { service_tier: serviceTier } }
-      : {}),
+    ...(tier !== "provider" ? { providerData: { service_tier: tier } } : {}),
   };
   const modelProvider = new OpenAIProvider({
     openAIClient: provider.client,
@@ -523,6 +523,7 @@ export async function runTurn(
         await saveCheckpoint(id, {
           fingerprint,
           model,
+          effort,
           windowId: tools.windowId,
           mode: tools.mode,
           expires: Date.now() + 10 * 60 * 1000,

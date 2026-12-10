@@ -528,7 +528,7 @@ export const settingsHelp = {
   "Chrome theme":
     "Install the companion Chrome theme through its settings page.",
   "AI provider":
-    "Add model IDs for the provider and choose the task model for Page Scripts. The AI Assistant sidebar can remember a separate model. Configure the provider service tier and reasoning effort here. Compatible gateways can use a separate Conversations base URL for the sidebar on this device. The sidebar uses Responses, Conversations, and Programmatic Tool Calling.",
+    "Add model IDs for the provider and choose the task model for Page Scripts. The AI Assistant sidebar can remember a separate model. Set the task model’s default service tier and reasoning effort here. The sidebar also has separate controls for these defaults. Compatible gateways can use a separate Conversations base URL for the sidebar on this device. The sidebar uses Responses, Conversations, and Programmatic Tool Calling.",
   "Extension manager":
     "Search installed extensions and manage presets and profiles. The manager provides undo for supported operations.",
   "Extension ZIP export":

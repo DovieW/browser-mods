@@ -317,9 +317,10 @@ export function AiProviderPreferences() {
           </ul>
         </details>
         <label className="field">
-          Service tier
+          Default service tier
           <Select
-            aria-label="Service tier"
+            aria-label="Default service tier"
+            aria-describedby="ai-provider-generation-help"
             id="ai-provider-tier"
             value={settings.tier}
             onValueChange={(value) => {
@@ -343,9 +344,10 @@ export function AiProviderPreferences() {
           />
         </label>
         <label className="field">
-          Reasoning effort
+          Default reasoning effort
           <Select
-            aria-label="Reasoning effort"
+            aria-label="Default reasoning effort"
+            aria-describedby="ai-provider-generation-help"
             id="ai-provider-effort"
             value={settings.effort}
             onValueChange={(value) => {
@@ -369,6 +371,11 @@ export function AiProviderPreferences() {
             disabled={busy}
           />
         </label>
+        <p className="muted" id="ai-provider-generation-help">
+          The task model uses these settings for Page Scripts and other AI
+          tasks. AI Assistant follows them when its sidebar pickers are set to
+          Default.
+        </p>
         <button
           type="submit"
           disabled={

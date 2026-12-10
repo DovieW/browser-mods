@@ -1,4 +1,4 @@
-import type { AiProviderProfile } from "../../ai-provider/public";
+import { efforts, type AiProviderProfile } from "../../ai-provider/public";
 import { z } from "zod";
 import { scopeSnapshot } from "./scope";
 import { pageSnapshot } from "./page-tools";
@@ -10,6 +10,7 @@ const targetsSnapshot = z.object({
 const pendingReview = z.object({
   fingerprint: z.string().max(3000),
   model: z.string().min(1).max(180).optional(),
+  effort: z.enum(efforts).optional(),
   windowId: z.number().int(),
   mode: z.enum(["tab", "all"]),
   expires: z.number(),

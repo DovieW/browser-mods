@@ -36,6 +36,7 @@ import {
 import {
   aiProviderOrigin,
   assistantBase,
+  efforts,
   openConversationProvider,
   readAiProviderProfile,
   watchAiProviderProfile,
@@ -51,6 +52,7 @@ import {
   chatStore,
   withConversation,
   type AssistantServiceTier,
+  type AssistantReasoningEffort,
   type Chat,
 } from "../adapters/conversations";
 import {
@@ -83,6 +85,7 @@ function Assistant({ windowId }: { windowId: number }) {
   const [mode, setMode] = useState<ScopeMode>("tab");
   const [model, setModel] = useState<string | null>(null);
   const [tier, setTier] = useState<AssistantServiceTier>("inherit");
+  const [effort, setEffort] = useState<AssistantReasoningEffort>("inherit");
   const [tab, setTab] = useState<chrome.tabs.Tab>();
   const [chats, setChats] = useState<Chat[]>([]);
   const [selected, setSelected] = useState<Chat>();
@@ -157,6 +160,7 @@ function Assistant({ windowId }: { windowId: number }) {
         setStore(index);
         setMode(preferences.mode);
         setTier(preferences.tier);
+        setEffort(preferences.effort);
         setModel(preferences.model);
         setChats(history);
         setProviderAccess(allowed);
@@ -202,11 +206,19 @@ function Assistant({ windowId }: { windowId: number }) {
     // Tab/permission listeners live with this panel instance.
   }, [windowId]);
 
-  useEffect(() => store?.watchServiceTier(setTier), [store]);
+  useEffect(
+    () =>
+      store?.watchGenerationPreferences({ tier: setTier, effort: setEffort }),
+    [store],
+  );
 
   useEffect(() => store?.watchModel(setModel), [store]);
 
-  const activeModel = model ?? profile?.settings.model;
+  const generation = profile && {
+    model: model ?? profile.settings.model,
+    tier: tier === "inherit" ? profile.settings.tier : tier,
+    effort: effort === "inherit" ? profile.settings.effort : effort,
+  };
   const site = URL.parse(tab?.url ?? "")?.hostname;
   const fallback = siteGrant(tab?.url);
   function problem(reason: unknown) {
@@ -273,10 +285,10 @@ function Assistant({ windowId }: { windowId: number }) {
 
   async function ensureCompatibility(
     provider: Awaited<ReturnType<typeof openConversationProvider>>,
-    modelId: string,
+    settings: NonNullable<typeof generation>,
     force = false,
   ) {
-    const identity = JSON.stringify([profile, modelId]);
+    const identity = JSON.stringify([profile, settings]);
     if (
       !force &&
       (compatible.current === identity ||
@@ -299,7 +311,7 @@ function Assistant({ windowId }: { windowId: number }) {
       (resume && !selected) ||
       !profile ||
       !store ||
-      !activeModel ||
+      !generation ||
       running
     )
       return;
@@ -307,8 +319,8 @@ function Assistant({ windowId }: { windowId: number }) {
       const startingTab = await activeTab(windowId);
       const provider = resume
         ? undefined
-        : await openConversationProvider(profile, signal, activeModel);
-      if (provider) await ensureCompatibility(provider, activeModel);
+        : await openConversationProvider(profile, signal, generation);
+      if (provider) await ensureCompatibility(provider, generation);
       let chat = selected;
       if (!chat) {
         if (!provider) return;
@@ -332,16 +344,20 @@ function Assistant({ windowId }: { windowId: number }) {
             "That review has expired. Send a new message to continue.",
           );
         }
-        const turnModel = restored
-          ? (restored.model ?? profile.settings.model)
-          : activeModel;
-        if (!profile.settings.models.includes(turnModel))
+        const turnSettings = restored
+          ? {
+              ...generation,
+              model: restored.model ?? profile.settings.model,
+              effort: restored.effort ?? profile.settings.effort,
+            }
+          : generation;
+        if (!profile.settings.models.includes(turnSettings.model))
           throw Error(
             "The model used for that review was removed. Send a new message to continue.",
           );
         const turnProvider =
           provider ??
-          (await openConversationProvider(profile, signal, turnModel));
+          (await openConversationProvider(profile, signal, turnSettings));
         setPendingReview(false);
         setReasoning([]);
         setDraft("");
@@ -396,8 +412,7 @@ function Assistant({ windowId }: { windowId: number }) {
             },
             signal,
             restored,
-            tier === "inherit" ? profile.settings.tier : tier,
-            turnModel,
+            turnSettings,
           );
           signal.throwIfAborted();
           setInfo(
@@ -779,10 +794,35 @@ function Assistant({ windowId }: { windowId: number }) {
             }}
             disabled={!store || running}
             options={[
-              ["inherit", "Provider tier"],
+              ["inherit", "Default tier"],
               ["default", "Standard"],
               ["flex", "Flex"],
               ["priority", "Priority"],
+            ]}
+          />
+          <Select
+            aria-label="Assistant reasoning effort"
+            value={effort}
+            onValueChange={(value) => {
+              if (!store || running) return;
+              void store
+                .saveReasoningEffort(value)
+                .catch((failure: unknown) => {
+                  setError(problem(failure));
+                });
+            }}
+            disabled={!store || running}
+            options={[
+              ["inherit", "Default effort"],
+              ...efforts.map(
+                (id) =>
+                  [
+                    id,
+                    id === "provider"
+                      ? "Provider decides"
+                      : id.charAt(0).toUpperCase() + id.slice(1) + " effort",
+                  ] as const,
+              ),
             ]}
           />
           <button
@@ -850,15 +890,15 @@ function Assistant({ windowId }: { windowId: number }) {
               type="button"
               disabled={!profile || running}
               onClick={() => {
-                if (profile && activeModel)
+                if (profile && generation)
                   void perform(async (signal) =>
                     ensureCompatibility(
                       await openConversationProvider(
                         profile,
                         signal,
-                        activeModel,
+                        generation,
                       ),
-                      activeModel,
+                      generation,
                       true,
                     ),
                   );

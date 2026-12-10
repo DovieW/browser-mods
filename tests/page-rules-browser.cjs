@@ -353,6 +353,7 @@ async function select(page, name, value) {
     await options.evaluate(() =>
       chrome.storage.local.set({
         "mods.assistant.serviceTier.personal": "priority",
+        "mods.assistant.reasoningEffort.personal": "high",
       }),
     );
     const ai = scripts.locator(".script-ai");
@@ -365,6 +366,11 @@ async function select(page, name, value) {
           payload.service_tier,
           "priority",
           "Page Scripts must ignore the assistant service tier override",
+        );
+        assert.notEqual(
+          payload.reasoning?.effort ?? payload.reasoning_effort,
+          "high",
+          "Page Scripts must use its task reasoning effort",
         );
         const turn = toolTurns++;
         const final = api === "responses" && turn === 3;
@@ -565,8 +571,8 @@ async function select(page, name, value) {
     for (const name of [
       "API format",
       "Task model",
-      "Service tier",
-      "Reasoning effort",
+      "Default service tier",
+      "Default reasoning effort",
     ]) {
       assert.equal(
         await prefs
@@ -576,7 +582,7 @@ async function select(page, name, value) {
       );
     }
     const tier = prefs.getByRole("combobox", {
-      name: "Service tier",
+      name: "Default service tier",
       exact: true,
     });
     await tier.press("Enter");

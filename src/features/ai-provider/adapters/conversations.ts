@@ -10,7 +10,9 @@ import {
 export async function openConversationProvider(
   profile: AiProviderProfile,
   signal: AbortSignal,
-  model = profile.settings.model,
+  generation: Partial<
+    Pick<AiProviderSettings, "model" | "tier" | "effort">
+  > = {},
 ) {
   const { settings } = profile;
   if (settings.api !== "responses" && !settings.conversationBase)
@@ -36,14 +38,13 @@ export async function openConversationProvider(
       cache: "no-store",
     },
   });
-  return conversationProvider(client, settings, signal, model);
+  return conversationProvider(client, { ...settings, ...generation }, signal);
 }
 
 export function conversationProvider(
   client: OpenAI,
   settings: AiProviderSettings,
   signal: AbortSignal,
-  model = settings.model,
 ) {
   const baseURL = assistantBase(settings);
   const responseCopies = new Set<string>();
@@ -150,7 +151,7 @@ export function conversationProvider(
         const stream = await client.responses.create(
           {
             ...request,
-            model,
+            model: settings.model,
             stream: true,
             store: true,
             ...(settings.tier !== "provider"

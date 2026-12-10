@@ -161,6 +161,7 @@ async function fixture() {
         topic: chat.topic,
         tier: payload.service_tier,
         model: payload.model,
+        effort: payload.reasoning?.effort,
       });
       if (
         chat.topic?.includes("compatibility test") ||
@@ -473,6 +474,7 @@ async function fixture() {
           model: "fixture",
           models: ["fixture", "fixture-assistant"],
           tier: "flex",
+          effort: "low",
         },
       });
       await chrome.storage.sync.set({
@@ -667,6 +669,16 @@ async function fixture() {
       async () => (await modelLabel()) === "fixture-assistant",
       "Assistant model was not saved",
     );
+    await click("Assistant reasoning effort");
+    await click("High effort");
+    const effortLabel = () =>
+      evaluate(
+        `document.querySelector('[aria-label="Assistant reasoning effort"]')?.textContent?.trim()`,
+      );
+    await until(
+      async () => (await effortLabel()) === "High effort",
+      "Sidebar did not save reasoning effort",
+    );
     await prompt("Compare both windows directly");
     await waitForText("0 programmatic");
     assert(evidence.length >= 4, "Both routes should read both tables");
@@ -691,9 +703,9 @@ async function fixture() {
       new Set(
         requestedTiers
           .filter(({ topic }) => topic === "Compare both windows directly")
-          .map(({ model }) => model),
+          .map(({ model, effort }) => [model, effort].join(":")),
       ),
-      new Set(["fixture-assistant"]),
+      new Set(["fixture-assistant:high"]),
     );
     assert.equal(
       await worker.evaluate(
@@ -727,6 +739,16 @@ async function fixture() {
       async () => (await modelLabel()) === "fixture-assistant",
       "Assistant model did not survive sidebar reload",
     );
+    await until(
+      async () => (await effortLabel()) === "High effort",
+      "Reasoning effort did not survive sidebar reload",
+    );
+    await click("Assistant reasoning effort");
+    await click("Default effort");
+    await until(
+      async () => (await effortLabel()) === "Default effort",
+      "Sidebar did not restore the default effort",
+    );
     await click("Assistant model");
     await click("Task model · fixture");
     await click("Chat history");
@@ -740,10 +762,10 @@ async function fixture() {
       new Set(
         requestedTiers
           .filter(({ topic }) => topic === "Apply my settings")
-          .map(({ model }) => model),
+          .map(({ model, effort }) => [model, effort].join(":")),
       ),
-      new Set(["fixture-assistant"]),
-      "A resumed review should retain the model that started the turn",
+      new Set(["fixture-assistant:high"]),
+      "A resumed review retains the model and effort that started the turn",
     );
     assert.equal(
       await worker.evaluate(
@@ -771,9 +793,9 @@ async function fixture() {
       new Set(
         requestedTiers
           .filter(({ topic }) => topic === "Decline my settings")
-          .map(({ model }) => model),
+          .map(({ model, effort }) => [model, effort].join(":")),
       ),
-      new Set(["fixture"]),
+      new Set(["fixture:low"]),
       "The newly selected model should answer subsequent turns in the same chat",
     );
     assert.equal(
@@ -864,9 +886,9 @@ async function fixture() {
     await options.close();
     await waitForText("What are you working on?");
     await click("Assistant service tier");
-    await click("Provider tier");
+    await click("Default tier");
     await until(
-      async () => (await tierLabel()) === "Provider tier",
+      async () => (await tierLabel()) === "Default tier",
       "Sidebar did not restore the provider tier",
     );
     const beforeProviderRun = requestedTiers.length;

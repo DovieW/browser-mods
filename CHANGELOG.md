@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.28 — 2026-12-10
+
+- Choose a remembered reasoning effort in the AI Assistant sidebar. AI provider settings identify the tier and effort used by the task model and inherited by the sidebar when set to Default.
+
 ## 0.12.27 — 2026-12-10
 
 - Save multiple model IDs per AI provider and choose the task model for Page Scripts and other shared AI features.
