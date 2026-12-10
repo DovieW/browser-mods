@@ -336,6 +336,25 @@ async function fixture() {
             message("inspection", "Inspected the previous tab in place."),
           );
         }
+      } else if (chat.topic === "Change this fixture using DevTools") {
+        if (chat.step === 0) {
+          responsive.push(
+            call("write", "page_devtools_command", {
+              tab: "current",
+              method: "Runtime.evaluate",
+              parameters: JSON.stringify({
+                expression: "document.title = 'Updated fixture'",
+                returnByValue: true,
+              }),
+            }),
+          );
+        } else {
+          const result = JSON.parse(
+            input.find((entry) => entry.call_id === "write").output,
+          );
+          assert.equal(result.ok, true, JSON.stringify(result));
+          responsive.push(message("write", "DevTools change applied."));
+        }
       } else if (chat.topic === "Use DevTools to observe request initiators") {
         if (chat.step === 0) {
           assert.match(payload.instructions, /page_devtools_inspect/);
@@ -1300,6 +1319,13 @@ async function fixture() {
     });
     await waitForText("Observed a script-initiated request.");
     assert.equal(await isDebuggerAttached(), false);
+    await click("New chat");
+    await prompt("Change this fixture using DevTools");
+    await waitForText("Runtime.evaluate");
+    assert.equal(await source.title(), "North inventory");
+    await activate("Approve action");
+    await waitForText("DevTools change applied.");
+    assert.equal(await source.title(), "Updated fixture");
     const diagnostic = fixtureServer.compatibility;
     diagnostic.unavailable = true;
     await click("New chat");

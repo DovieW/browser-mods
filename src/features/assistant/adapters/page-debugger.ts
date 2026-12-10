@@ -280,3 +280,30 @@ export async function collectPageDiagnostics(
     if (attached) await chrome.debugger.detach(target).catch(() => {});
   }
 }
+
+export async function runDevToolsCommand(
+  tabId: number,
+  method: string,
+  parameters: Record<string, unknown>,
+  signal: AbortSignal,
+  checkDocument: () => Promise<void>,
+) {
+  const target = { tabId };
+  signal.throwIfAborted();
+  await checkDocument();
+  await chrome.debugger.attach(target, "1.3").catch(() => {
+    throw Error("Chrome could not attach its debugger to this tab.");
+  });
+  try {
+    signal.throwIfAborted();
+    await checkDocument();
+    const result = await chrome.debugger.sendCommand(
+      target,
+      method,
+      parameters,
+    );
+    return { result: result ?? {}, method };
+  } finally {
+    await chrome.debugger.detach(target).catch(() => {});
+  }
+}

@@ -6,7 +6,7 @@ import {
   saveCosmeticPageRule,
 } from "../../page-rules/public";
 import { fail, reference, succeed, type Tools } from "../domain/tools";
-import { collectPageDiagnostics } from "./page-debugger";
+import { collectPageDiagnostics, runDevToolsCommand } from "./page-debugger";
 import { runPage } from "./page-runtime";
 import { publicUrl, type Scope } from "./scope";
 
@@ -72,6 +72,52 @@ export function addPageTools(
     return result;
   }
 
+  tools.add({
+    group: "DevTools",
+    name: "page_devtools_command",
+    access: "review",
+    schema: z.strictObject({
+      ...target,
+      method: z
+        .string()
+        .regex(/^[A-Za-z]+\.[A-Za-z][A-Za-z0-9]+$/)
+        .max(100),
+      parameters: z.string().max(6000),
+    }),
+    description:
+      "Run one Chrome DevTools Protocol command on the chosen tab after review. Supply method as Domain.command and parameters as a JSON object. Chrome's supported debugger domains apply. Use this for explicit user-requested page modifications and debugging. The debugger detaches after each call, so session identifiers and enabled domains do not persist. The exact command and parameters are shown for review.",
+    async run({ tab, method, parameters }) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(parameters);
+      } catch {
+        return fail("Parameters must be a JSON object.");
+      }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+        return fail("Parameters must be a JSON object.");
+      const { id, url } = await scope.resolve(tab, true);
+      if (!url) return fail("This tab’s page is unavailable.");
+      await invoke(tab, "identity");
+      const documentId = documents.get(id);
+      if (!documentId) return fail("The page document is unavailable.");
+      const check = async () => {
+        await invoke(tab, "identity");
+      };
+      return {
+        preview: `Run DevTools ${method} on ${new URL(url).hostname} with parameters: ${parameters}`,
+        version: documentId,
+        check,
+        apply: () =>
+          runDevToolsCommand(
+            id,
+            method,
+            parsed as Record<string, unknown>,
+            signal,
+            check,
+          ),
+      };
+    },
+  });
   tools.add({
     group: "DevTools",
     name: "page_devtools_inspect",
