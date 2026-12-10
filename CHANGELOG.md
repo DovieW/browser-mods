@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.36 — 2026-12-10
+
+- Save Page rules that remove exact text from matching HTML responses. AI Assistant can identify an inline script or fragment, propose a rule, and check whether the response was rewritten.
+
 ## 0.12.30 — 2026-12-10
 
 - AI Assistant can find visible sections and propose a cosmetic Hide element rule for the exact page. Approve the rule in the sidebar, then reload the page to see it take effect.

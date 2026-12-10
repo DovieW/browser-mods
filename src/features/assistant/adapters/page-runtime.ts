@@ -315,7 +315,7 @@ export async function runPage(
       next: index < scripts.length ? { scriptIndex: index, offset } : null,
     };
   }
-  if (operation === "inline_source") {
+  if (operation === "inline_capture" || operation === "inline_source") {
     const script = session.elements.get(args.ref ?? "")?.deref();
     if (
       !(script instanceof HTMLScriptElement) ||
@@ -328,6 +328,13 @@ export async function runPage(
           "Find an available inline JavaScript reference with page_find_inline_scripts or page_scripts.",
       };
     const source = script.text;
+    if (operation === "inline_capture") {
+      if (!source || source.length > 262144)
+        return {
+          error: "This script is empty or too large to save as a rule.",
+        };
+      return { source };
+    }
     const start = Math.min(args.offset ?? 0, source.length);
     const end = Math.min(start + 1800, source.length);
     const hash =

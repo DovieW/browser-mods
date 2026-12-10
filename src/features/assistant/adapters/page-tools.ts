@@ -4,6 +4,8 @@ import {
   cosmeticCandidates,
   cosmeticRule,
   saveCosmeticPageRule,
+  saveDocumentRewrite,
+  documentRewriteStatus,
 } from "../../page-rules/public";
 import { fail, reference, succeed, type Tools } from "../domain/tools";
 import { collectPageDiagnostics, runDevToolsCommand } from "./page-debugger";
@@ -207,6 +209,92 @@ export function addPageTools(
       "Read up to 1,800 characters of inline JavaScript in the live top-level document. Use sourceRef from page_find_inline_scripts or page_scripts as ref. Pass an excerpt offset, null for the start, or next to continue. Returns totalCharacters and, for supported script sizes in secure contexts, a SHA-256 fingerprint of the original source. Credential-like values can be masked.",
     run: async ({ tab, ref, offset }) =>
       succeed(await invoke(tab, "inline_source", { ref, offset: offset ?? 0 })),
+  });
+  tools.add({
+    group,
+    name: "page_remove_inline_script",
+    access: "review",
+    schema: z.strictObject({
+      ...element,
+      scope: z.enum(["page", "site"]),
+      text: z.string().min(1).max(262144).nullable(),
+    }),
+    description:
+      "Save a Page rule that removes source from a selected inline script in matching HTML responses before execution. First find a sourceRef with page_find_inline_scripts or page_scripts. Set text to an exact unique fragment to remove part of the script, or null to remove its entire source. Choose page for this URL path or site for this hostname. The matching text is stored locally. The rule requires an attached Chrome debugger and a reload; scripts inserted after the response or changed source may not match. Review shows the scope and fingerprint.",
+    async run({ tab, ref, scope: ruleScope, text }) {
+      const target = await scope.resolve(tab, true);
+      const address = target.url;
+      if (!address) return fail("This tab’s page is unavailable.");
+      const before = await invoke(tab, "inline_capture", { ref });
+      if (!("source" in before) || typeof before.source !== "string")
+        return fail("Find an inline script first.");
+      const original = before.source;
+      const source = text ?? original;
+      const position = original.indexOf(source);
+      if (position < 0 || original.indexOf(source, position + 1) >= 0)
+        return fail(
+          "Choose exact text that occurs once in the selected script.",
+        );
+      const bytes = new TextEncoder().encode(source);
+      const hash = [
+        ...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+      ]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+      const documentId = documents.get(target.id);
+      if (!documentId) return fail("The page document is unavailable.");
+      const profile = await readEditingProfile();
+      const url = new URL(address);
+      const where =
+        ruleScope === "site" ? url.hostname : url.origin + url.pathname;
+      const check = async () => {
+        const current = await invoke(tab, "inline_capture", { ref });
+        if (!("source" in current) || current.source !== original)
+          throw Error("The script changed during review. Find it again.");
+      };
+      return {
+        preview: `Save a rule for ${where} that removes ${source.length} characters of inline script with SHA-256 ${hash}. The matching text will be stored locally. Chrome will attach its debugger. Reload the tab to apply.`,
+        version: JSON.stringify([
+          documentId,
+          profile?.id ?? "personal",
+          hash,
+          ruleScope,
+        ]),
+        check,
+        async apply() {
+          signal.throwIfAborted();
+          const result = await saveDocumentRewrite({
+            tabId: target.id,
+            documentId,
+            address,
+            source,
+            scriptSource: original,
+            scope: ruleScope,
+            profile: profile?.id ?? "personal",
+          });
+          return {
+            ruleId: result.ruleId,
+            page: where,
+            debuggerReady: result.ready,
+            ...(result.error ? { error: result.error } : {}),
+            reloadToApply: true,
+            note: "The rule applies only when this exact source occurs once in the HTML response.",
+          };
+        },
+      };
+    },
+  });
+  tools.add({
+    group,
+    name: "page_document_rewrite_status",
+    access: "read",
+    schema: z.strictObject(target),
+    description:
+      "Check whether document rewriting is ready for this tab and whether the last matching document response was rewritten, missed, ambiguous, or failed. Use after a reload to verify a saved rule.",
+    async run({ tab }) {
+      const resolved = await scope.resolve(tab, true);
+      return succeed(await documentRewriteStatus(resolved.id));
+    },
   });
   tools.add({
     group,

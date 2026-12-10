@@ -79,6 +79,7 @@ async function fixture() {
         res.end(JSON.stringify(data));
       };
       if (!url.pathname.startsWith("/v1/")) {
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
         const point = url.pathname === "/south" ? "South" : "North";
         return res.end(
           `<!doctype html><title>${point} inventory</title><h1>${point} inventory</h1><table><tr><th>Region</th><th>Units</th></tr><tr><td>${point}</td><td>${point === "South" ? 19 : 12}</td></tr></table>
@@ -335,6 +336,55 @@ async function fixture() {
           responsive.push(
             message("inspection", "Inspected the previous tab in place."),
           );
+        }
+      } else if (chat.topic === "Remove the fixture inline script") {
+        if (chat.step === 0) {
+          assert(
+            payload.tools.some(
+              (entry) => entry.name === "page_remove_inline_script",
+            ),
+          );
+          responsive.push(
+            call("find", "page_find_inline_scripts", {
+              tab: "current",
+              query: "inlineRan",
+              cursor: null,
+            }),
+          );
+        } else if (chat.step === 1) {
+          const found = JSON.parse(
+            input.find((entry) => entry.call_id === "find").output,
+          );
+          assert.equal(found.data.hits.length, 1);
+          responsive.push(
+            call("remove", "page_remove_inline_script", {
+              tab: "current",
+              ref: found.data.hits[0].sourceRef,
+              scope: "page",
+              text: 'document.documentElement.dataset.inlineRan = "yes";',
+            }),
+          );
+        } else {
+          const result = JSON.parse(
+            input.find((entry) => entry.call_id === "remove").output,
+          );
+          assert.equal(result.ok, true, JSON.stringify(result));
+          assert.equal(result.data.debuggerReady, true);
+          assert(!JSON.stringify(result).includes("fixtureSecretOnly"));
+          responsive.push(message("remove", "Inline script rule saved."));
+        }
+      } else if (chat.topic === "Check the fixture rewrite") {
+        if (chat.step === 0)
+          responsive.push(
+            call("status", "page_document_rewrite_status", { tab: "current" }),
+          );
+        else {
+          const result = JSON.parse(
+            input.find((entry) => entry.call_id === "status").output,
+          );
+          assert.equal(result.data.ready, true);
+          assert.match(result.data.outcome, /rewritten before parsing/);
+          responsive.push(message("status", "Rewrite verified."));
         }
       } else if (chat.topic === "Change this fixture using DevTools") {
         if (chat.step === 0) {
@@ -1326,6 +1376,30 @@ async function fixture() {
     await activate("Approve action");
     await waitForText("DevTools change applied.");
     assert.equal(await source.title(), "Updated fixture");
+    await click("New chat");
+    await prompt("Remove the fixture inline script");
+    await waitForText("Review proposed actions");
+    await activate("Approve action");
+    await waitForText("Inline script rule saved.");
+    await source.reload();
+    assert.equal(
+      await source.locator("html").getAttribute("data-inline-ran"),
+      null,
+    );
+    await source.bringToFront();
+    await prompt("Check the fixture rewrite");
+    await waitForText("Rewrite verified.");
+    await click("New chat");
+    await prompt("Change this fixture using DevTools");
+    await waitForText("Runtime.evaluate");
+    await activate("Approve action");
+    await waitForText("DevTools change applied.");
+    assert.equal(await source.title(), "Updated fixture");
+    await source.reload();
+    assert.equal(
+      await source.locator("html").getAttribute("data-inline-ran"),
+      null,
+    );
     const diagnostic = fixtureServer.compatibility;
     diagnostic.unavailable = true;
     await click("New chat");

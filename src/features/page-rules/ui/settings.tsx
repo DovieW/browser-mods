@@ -44,6 +44,8 @@ const notes: Record<PageDraft["action"], string> = {
     "Overrides a less specific Browser Mods image rule. Reload to restore blocked images.",
   "block-script":
     "Blocks a network script by its exact resource URL on the requesting domain and its subdomains. Reload to apply. Inline and extension-injected scripts are outside this rule’s scope.",
+  "remove-document-text":
+    "Removes one exact match from the HTML response before the page runs. Chrome shows its debugging notice while the rule is active for a tab. Reload after adding a rule or opening a matching tab.",
   "hide-element": "Hides elements matching a CSS selector on this page.",
   "dark-element":
     "Applies a dark background and light text to matching elements.",
@@ -178,6 +180,7 @@ export function PageRulesSettings({
         ([key]) =>
           key !== "any" ||
           (draft?.action !== "block-site" &&
+            draft?.action !== "remove-document-text" &&
             draft?.action !== "protect-shortcut"),
       );
   const testRule = () => {
@@ -340,6 +343,7 @@ export function PageRulesSettings({
                     action === "block-script"
                       ? "domain"
                       : (action === "block-site" ||
+                            action === "remove-document-text" ||
                             action === "protect-shortcut") &&
                           draft.scope === "any"
                         ? "domain"
@@ -395,6 +399,20 @@ export function PageRulesSettings({
                 />
               </label>
             )}
+            {draft.action === "remove-document-text" && (
+              <label className="field">
+                Exact document text to remove
+                <textarea
+                  required
+                  maxLength={262144}
+                  rows={8}
+                  value={draft.detail}
+                  onChange={(event) => {
+                    edit(editor.id, { ...draft, detail: event.target.value });
+                  }}
+                />
+              </label>
+            )}
             <label className="check">
               <Checkbox
                 checked={draft.enabled}
@@ -421,6 +439,34 @@ export function PageRulesSettings({
       )}
       <p role="status">{message}</p>
       {error && <p role="alert">{error}</p>}
+      {source &&
+        settings?.rules.some(
+          (rule) => rule.action === "remove-document-text",
+        ) && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setError("");
+              void port
+                .rewriteStatus(source.id)
+                .then((status) => {
+                  setMessage(
+                    status.outcome ??
+                      status.error ??
+                      (status.ready
+                        ? "Document rewriting is ready. Reload this tab to apply the rule."
+                        : "Document rewriting is not attached to this tab."),
+                  );
+                })
+                .catch(() => {
+                  setError("Could not check document rewrite status.");
+                });
+            }}
+          >
+            Check document rewrite on this tab
+          </button>
+        )}
       {settings?.rules.map((rule, index) => {
         const active = settings.active.some((value) => value.id === rule.id);
         return (

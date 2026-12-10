@@ -9,6 +9,8 @@ import { originPattern } from "../../../core/rules/scope";
 import { isOptionsSender } from "../../../platform/chrome/options-sender";
 import { isAssistantPanel } from "../../../platform/chrome/side-panel";
 import { cosmeticRule, cosmeticRuleTarget } from "../domain/cosmetic";
+import { registerDocumentRewrite } from "./document-rewrite";
+import * as z from "zod/mini";
 import {
   pageNetworkRules,
   firstPageNetworkId,
@@ -46,6 +48,7 @@ function networkSnapshot(rules: chrome.declarativeNetRequest.Rule[]) {
 }
 
 export function registerPageRules() {
+  const documentRewrite = registerDocumentRewrite();
   let pending: Promise<unknown> = Promise.resolve();
   function queue<T>(task: () => Promise<T>) {
     const work = pending.then(task);
@@ -240,6 +243,96 @@ export function registerPageRules() {
       return saved.id;
     });
   }
+  async function saveAssistantRewrite(
+    request: object,
+    sender: chrome.runtime.MessageSender,
+  ) {
+    if (!(await isAssistantPanel(sender)))
+      throw Error("Open AI Assistant in the sidebar to save a rule.");
+    const schema = z.object({
+      tabId: z.int(),
+      documentId: z.string(),
+      address: z.string(),
+      profile: z.string(),
+      source: z.string().check(z.minLength(1), z.maxLength(262144)),
+      scriptSource: z.string().check(z.minLength(1), z.maxLength(262144)),
+      scope: z.literal(["page", "site"]),
+    });
+    const parsed = schema.safeParse(request);
+    if (!parsed.success) throw Error("Invalid document rewrite target.");
+    const { tabId, documentId, address, profile, source, scriptSource, scope } =
+      parsed.data;
+    const position = scriptSource.indexOf(source);
+    if (position < 0 || scriptSource.indexOf(source, position + 1) >= 0)
+      throw Error("The selected text must occur once in the script.");
+    const url = URL.parse(address);
+    if (!url || !["http:", "https:"].includes(url.protocol))
+      throw Error("This page cannot use a rewrite rule.");
+    const rule = validatePageRule({
+      action: "remove-document-text",
+      name: "Remove selected inline script",
+      detail: source,
+      scope: scope === "site" ? "domain" : "path",
+      source: scope === "site" ? url.hostname : url.origin + url.pathname,
+      subdomains: false,
+      exceptions: [],
+      enabled: true,
+    });
+    if (!rule) throw Error("The script cannot be saved as a rule.");
+    return queue(async () => {
+      const tab = await chrome.tabs.get(tabId);
+      if (
+        tab.incognito ||
+        tab.pendingUrl ||
+        tab.url !== address ||
+        tab.discarded ||
+        tab.frozen
+      )
+        throw Error("Page changed during review.");
+      if (!(await chrome.permissions.contains({ origins: ruleOrigins(rule) })))
+        throw Error("Allow site access in the sidebar to save this rule.");
+      const active = (await writeProfileTarget()) ?? "personal";
+      if (profile !== active)
+        throw Error("Settings profile changed during review.");
+      const [frame] = await chrome.scripting
+        .executeScript({
+          target: { tabId, documentIds: [documentId] },
+          func: (expected: string) =>
+            Array.from(document.scripts).filter(
+              (script) =>
+                !script.hasAttribute("src") && script.text === expected,
+            ).length === 1,
+          args: [scriptSource],
+        })
+        .catch(() => []);
+      if (frame?.frameId !== 0 || frame.result !== true)
+        throw Error(
+          "The script changed or no longer uniquely matches this page.",
+        );
+      const previous = await readRuleSettings(active);
+      const existing = previous.rules.find(
+        (entry) =>
+          entry.enabled &&
+          entry.action === rule.action &&
+          entry.scope === rule.scope &&
+          entry.source === rule.source &&
+          entry.detail === rule.detail &&
+          !entry.exceptions.length,
+      );
+      if (existing)
+        return { ruleId: existing.id, ...(await documentRewrite.ready(tabId)) };
+      if (previous.rules.length >= maxPageRules)
+        throw Error(`You can save up to ${maxPageRules} page rules.`);
+      const saved = { ...rule, id: crypto.randomUUID() };
+      await save(
+        previous,
+        [...previous.rules, saved],
+        previous.markLinks,
+        active,
+      );
+      return { ruleId: saved.id, ...(await documentRewrite.ready(tabId)) };
+    });
+  }
   // A worker can restart between writes while the browser stays open.
   void queue(async () => {
     if (
@@ -276,6 +369,48 @@ export function registerPageRules() {
     });
 
   chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
+    if (
+      raw &&
+      typeof raw === "object" &&
+      "type" in raw &&
+      raw.type === "mods.pageRules.rewriteStatus" &&
+      "tabId" in raw &&
+      typeof raw.tabId === "number"
+    ) {
+      void (
+        isOptionsSender(sender)
+          ? Promise.resolve(true)
+          : isAssistantPanel(sender)
+      ).then((allowed) => {
+        respond(
+          allowed
+            ? documentRewrite.status(raw.tabId as number)
+            : { error: "Open AI Assistant in the sidebar." },
+        );
+      });
+      return true;
+    }
+    if (
+      raw &&
+      typeof raw === "object" &&
+      "type" in raw &&
+      raw.type === "mods.pageRules.assistantRewrite"
+    ) {
+      void saveAssistantRewrite(raw, sender).then(
+        (result) => {
+          respond(result);
+        },
+        (reason: unknown) => {
+          respond({
+            error:
+              reason instanceof Error
+                ? reason.message
+                : "Could not save the rule.",
+          });
+        },
+      );
+      return true;
+    }
     if (
       raw &&
       typeof raw === "object" &&

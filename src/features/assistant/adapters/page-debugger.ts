@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { attachDebugger } from "../../../platform/chrome/debugger-session";
 
 const frame = z.object({
   id: z.string(),
@@ -101,6 +102,7 @@ export async function collectPageDiagnostics(
   >();
   let loaded: z.infer<typeof frame> | undefined;
   let attached = false;
+  let shared = false;
   let scriptLimitReached = false;
   let requestLimitReached = false;
 
@@ -117,6 +119,7 @@ export async function collectPageDiagnostics(
   function detached(source: chrome.debugger.Debuggee) {
     if (source.tabId !== tabId) return;
     attached = false;
+    shared = false;
     stop.abort(Error("The Chrome debugger disconnected."));
   }
   function receive(
@@ -243,10 +246,8 @@ export async function collectPageDiagnostics(
   chrome.debugger.onDetach.addListener(detached);
   chrome.debugger.onEvent.addListener(receive);
   try {
-    await chrome.debugger.attach(target, "1.3").catch(() => {
-      throw Error("Chrome could not attach its debugger to this tab.");
-    });
-    attached = true;
+    attached = await attachDebugger(target);
+    shared = !attached;
     active.throwIfAborted();
     loaded = await readFrame();
     await checkDocument();
@@ -278,6 +279,14 @@ export async function collectPageDiagnostics(
     chrome.debugger.onDetach.removeListener(detached);
     chrome.tabs.onUpdated.removeListener(tabUpdated);
     if (attached) await chrome.debugger.detach(target).catch(() => {});
+    else if (shared) {
+      for (const method of [
+        "Network.disable",
+        "Debugger.disable",
+        "Runtime.disable",
+      ])
+        await chrome.debugger.sendCommand(target, method).catch(() => {});
+    }
   }
 }
 
@@ -291,9 +300,7 @@ export async function runDevToolsCommand(
   const target = { tabId };
   signal.throwIfAborted();
   await checkDocument();
-  await chrome.debugger.attach(target, "1.3").catch(() => {
-    throw Error("Chrome could not attach its debugger to this tab.");
-  });
+  const attached = await attachDebugger(target);
   try {
     signal.throwIfAborted();
     await checkDocument();
@@ -304,6 +311,6 @@ export async function runDevToolsCommand(
     );
     return { result: result ?? {}, method };
   } finally {
-    await chrome.debugger.detach(target).catch(() => {});
+    if (attached) await chrome.debugger.detach(target).catch(() => {});
   }
 }

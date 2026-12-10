@@ -1,4 +1,5 @@
 import { limits } from "../../../contracts/full-page-screenshot";
+import { attachDebugger } from "../../../platform/chrome/debugger-session";
 import type { Tab } from "../../../contracts/browser";
 import type { BrowserPort } from "../../../platform/chrome/browser";
 import type { PanelWindow } from "./full-page-panel";
@@ -71,15 +72,11 @@ export function createFullPageEngine(chrome: BrowserPort) {
     job: (target: chrome.debugger.Debuggee) => Promise<T>,
   ) {
     const target = { tabId: tab.id };
-    await chrome.debugger.attach(target, "1.3").catch(() => {
-      throw Error(
-        "Chrome could not attach to this tab. Check whether DevTools is already open.",
-      );
-    });
+    const attached = await attachDebugger(target);
     try {
       return await job(target);
     } finally {
-      await chrome.debugger.detach(target).catch(() => {});
+      if (attached) await chrome.debugger.detach(target).catch(() => {});
     }
   }
 

@@ -13,6 +13,7 @@ import {
   type PageRule,
 } from "../domain/rules";
 import { verifyScriptPage, type ScriptPage } from "./inspect";
+import { documentRewriteStatus } from "./assistant";
 import {
   activePageRulesKey,
   allWebOrigins,
@@ -39,6 +40,7 @@ async function change(change: Change) {
 }
 
 export const pageRulesOptions = {
+  rewriteStatus: documentRewriteStatus,
   read: () => readRuleSettings(editorProfile()),
   async save(id: string | null, rule: PageDraft, grant: boolean) {
     const access = { origins: ruleOrigins(rule) };
@@ -104,6 +106,7 @@ const describesEffect = {
   "hide-images": "Hide images on the page",
   "allow-images": "Allow image requests under Page rules",
   "block-script": "Block external script",
+  "remove-document-text": "Remove text from the document",
   "hide-element": "Hide matching elements",
   "dark-element": "Darken matching elements",
   "protect-shortcut": "Protect a shortcut",

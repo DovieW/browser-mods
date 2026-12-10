@@ -19,6 +19,7 @@ export const pageActions = {
   "hide-images": "Hide images",
   "allow-images": "Allow images",
   "block-script": "Block an external script",
+  "remove-document-text": "Remove text from the document",
   "hide-element": "Hide an element",
   "dark-element": "Darken an element",
   "protect-shortcut": "Protect a shortcut",
@@ -33,12 +34,13 @@ const ruleSchema = z.object({
     "hide-images",
     "allow-images",
     "block-script",
+    "remove-document-text",
     "hide-element",
     "dark-element",
     "protect-shortcut",
   ]),
   name: z.string().check(z.maxLength(120)),
-  detail: z.string().check(z.maxLength(1024)),
+  detail: z.string().check(z.maxLength(262144)),
   enabled: z.boolean(),
 });
 export type PageDraft = z.infer<typeof ruleSchema>;
@@ -51,8 +53,15 @@ export function validatePageRule(value: unknown): PageDraft | undefined {
   const rule = normalizeScope(parsed.data);
   if (!rule) return;
   const name = rule.name.trim();
-  let detail = rule.detail.trim();
+  let detail =
+    rule.action === "remove-document-text" ? rule.detail : rule.detail.trim();
   if (!name) return;
+  if (rule.action !== "remove-document-text" && detail.length > 1024) return;
+  if (
+    rule.action === "remove-document-text" &&
+    (!detail || rule.scope === "any")
+  )
+    return;
   if (rule.action === "block-site" && rule.scope === "any") return;
   if (rule.action === "block-script") {
     if (rule.scope !== "domain" || !rule.subdomains) return;
@@ -70,7 +79,10 @@ export function validatePageRule(value: unknown): PageDraft | undefined {
       return;
   } else if (rule.action === "hide-element" || rule.action === "dark-element") {
     if (!detail || /[{}@;\\<]|\/\*/.test(detail)) return;
-  } else if (rule.action !== "block-site") {
+  } else if (
+    rule.action !== "block-site" &&
+    rule.action !== "remove-document-text"
+  ) {
     detail = "";
   }
   return { ...rule, name, detail };
