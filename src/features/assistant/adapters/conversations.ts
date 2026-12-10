@@ -123,6 +123,7 @@ export async function chatStore(profile: AiProviderProfile) {
   }
   const tierKey = "mods.assistant.serviceTier." + profile.id;
   const effortKey = "mods.assistant.reasoningEffort." + profile.id;
+  const permissionKey = "mods.assistant.permissionMode." + profile.id;
   const compatibilityKey = "mods.assistant.provider." + provider;
   async function listRemote() {
     const raw: unknown = (await chrome.storage.local.get(indexKey))[indexKey];
@@ -187,22 +188,27 @@ export async function chatStore(profile: AiProviderProfile) {
       tier: AssistantServiceTier;
       effort: AssistantReasoningEffort;
       model: string | null;
+      permissionMode: "manual" | "full";
     }> {
       const values = await chrome.storage.local.get([
         modeKey,
         tierKey,
         effortKey,
         modelKey,
+        permissionKey,
       ]);
       return {
         mode: values[modeKey] === "all" ? "all" : "tab",
         tier: readServiceTier(values[tierKey]),
         effort: readReasoningEffort(values[effortKey]),
         model: readModel(values[modelKey]),
+        permissionMode: values[permissionKey] === "full" ? "full" : "manual",
       };
     },
     saveMode: (mode: ScopeMode) =>
       chrome.storage.local.set({ [modeKey]: mode }),
+    savePermissionMode: (mode: "manual" | "full") =>
+      chrome.storage.local.set({ [permissionKey]: mode }),
     async saveServiceTier(value: string) {
       const tier = serviceTier.parse(value);
       if (tier === "inherit") await chrome.storage.local.remove(tierKey);

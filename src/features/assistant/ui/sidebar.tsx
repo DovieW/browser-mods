@@ -137,14 +137,12 @@ function Assistant({ windowId }: { windowId: number }) {
       try {
         const next = await readAiProviderProfile();
         const index = await chatStore(next);
-        const permissionKey = "mods.assistant.permissionMode." + next.id;
-        const [preferences, history, allowed, saved] = await Promise.all([
+        const [preferences, history, allowed] = await Promise.all([
           index.preferences(),
           index.list(),
           hasAccess({
             origins: [aiProviderOrigin(assistantBase(next.settings))],
           }),
-          chrome.storage.local.get(permissionKey),
         ]);
         if (!mounted || pass !== generation) return;
         const identity = JSON.stringify([
@@ -173,7 +171,7 @@ function Assistant({ windowId }: { windowId: number }) {
         setMode(preferences.mode);
         setTier(preferences.tier);
         setEffort(preferences.effort);
-        setPermissionMode(saved[permissionKey] === "full" ? "full" : "manual");
+        setPermissionMode(preferences.permissionMode);
         setModel(preferences.model);
         setChats(history);
         setProviderAccess(allowed);
@@ -911,14 +909,12 @@ function Assistant({ windowId }: { windowId: number }) {
             value={permissionMode}
             disabled={!store || running}
             onValueChange={(value) => {
-              if (!profile) return;
+              if (!store) return;
               const next = value === "full" ? "full" : "manual";
               setPermissionMode(next);
-              void chrome.storage.local
-                .set({ ["mods.assistant.permissionMode." + profile.id]: next })
-                .catch((failure: unknown) => {
-                  setError(problem(failure));
-                });
+              void store.savePermissionMode(next).catch((failure: unknown) => {
+                setError(problem(failure));
+              });
             }}
             options={[
               ["manual", "Manual approval"],
