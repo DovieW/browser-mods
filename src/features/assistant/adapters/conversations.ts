@@ -86,7 +86,9 @@ export async function chatStore(profile: AiProviderProfile) {
           change(readServiceTier(changes[tierKey]?.newValue));
       }
       chrome.storage.local.onChanged.addListener(changed);
-      return () => chrome.storage.local.onChanged.removeListener(changed);
+      return () => {
+        chrome.storage.local.onChanged.removeListener(changed);
+      };
     },
   };
 }
