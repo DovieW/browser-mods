@@ -1274,7 +1274,10 @@ async function fixture() {
     await waitForText("Observe network metadata for 3 seconds");
     const isDebuggerAttached = () =>
       worker.evaluate(async (address) => {
-        const [tab] = await chrome.tabs.query({ url: address });
+        const tab = (await chrome.tabs.query({})).find(
+          (entry) => entry.url === address,
+        );
+        if (tab?.id === undefined) return false;
         try {
           await chrome.debugger.sendCommand(
             { tabId: tab.id },
