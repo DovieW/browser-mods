@@ -877,9 +877,13 @@ async function fixture() {
     );
     await click("Assistant model");
     await click("Task model · fixture");
-    await waitForText("Task model · fixture");
-    await activate("Chat history");
-    await activate("Compare both windows");
+    await until(
+      async () => (await modelLabel()) === "Task model · fixture",
+      "The task model did not finish applying",
+    );
+    await click("Chat history");
+    await waitForText("Compare both windows");
+    await click("Compare both windows");
     await click("Resume pending review");
     await waitForText("Review proposed actions");
 
