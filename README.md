@@ -211,6 +211,10 @@ Icons are resized from the generated image at `assets/icon.png`; `npm run icons`
 
 The optional [desktop helper](native/shortcut-helper/README.md) checks for an existing Remote Desktop connection before downloading and can invoke the Bitwarden shortcut during RDP sign-in. It has separate releases for Windows and Kubuntu.
 
+### Codex sidebar on Windows and WSL
+
+Use the [copyable Desktop Mods setup prompts](https://github.com/DovieW/desktop-mods/blob/main/README.md#copyable-setup-prompts-for-agents) to set up the companion inside WSL 2 and the native host on Windows. Then select **Codex → Connect** in the Browser Mods Assistant and sign in with ChatGPT.
+
 ### Website time on Kubuntu
 
 Install [desktop helper 0.6.3](https://github.com/DovieW/browser-mods/releases/tag/helper-v0.6.3) and start local ActivityWatch with its desktop window watcher. In the Chrome profile you want to record, open **Options → Features → Website time** and choose **Test connection**. After testing, turn off **ActivityWatch Web Watcher** in that profile, then turn on **Record website time in this Chrome profile**.
