@@ -1,5 +1,4 @@
 import type { ResponseCreateParamsNonStreaming } from "openai/resources/responses/responses";
-import type { AiProviderSettings } from "../domain/settings";
 import { readAiProviderProfile, readProviderKey } from "./settings";
 
 export type AiProviderProfile = Awaited<
