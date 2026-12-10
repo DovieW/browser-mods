@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.25 — 2026-12-10
+
+- Choose Standard, Flex, or Priority from the AI Assistant sidebar. The override is remembered on this device per Browser Mods profile and applies to assistant replies and tool continuations.
+
 ## 0.12.24 — 2026-12-10
 
 - AI Assistant uses the attached tab directly for page requests and skips redundant settings discovery when the requested change is clear.

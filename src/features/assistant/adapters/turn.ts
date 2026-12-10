@@ -185,6 +185,7 @@ export async function runTurn(
   events: Events,
   signal: AbortSignal,
   restored?: Checkpoint,
+  serviceTier = profile.settings.tier,
 ) {
   const fingerprint = JSON.stringify(profile);
   async function checkProfile() {
@@ -349,8 +350,8 @@ export async function runTurn(
       summary: "auto" as const,
       ...(settings.effort !== "provider" ? { effort: settings.effort } : {}),
     },
-    ...(settings.tier !== "provider"
-      ? { providerData: { service_tier: settings.tier } }
+    ...(serviceTier !== "provider"
+      ? { providerData: { service_tier: serviceTier } }
       : {}),
   };
   const modelProvider = new OpenAIProvider({

@@ -272,3 +272,9 @@ AI Search work starts on submit and stops on cancel. Its session caps tool execu
 The URL override is read with the existing profile settings. It adds no listener, background work, or manifest permission. AI Assistant uses the existing site access control for the selected endpoint. Key recovery checks the old device slot only when the current slot is empty and the selected profile owns the legacy settings. Keys already saved under a current profile use the existing read path.
 
 In one packaged benchmark per build on the IdeaPad, first popup open went from 165 to 170 ms, warm median was 35 ms in both builds, and warm p95 went from 39 to 41 ms. The 500- and 1,000-tab copy-link workloads stayed within the review thresholds. The popup benchmark measures incidental impact. The packaged profile and assistant tests separately verify key recovery and routing through a loopback gateway.
+
+### Assistant conversations and service tier in 0.12.24 and 0.12.25
+
+Conversation storage adds one deletion attempt per separate provider response copy, in batches of up to four, with an eight-second cleanup limit. The live compatibility probe completed two responses and removed both copies and the test chat in 7.5 seconds. That duration includes model inference and network traffic. The service-tier selector reuses the existing sidebar preferences read, listens for changes while the panel is mounted, and cleans up its listener on unmount. Changing the tier updates one device setting and makes no provider call.
+
+One packaged shortcut-layout benchmark per build on the IdeaPad measured first popup open at 170, 167, and 185 ms for 0.12.23, 0.12.24, and 0.12.25. Warm p95 measured 41, 41, and 42 ms. Neither comparison crossed the review thresholds for the popup or synthetic tab workloads. The browser fixtures separately verify the service-tier control at 320 CSS pixels, reload persistence, and isolation from Page Scripts.

@@ -350,12 +350,22 @@ async function select(page, name, value) {
       `chrome-extension://${new URL(worker.url()).host}/options.html#AI%20provider`,
     );
     const prefs = options.getByRole("region", { name: "AI provider settings" });
+    await options.evaluate(() =>
+      chrome.storage.local.set({
+        "mods.assistant.serviceTier.personal": "priority",
+      }),
+    );
     const ai = scripts.locator(".script-ai");
     const aiResults = ai.getByRole("region", { name: "AI Search results" });
     async function exerciseAi(url, api) {
       let toolTurns = 0;
       await context.route(url, async (route) => {
         const payload = route.request().postDataJSON();
+        assert.notEqual(
+          payload.service_tier,
+          "priority",
+          "Page Scripts must ignore the assistant service tier override",
+        );
         const turn = toolTurns++;
         const final = api === "responses" && turn === 3;
         const format =

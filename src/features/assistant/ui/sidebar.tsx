@@ -46,6 +46,7 @@ import {
 import {
   chatStore,
   withConversation,
+  type AssistantServiceTier,
   type Chat,
 } from "../adapters/conversations";
 import {
@@ -76,6 +77,7 @@ function Assistant({ windowId }: { windowId: number }) {
   const [profile, setProfile] = useState<AiProviderProfile>();
   const [store, setStore] = useState<Store>();
   const [mode, setMode] = useState<ScopeMode>("tab");
+  const [tier, setTier] = useState<AssistantServiceTier>("inherit");
   const [tab, setTab] = useState<chrome.tabs.Tab>();
   const [chats, setChats] = useState<Chat[]>([]);
   const [selected, setSelected] = useState<Chat>();
@@ -119,8 +121,8 @@ function Assistant({ windowId }: { windowId: number }) {
       try {
         const next = await readAiProviderProfile();
         const index = await chatStore(next);
-        const [scope, history, allowed] = await Promise.all([
-          index.mode(),
+        const [preferences, history, allowed] = await Promise.all([
+          index.preferences(),
           index.list(),
           hasAccess({
             origins: [aiProviderOrigin(assistantBase(next.settings))],
@@ -148,7 +150,8 @@ function Assistant({ windowId }: { windowId: number }) {
         providerSnapshot.current = snapshot;
         setProfile(next);
         setStore(index);
-        setMode(scope);
+        setMode(preferences.mode);
+        setTier(preferences.tier);
         setChats(history);
         setProviderAccess(allowed);
       } catch (failure) {
@@ -192,6 +195,8 @@ function Assistant({ windowId }: { windowId: number }) {
     };
     // Tab/permission listeners live with this panel instance.
   }, [windowId]);
+
+  useEffect(() => store?.watchServiceTier(setTier), [store]);
 
   const site = URL.parse(tab?.url ?? "")?.hostname;
   const fallback = siteGrant(tab?.url);
@@ -367,6 +372,7 @@ function Assistant({ windowId }: { windowId: number }) {
             },
             signal,
             restored,
+            tier === "inherit" ? profile.settings.tier : tier,
           );
           signal.throwIfAborted();
           setInfo(
@@ -704,6 +710,23 @@ function Assistant({ windowId }: { windowId: number }) {
             options={[
               ["tab", "This tab"],
               ["all", "All tabs"],
+            ]}
+          />
+          <Select
+            aria-label="Assistant service tier"
+            value={tier}
+            onValueChange={(value) => {
+              if (!store || running) return;
+              void store.saveServiceTier(value).catch((failure: unknown) => {
+                setError(problem(failure));
+              });
+            }}
+            disabled={!store || running}
+            options={[
+              ["inherit", "Provider tier"],
+              ["default", "Standard"],
+              ["flex", "Flex"],
+              ["priority", "Priority"],
             ]}
           />
           <button

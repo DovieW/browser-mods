@@ -12,6 +12,13 @@ const chat = z.object({
   updated: z.number(),
 });
 export type Chat = z.infer<typeof chat>;
+const serviceTier = z.enum(["inherit", "default", "flex", "priority"]);
+export type AssistantServiceTier = z.infer<typeof serviceTier>;
+
+function readServiceTier(value: unknown): AssistantServiceTier {
+  const parsed = serviceTier.safeParse(value);
+  return parsed.success ? parsed.data : "inherit";
+}
 
 export async function chatStore(profile: AiProviderProfile) {
   const provider = await sha256(
@@ -23,6 +30,7 @@ export async function chatStore(profile: AiProviderProfile) {
   );
   const indexKey = "mods.assistant.chats." + provider;
   const modeKey = "mods.assistant.mode." + profile.id;
+  const tierKey = "mods.assistant.serviceTier." + profile.id;
   const compatibilityKey = "mods.assistant.provider." + provider;
   async function list() {
     const raw: unknown = (await chrome.storage.local.get(indexKey))[indexKey];
@@ -55,13 +63,31 @@ export async function chatStore(profile: AiProviderProfile) {
     },
     rememberCompatibility: (fingerprint: string) =>
       chrome.storage.session.set({ [compatibilityKey]: fingerprint }),
-    async mode(): Promise<ScopeMode> {
-      return (await chrome.storage.local.get(modeKey))[modeKey] === "all"
-        ? "all"
-        : "tab";
+    async preferences(): Promise<{
+      mode: ScopeMode;
+      tier: AssistantServiceTier;
+    }> {
+      const values = await chrome.storage.local.get([modeKey, tierKey]);
+      return {
+        mode: values[modeKey] === "all" ? "all" : "tab",
+        tier: readServiceTier(values[tierKey]),
+      };
     },
     saveMode: (mode: ScopeMode) =>
       chrome.storage.local.set({ [modeKey]: mode }),
+    async saveServiceTier(value: string) {
+      const tier = serviceTier.parse(value);
+      if (tier === "inherit") await chrome.storage.local.remove(tierKey);
+      else await chrome.storage.local.set({ [tierKey]: tier });
+    },
+    watchServiceTier(change: (tier: AssistantServiceTier) => void) {
+      function changed(changes: Record<string, chrome.storage.StorageChange>) {
+        if (tierKey in changes)
+          change(readServiceTier(changes[tierKey]?.newValue));
+      }
+      chrome.storage.local.onChanged.addListener(changed);
+      return () => chrome.storage.local.onChanged.removeListener(changed);
+    },
   };
 }
 

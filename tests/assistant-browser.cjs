@@ -55,6 +55,7 @@ async function fixture() {
   const evidence = [];
   const faults = [];
   const gatewayRequests = [];
+  const requestedTiers = [];
   const responseCopies = new Set();
   let number = 0;
   const server = http.createServer(async (req, res) => {
@@ -156,6 +157,7 @@ async function fixture() {
         chat.step = 0;
       }
       const responsive = [];
+      requestedTiers.push({ topic: chat.topic, tier: payload.service_tier });
       if (
         chat.topic?.includes("compatibility test") ||
         chat.topic?.includes("browser_mods_probe")
@@ -380,6 +382,7 @@ async function fixture() {
     faults,
     chats,
     gatewayRequests,
+    requestedTiers,
     responseCopies,
   };
 }
@@ -389,8 +392,15 @@ async function fixture() {
     path.join(os.tmpdir(), "mods-assistant-browser-"),
   );
   const fixtureServer = await fixture();
-  const { base, evidence, faults, chats, gatewayRequests, responseCopies } =
-    fixtureServer;
+  const {
+    base,
+    evidence,
+    faults,
+    chats,
+    gatewayRequests,
+    requestedTiers,
+    responseCopies,
+  } = fixtureServer;
   let browser;
   try {
     const extension = path.join(root, "extension");
@@ -457,6 +467,7 @@ async function fixture() {
           api: "responses",
           base: api + "/v1",
           model: "fixture",
+          tier: "flex",
         },
       });
       await chrome.storage.sync.set({
@@ -622,10 +633,44 @@ async function fixture() {
     await prompt("Compare both windows");
     await waitForText("Total: 31.");
     assert(evidence.length >= 2);
+    assert.deepEqual(
+      new Set(
+        requestedTiers
+          .filter(({ topic }) => topic === "Compare both windows")
+          .map(({ tier }) => tier),
+      ),
+      new Set(["flex"]),
+    );
     await screenshot("assistant-conversation", 420);
+    await click("Assistant service tier");
+    await click("Priority");
+    const tierLabel = () =>
+      evaluate(
+        `document.querySelector('[aria-label="Assistant service tier"]')?.textContent?.trim()`,
+      );
+    await until(
+      async () => (await tierLabel()) === "Priority",
+      "Sidebar did not save Priority",
+    );
     await prompt("Compare both windows directly");
     await waitForText("0 programmatic");
     assert(evidence.length >= 4, "Both routes should read both tables");
+    assert.deepEqual(
+      new Set(
+        requestedTiers
+          .filter(({ topic }) => topic === "Compare both windows directly")
+          .map(({ tier }) => tier),
+      ),
+      new Set(["priority"]),
+    );
+    assert.equal(
+      await worker.evaluate(async () => {
+        const key = "mods.scriptExplanations.v1";
+        return (await chrome.storage.local.get(key))[key].tier;
+      }),
+      "flex",
+      "The shared AI provider setting must stay unchanged",
+    );
 
     await prompt("Apply my settings");
     await waitForText("Review proposed actions");
@@ -641,6 +686,10 @@ async function fixture() {
     await screenshot("assistant-approval-narrow", 320);
     await send("Page.reload");
     await waitForText("All regular Chrome windows");
+    await until(
+      async () => (await tierLabel()) === "Priority",
+      "Priority did not survive sidebar reload",
+    );
     await click("Chat history");
     await click("Compare both windows");
     await click("Resume pending review");
@@ -757,10 +806,21 @@ async function fixture() {
     }
     await options.close();
     await waitForText("What are you working on?");
+    await click("Assistant service tier");
+    await click("Provider tier");
+    await until(
+      async () => (await tierLabel()) === "Provider tier",
+      "Sidebar did not restore the provider tier",
+    );
+    const beforeProviderRun = requestedTiers.length;
     await prompt("Compare both windows");
     await waitForText("Total: 31.");
     const gatewayChat = [...chats.keys()][0];
     assert(gatewayChat);
+    assert.deepEqual(
+      new Set(requestedTiers.slice(beforeProviderRun).map(({ tier }) => tier)),
+      new Set(["flex"]),
+    );
     const gateway = "/conversation-gateway/v1";
     assert(
       gatewayRequests.some(({ path }) => path === gateway + "/conversations"),
