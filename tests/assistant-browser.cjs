@@ -144,6 +144,32 @@ async function fixture() {
       const parts = [];
       for await (const chunk of req) parts.push(chunk);
       const payload = JSON.parse(Buffer.concat(parts).toString());
+      if (
+        process.env.BROWSER_MODS_TOOL_REPORT &&
+        payload.tools?.some((entry) => entry.name === "page_reload_with_rules")
+      ) {
+        const words = (text) =>
+          (text.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) ?? []).length;
+        const tools = payload.tools;
+        const functions = tools.filter((entry) => entry.type === "function");
+        const report = {
+          tools: tools.length,
+          functionTools: functions.length,
+          descriptionWords: tools.reduce(
+            (count, tool) => count + words(tool.description ?? ""),
+            0,
+          ),
+          definitionWords: tools.reduce((count, tool) => {
+            const { description: _description, ...definition } = tool;
+            return count + words(JSON.stringify(definition));
+          }, 0),
+        };
+        await fs.writeFile(
+          process.env.BROWSER_MODS_TOOL_REPORT +
+            (tools.length > functions.length ? ".hosted.json" : ".direct.json"),
+          JSON.stringify(report, null, 2) + "\n",
+        );
+      }
       const chat =
         chats.get(payload.conversation) ??
         (!payload.conversation && compatibility.unavailable
@@ -362,6 +388,7 @@ async function fixture() {
               ref: found.data.hits[0].sourceRef,
               scope: "page",
               text: 'document.documentElement.dataset.inlineRan = "yes";',
+              reloadOnly: false,
             }),
           );
         } else {
@@ -372,6 +399,79 @@ async function fixture() {
           assert.equal(result.data.debuggerReady, true);
           assert(!JSON.stringify(result).includes("fixtureSecretOnly"));
           responsive.push(message("remove", "Inline script rule saved."));
+        }
+      } else if (chat.topic === "Create a disabled fixture rewrite") {
+        if (chat.step === 0) {
+          responsive.push(
+            call("create", "page_change_rewrite_rule", {
+              id: null,
+              operation: "create",
+              edit: {
+                name: "Fixture only",
+                source: `http://localhost:${server.address().port}/north`,
+                scope: "exact",
+                subdomains: null,
+                exceptions: null,
+                text: "fixture only",
+                enabled: false,
+                reloadOnly: true,
+              },
+            }),
+          );
+        } else {
+          const result = JSON.parse(
+            input.find((entry) => entry.call_id === "create").output,
+          );
+          assert.equal(result.ok, true, JSON.stringify(result));
+          assert.equal(result.data.operation, "create");
+          responsive.push(message("create", "Disabled fixture rule saved."));
+        }
+      } else if (chat.topic === "Switch the fixture rewrite to on demand") {
+        if (chat.step === 0)
+          responsive.push(
+            call("list", "page_list_rewrite_rules", { offset: null }),
+          );
+        else if (chat.step === 1) {
+          const result = JSON.parse(
+            input.find((entry) => entry.call_id === "list").output,
+          );
+          const [rule] = result.data.rules;
+          assert.equal(rule.reloadOnly, false);
+          assert.equal(rule.detail, undefined);
+          responsive.push(
+            call("change", "page_change_rewrite_rule", {
+              id: rule.id,
+              operation: "update",
+              edit: {
+                name: null,
+                source: null,
+                scope: null,
+                subdomains: null,
+                exceptions: null,
+                text: null,
+                enabled: null,
+                reloadOnly: true,
+              },
+            }),
+          );
+        } else {
+          const result = JSON.parse(
+            input.find((entry) => entry.call_id === "change").output,
+          );
+          assert.equal(result.ok, true, JSON.stringify(result));
+          responsive.push(message("change", "On-demand mode saved."));
+        }
+      } else if (chat.topic === "Reload the fixture with rules") {
+        if (chat.step === 0)
+          responsive.push(
+            call("reload", "page_reload_with_rules", { tab: "current" }),
+          );
+        else {
+          const result = JSON.parse(
+            input.find((entry) => entry.call_id === "reload").output,
+          );
+          assert.equal(result.ok, true, JSON.stringify(result));
+          responsive.push(message("reload", "Reload with rules requested."));
         }
       } else if (chat.topic === "Check the fixture rewrite") {
         if (chat.step === 0)
@@ -1400,6 +1500,42 @@ async function fixture() {
       await source.locator("html").getAttribute("data-inline-ran"),
       null,
     );
+    await click("New chat");
+    await prompt("Switch the fixture rewrite to on demand");
+    await waitForText("Review proposed actions");
+    await activate("Approve action");
+    await waitForText("On-demand mode saved.");
+    await until(
+      async () => !(await isDebuggerAttached()),
+      "On-demand rule left the debugger attached",
+    );
+    await source.reload();
+    assert.equal(
+      await source.locator("html").getAttribute("data-inline-ran"),
+      "yes",
+    );
+    await prompt("Reload the fixture with rules");
+    await waitForText("Review proposed actions");
+    await Promise.all([source.waitForNavigation(), activate("Approve action")]);
+    await waitForText("Reload with rules requested.");
+    assert.equal(
+      await source.locator("html").getAttribute("data-inline-ran"),
+      null,
+    );
+    await until(
+      async () => !(await isDebuggerAttached()),
+      "Reload with rules left the debugger attached",
+    );
+    await click("New chat");
+    await prompt("Create a disabled fixture rewrite");
+    await waitForText("Review proposed actions");
+    await activate("Approve action");
+    await waitForText("Disabled fixture rule saved.");
+    const created = (await savedRules()).find(
+      (rule) => rule.name === "Fixture only",
+    );
+    assert.equal(created.enabled, false);
+    assert.equal(created.reloadOnly, true);
     const diagnostic = fixtureServer.compatibility;
     diagnostic.unavailable = true;
     await click("New chat");

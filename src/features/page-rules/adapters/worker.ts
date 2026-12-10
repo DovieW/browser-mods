@@ -10,6 +10,8 @@ import { isOptionsSender } from "../../../platform/chrome/options-sender";
 import { isAssistantPanel } from "../../../platform/chrome/side-panel";
 import { cosmeticRule, cosmeticRuleTarget } from "../domain/cosmetic";
 import { registerDocumentRewrite } from "./document-rewrite";
+import { editedRewriteRule, rewriteChange } from "../domain/rewrite-settings";
+import { sha256 } from "../../../platform/crypto/sha256";
 import * as z from "zod/mini";
 import {
   pageNetworkRules,
@@ -257,11 +259,20 @@ export function registerPageRules() {
       source: z.string().check(z.minLength(1), z.maxLength(262144)),
       scriptSource: z.string().check(z.minLength(1), z.maxLength(262144)),
       scope: z.literal(["page", "site"]),
+      reloadOnly: z.optional(z.boolean()),
     });
     const parsed = schema.safeParse(request);
     if (!parsed.success) throw Error("Invalid document rewrite target.");
-    const { tabId, documentId, address, profile, source, scriptSource, scope } =
-      parsed.data;
+    const {
+      tabId,
+      documentId,
+      address,
+      profile,
+      source,
+      scriptSource,
+      scope,
+      reloadOnly,
+    } = parsed.data;
     const position = scriptSource.indexOf(source);
     if (position < 0 || scriptSource.indexOf(source, position + 1) >= 0)
       throw Error("The selected text must occur once in the script.");
@@ -277,6 +288,7 @@ export function registerPageRules() {
       subdomains: false,
       exceptions: [],
       enabled: true,
+      ...(reloadOnly ? { reloadOnly: true } : {}),
     });
     if (!rule) throw Error("The script cannot be saved as a rule.");
     return queue(async () => {
@@ -317,6 +329,7 @@ export function registerPageRules() {
           entry.scope === rule.scope &&
           entry.source === rule.source &&
           entry.detail === rule.detail &&
+          entry.reloadOnly === rule.reloadOnly &&
           !entry.exceptions.length,
       );
       if (existing)
@@ -331,6 +344,64 @@ export function registerPageRules() {
         active,
       );
       return { ruleId: saved.id, ...(await documentRewrite.ready(tabId)) };
+    });
+  }
+
+  async function changeAssistantRewrite(
+    raw: unknown,
+    sender: chrome.runtime.MessageSender,
+  ) {
+    if (!(await isAssistantPanel(sender)))
+      throw Error("Open the AI Assistant sidebar.");
+    const { profile, id, version, operation, edit } = rewriteChange.parse(raw);
+    return queue(async () => {
+      const active = (await writeProfileTarget()) ?? "personal";
+      if (profile !== active)
+        throw Error("Settings profile changed during review.");
+      const previous = await readRuleSettings(active);
+      const rules = [...previous.rules];
+      if (operation === "create") {
+        const rule = editedRewriteRule(edit);
+        if (!rule || id || version)
+          throw Error(
+            "Enter a rule name, matching address, scope and exact text.",
+          );
+        if (rules.length >= maxPageRules)
+          throw Error(`You can save up to ${maxPageRules} page rules.`);
+        const ruleId = crypto.randomUUID();
+        await save(
+          previous,
+          [...rules, { ...rule, id: ruleId }],
+          previous.markLinks,
+          active,
+        );
+        return ruleId;
+      }
+      const index = rules.findIndex(
+        (rule) => rule.id === id && rule.action === "remove-document-text",
+      );
+      const before = rules[index];
+      if (
+        !before ||
+        (await sha256(JSON.stringify([index, before]))) !== version
+      )
+        throw Error("The rule changed during review.");
+      if (operation === "update") {
+        const rule = editedRewriteRule(edit, before);
+        if (!rule)
+          throw Error("Check the rule name, address and action fields.");
+        rules[index] = { ...rule, id: before.id };
+      } else {
+        rules.splice(index, 1);
+        if (operation !== "remove")
+          rules.splice(
+            Math.max(0, index + (operation === "move-up" ? -1 : 1)),
+            0,
+            before,
+          );
+      }
+      await save(previous, rules, previous.markLinks, active);
+      return before.id;
     });
   }
   // A worker can restart between writes while the browser stays open.
@@ -370,7 +441,6 @@ export function registerPageRules() {
 
   chrome.runtime.onMessage.addListener((raw: unknown, sender, respond) => {
     if (
-      isOptionsSender(sender) &&
       raw &&
       typeof raw === "object" &&
       "type" in raw &&
@@ -380,24 +450,66 @@ export function registerPageRules() {
       Number.isSafeInteger(raw.tabId) &&
       "address" in raw &&
       typeof raw.address === "string" &&
-      sender.tab?.windowId !== undefined &&
-      !sender.tab.incognito
+      (isOptionsSender(sender) || "windowId" in raw)
     ) {
-      void documentRewrite
-        .reload(raw.tabId, raw.address, sender.tab.windowId)
-        .then(
-          () => {
-            respond({ ok: true });
-          },
-          (error: unknown) => {
-            respond({
-              error:
-                error instanceof Error
-                  ? error.message
-                  : "Could not reload with rules.",
-            });
-          },
-        );
+      const { tabId, address } = raw;
+      const options = isOptionsSender(sender);
+      const windowId = options
+        ? sender.tab?.windowId
+        : "windowId" in raw
+          ? raw.windowId
+          : undefined;
+      void (async () => {
+        if (
+          typeof windowId !== "number" ||
+          !Number.isSafeInteger(windowId) ||
+          (options
+            ? sender.tab?.incognito !== false
+            : !(await isAssistantPanel(sender)))
+        )
+          throw Error("Open Page Scripts or the AI Assistant sidebar.");
+        const documentId =
+          !options && "documentId" in raw && typeof raw.documentId === "string"
+            ? raw.documentId
+            : undefined;
+        if (!options && !documentId)
+          throw Error("The original document is unavailable.");
+        await documentRewrite.reload(tabId, address, windowId, documentId);
+      })().then(
+        () => {
+          respond({ ok: true });
+        },
+        (error: unknown) => {
+          respond({
+            error:
+              error instanceof Error
+                ? error.message
+                : "Could not reload with rules.",
+          });
+        },
+      );
+      return true;
+    }
+    if (
+      raw &&
+      typeof raw === "object" &&
+      "type" in raw &&
+      raw.type === "mods.pageRules.assistantChangeRewrite" &&
+      "change" in raw
+    ) {
+      void changeAssistantRewrite(raw.change, sender).then(
+        (id) => {
+          respond({ id });
+        },
+        (error: unknown) => {
+          respond({
+            error:
+              error instanceof Error
+                ? error.message
+                : "Could not update the rewrite rule.",
+          });
+        },
+      );
       return true;
     }
     if (

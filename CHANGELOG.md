@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.38
+
+- Manage document rewrite rules from the AI Assistant, including on-demand mode, ordering, and reloading the tab with rules.
+
 ## 0.12.37
 
 - Set a document rewrite rule to run only when you choose **Reload with rules** in Page Scripts. Browser Mods detaches the debugger after handling the response unless an automatic rewrite rule still needs it.

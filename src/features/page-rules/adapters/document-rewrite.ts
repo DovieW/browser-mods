@@ -145,7 +145,12 @@ export function registerDocumentRewrite() {
     });
   }
 
-  async function reload(tabId: number, address: string, windowId: number) {
+  async function reload(
+    tabId: number,
+    address: string,
+    windowId: number,
+    documentId?: string,
+  ) {
     await refresh();
     return serialize(tabId, async () => {
       const url = httpUrl(address);
@@ -203,6 +208,17 @@ export function registerDocumentRewrite() {
           current.windowId !== windowId
         )
           throw Error("The original tab changed before reload.");
+        if (documentId) {
+          const [frame] = await chrome.scripting
+            .executeScript({
+              target: { tabId, documentIds: [documentId] },
+              func: (expected: string) => location.href === expected,
+              args: [address],
+            })
+            .catch(() => []);
+          if (frame?.frameId !== 0 || frame.result !== true)
+            throw Error("The original document changed before reload.");
+        }
         await chrome.debugger.sendCommand({ tabId }, "Page.reload", {
           ignoreCache: true,
           loaderId,

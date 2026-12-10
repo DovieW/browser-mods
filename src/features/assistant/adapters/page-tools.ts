@@ -1,11 +1,21 @@
 import { z } from "zod";
-import { readEditingProfile } from "../../../platform/storage/settings-profiles";
+import {
+  readEditingProfile,
+  writeProfileTarget,
+} from "../../../platform/storage/settings-profiles";
+import { sha256 } from "../../../platform/crypto/sha256";
 import {
   cosmeticCandidates,
   cosmeticRule,
   saveCosmeticPageRule,
   saveDocumentRewrite,
   documentRewriteStatus,
+  changeRewriteRule,
+  readRewriteRules,
+  readRewriteRule,
+  reloadWithRewriteRules,
+  rewriteEdit,
+  editedRewriteRule,
 } from "../../page-rules/public";
 import { fail, reference, succeed, type Tools } from "../domain/tools";
 import { collectPageDiagnostics, runDevToolsCommand } from "./page-debugger";
@@ -218,10 +228,11 @@ export function addPageTools(
       ...element,
       scope: z.enum(["page", "site"]),
       text: z.string().min(1).max(262144).nullable(),
+      reloadOnly: z.boolean(),
     }),
     description:
-      "Save a Page rule that removes source from a selected inline script in matching HTML responses before execution. First find a sourceRef with page_find_inline_scripts or page_scripts. Set text to an exact unique fragment to remove part of the script, or null to remove its entire source. Choose page for this URL path or site for this hostname. The matching text is stored locally. The rule requires an attached Chrome debugger and a reload; scripts inserted after the response or changed source may not match. Review shows the scope and fingerprint.",
-    async run({ tab, ref, scope: ruleScope, text }) {
+      "Save a Page rule that removes source from a selected inline script in matching HTML responses before execution. Get a sourceRef with page_find_inline_scripts or page_scripts. Set text to an exact unique fragment or null for the whole script. Choose page for this URL path or site for this hostname. Set reloadOnly=true for Reload with rules, or false for automatic attachment. The matching text is stored locally. Scripts inserted after the response or changed source may not match.",
+    async run({ tab, ref, scope: ruleScope, text, reloadOnly }) {
       const target = await scope.resolve(tab, true);
       const address = target.url;
       if (!address) return fail("This tab’s page is unavailable.");
@@ -235,15 +246,10 @@ export function addPageTools(
         return fail(
           "Choose exact text that occurs once in the selected script.",
         );
-      const bytes = new TextEncoder().encode(source);
-      const hash = [
-        ...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
-      ]
-        .map((byte) => byte.toString(16).padStart(2, "0"))
-        .join("");
+      const hash = await sha256(source);
       const documentId = documents.get(target.id);
       if (!documentId) return fail("The page document is unavailable.");
-      const profile = await readEditingProfile();
+      const profile = (await writeProfileTarget()) ?? "personal";
       const url = new URL(address);
       const where =
         ruleScope === "site" ? url.hostname : url.origin + url.pathname;
@@ -253,12 +259,13 @@ export function addPageTools(
           throw Error("The script changed during review. Find it again.");
       };
       return {
-        preview: `Save a rule for ${where} that removes ${source.length} characters of inline script with SHA-256 ${hash}. The matching text will be stored locally. Chrome will attach its debugger. Reload the tab to apply.`,
+        preview: `Save a rule for ${where} that removes ${source.length} characters of inline script with SHA-256 ${hash}. ${reloadOnly ? "It will run only on Reload with rules." : "Chrome will attach its debugger automatically."}`,
         version: JSON.stringify([
           documentId,
-          profile?.id ?? "personal",
+          profile,
           hash,
           ruleScope,
+          reloadOnly,
         ]),
         check,
         async apply() {
@@ -270,16 +277,133 @@ export function addPageTools(
             source,
             scriptSource: original,
             scope: ruleScope,
-            profile: profile?.id ?? "personal",
+            reloadOnly,
+            profile,
           });
           return {
             ruleId: result.ruleId,
             page: where,
             debuggerReady: result.ready,
+            reloadOnly,
             ...(result.error ? { error: result.error } : {}),
             reloadToApply: true,
             note: "The rule applies only when this exact source occurs once in the HTML response.",
           };
+        },
+      };
+    },
+  });
+  tools.add({
+    group,
+    name: "page_list_rewrite_rules",
+    access: "read",
+    schema: z.strictObject({ offset }),
+    description:
+      "List saved document rewrite rules for the current profile, including rule IDs, enabled state, scope, exceptions, order and on-demand mode. Saved source text stays local. Start at offset null and follow next.",
+    async run({ offset }) {
+      const profile = (await writeProfileTarget()) ?? "personal";
+      const rules = await readRewriteRules(profile);
+      const start = offset ?? 0;
+      return succeed({
+        rules: rules.slice(start, start + 8).map((rule) => ({
+          ...rule,
+          source:
+            rule.scope === "domain" ? rule.source : publicUrl(rule.source),
+          hasQuery: rule.scope === "exact" && rule.source.includes("?"),
+        })),
+        next: start + 8 < rules.length ? start + 8 : null,
+      });
+    },
+  });
+  tools.add({
+    group,
+    name: "page_change_rewrite_rule",
+    access: "review",
+    schema: z.strictObject({
+      id: z.uuid().nullable(),
+      operation: z.enum(["create", "update", "remove", "move-up", "move-down"]),
+      edit: rewriteEdit,
+    }),
+    description:
+      "Create, edit, enable, disable, reorder, or remove a document rewrite rule after approval. For create, set id=null and supply name, source, scope, and exact text. For existing rules, get the ID with page_list_rewrite_rules. Pass null for unchanged or unused fields. Set reloadOnly=true for on demand or false for automatic mode.",
+    async run({ id, operation, edit }) {
+      const profile = (await writeProfileTarget()) ?? "personal";
+      const before = id ? await readRewriteRule(profile, id) : undefined;
+      if (operation === "create" ? id !== null : !before)
+        return fail(
+          "Find the rule in the current profile with page_list_rewrite_rules.",
+        );
+      const { text, ...settings } = edit;
+      const created =
+        operation === "create" ? editedRewriteRule(edit) : undefined;
+      if (operation === "create" && !created)
+        return fail(
+          "Enter a rule name, matching address, scope and exact text.",
+        );
+      const fields = Object.fromEntries(
+        Object.entries(settings).filter(([, value]) => value !== null),
+      );
+      if (operation === "update" && !text && !Object.keys(fields).length)
+        return fail("Specify at least one setting to change.");
+      const changes =
+        operation === "update" || operation === "create"
+          ? JSON.stringify({
+              ...fields,
+              ...(text
+                ? {
+                    textCharacters: text.length,
+                    textSha256: await sha256(text),
+                  }
+                : {}),
+            })
+          : "";
+      return {
+        preview:
+          `${operation} rewrite rule “${before?.name ?? created?.name}” on ${before?.source ?? created?.source}. ${changes}`.trim(),
+        version: before?.version ?? profile,
+        async check() {
+          const current = id ? await readRewriteRule(profile, id) : undefined;
+          if (profile !== ((await writeProfileTarget()) ?? "personal"))
+            throw Error("Settings profile changed during review.");
+          if (current?.version !== before?.version)
+            throw Error("The rule changed during review.");
+        },
+        async apply() {
+          const ruleId = await changeRewriteRule({
+            profile,
+            id,
+            version: before?.version ?? null,
+            operation,
+            edit,
+          });
+          return { id: ruleId, operation };
+        },
+      };
+    },
+  });
+  tools.add({
+    group,
+    name: "page_reload_with_rules",
+    access: "review",
+    schema: z.strictObject(target),
+    description:
+      "After approval, reload the chosen tab with its enabled document rewrite rules, including on-demand rules. Chrome shows its debugger notice during interception. Reload can discard unsaved page state. Check the result afterward with page_document_rewrite_status.",
+    async run({ tab }) {
+      const { id, url, windowId } = await scope.resolve(tab, true);
+      if (!url) return fail("This tab’s page is unavailable.");
+      await invoke(tab, "identity");
+      const documentId = documents.get(id);
+      if (!documentId) return fail("The page document is unavailable.");
+      return {
+        preview: `Reload ${publicUrl(url) ?? "this tab"} with document rewrite rules. Reloading can discard unsaved page state.`,
+        version: documentId,
+        async check() {
+          await invoke(tab, "identity");
+        },
+        async apply() {
+          signal.throwIfAborted();
+          await reloadWithRewriteRules(id, url, windowId, documentId);
+          return { reloadRequested: true };
         },
       };
     },

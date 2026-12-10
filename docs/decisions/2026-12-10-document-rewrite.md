@@ -1,5 +1,13 @@
 # Document rewrite rules
 
+The Assistant can create, list, edit, enable, disable, reorder, and remove
+document rewrite rules in the current settings profile. Its existing review
+flow shows the affected rule and proposed changes. The worker checks rule
+identity, version, and profile before changing storage. Reload with rules
+checks the original document again before reloading. The inspection and
+management tools are in the same catalog sent to the model and shown under
+Tools in the sidebar. The changes add no permissions, observers, or polling.
+
 Choose **Only when I reload with rules** in the Page Rules editor to use a
 temporary debugger session. From **Page Scripts** for the target tab, choose
 **Reload with rules**. Browser Mods attaches, reloads the same document, and
