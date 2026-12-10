@@ -1,0 +1,614 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { actionPopup } = require("./action-popup.cjs");
+
+async function until(attempt, label) {
+  const end = Date.now() + 12000;
+  let result;
+  do {
+    result = await attempt();
+    if (result) return result;
+    await new Promise((resolve) => setTimeout(resolve, 75));
+  } while (Date.now() < end);
+  throw Error(label);
+}
+
+const call = (id, name, args, program = false) => ({
+  id: "fc_" + id,
+  type: "function_call",
+  call_id: id,
+  status: "completed",
+  name,
+  arguments: JSON.stringify(args),
+  ...(program
+    ? { caller: { type: "program", caller_id: "prog_fixture" } }
+    : {}),
+});
+const program = {
+  id: "pg_fixture",
+  type: "program",
+  call_id: "prog_fixture",
+  code: "text(await tools.browser_list_tabs({query:null,offset:null}));",
+  fingerprint: "fixture",
+};
+const programOutput = {
+  id: "po_fixture",
+  type: "program_output",
+  call_id: "prog_fixture",
+  status: "completed",
+  result: '{"ok":true}',
+};
+const message = (id, text) => ({
+  id: "msg_" + id,
+  type: "message",
+  role: "assistant",
+  status: "completed",
+  content: [{ type: "output_text", text, annotations: [] }],
+});
+
+async function fixture() {
+  const chats = new Map();
+  const evidence = [];
+  const faults = [];
+  let number = 0;
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, "http://localhost");
+      res.setHeader("Cache-Control", "no-store");
+      const json = (data, status = 200) => {
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(data));
+      };
+      if (!url.pathname.startsWith("/v1/")) {
+        const point = url.pathname === "/south" ? "South" : "North";
+        return res.end(
+          `<!doctype html><title>${point} inventory</title><h1>${point} inventory</h1><table><tr><th>Region</th><th>Units</th></tr><tr><td>${point}</td><td>${point === "South" ? 19 : 12}</td></tr></table>`,
+        );
+      }
+      if (url.pathname === "/v1/conversations" && req.method === "POST") {
+        const id = "conv_" + ++number;
+        chats.set(id, { id, items: [], step: 0 });
+        return json({
+          id,
+          object: "conversation",
+          created_at: 1,
+          metadata: {},
+        });
+      }
+      const [, id, item] =
+        url.pathname.match(
+          /^\/v1\/conversations\/([^/]+)(?:\/items(?:\/([^/]+))?)?$/,
+        ) ?? [];
+      if (id) {
+        const chat = chats.get(id);
+        if (!chat) return json({ error: { message: "Missing chat" } }, 404);
+        if (url.pathname.includes("/items")) {
+          if (req.method === "DELETE") {
+            chat.items = chat.items.filter((entry) => entry.id !== item);
+            return json({ id, object: "conversation" });
+          }
+          const ordered =
+            url.searchParams.get("order") === "desc"
+              ? [...chat.items].reverse()
+              : chat.items;
+          return json({
+            object: "list",
+            data: ordered,
+            first_id: ordered[0]?.id,
+            last_id: ordered.at(-1)?.id,
+            has_more: false,
+          });
+        }
+        assert.equal(chat.items.length, 0);
+        chats.delete(id);
+        return json({ id, object: "conversation.deleted", deleted: true });
+      }
+      assert.equal(url.pathname, "/v1/responses");
+      const parts = [];
+      for await (const chunk of req) parts.push(chunk);
+      const payload = JSON.parse(Buffer.concat(parts).toString());
+      const chat = chats.get(payload.conversation);
+      assert(chat, "Responses must be tied to a conversation");
+      const input =
+        typeof payload.input === "string"
+          ? [{ role: "user", content: payload.input }]
+          : (payload.input ?? []);
+      const user = input.find((entry) => entry.role === "user");
+      if (user) {
+        const prompt =
+          typeof user.content === "string"
+            ? user.content
+            : user.content.map((part) => part.text).join("");
+        chat.items.push({
+          id: "msg_user_" + chat.items.length,
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: prompt }],
+        });
+        chat.topic = prompt;
+        chat.step = 0;
+      }
+      const responsive = [];
+      if (
+        chat.topic?.includes("compatibility test") ||
+        chat.topic?.includes("browser_mods_probe")
+      ) {
+        if (chat.step === 0) {
+          assert(
+            payload.tools.some(
+              (entry) => entry.type === "programmatic_tool_calling",
+            ),
+          );
+          responsive.push(
+            program,
+            call("probe", "browser_mods_probe", {}, true),
+          );
+        } else {
+          const result = input.find((entry) => entry.call_id === "probe");
+          assert.equal(result.caller.caller_id, "prog_fixture");
+          assert.deepEqual(JSON.parse(result.output), { number: 17 });
+          responsive.push(programOutput, message("probe", "17"));
+        }
+      } else if (chat.topic?.startsWith("Compare both windows")) {
+        const hosted = !chat.topic.endsWith("directly");
+        if (chat.step === 0) {
+          assert(
+            payload.tools.some(
+              (entry) => entry.type === "programmatic_tool_calling",
+            ),
+          );
+          assert(
+            payload.tools
+              .find((entry) => entry.name === "page_elements")
+              .allowed_callers.includes("programmatic"),
+          );
+          assert.deepEqual(
+            payload.tools.find((entry) => entry.name === "mods_popup_width")
+              .allowed_callers,
+            ["direct"],
+          );
+          if (hosted) responsive.push(program);
+          responsive.push(
+            call(
+              "tabs",
+              "browser_list_tabs",
+              { query: "inventory", offset: null },
+              hosted,
+            ),
+          );
+        } else if (chat.step === 1) {
+          const result = input.find((entry) => entry.call_id === "tabs");
+          assert.equal(
+            result.caller?.caller_id,
+            hosted ? "prog_fixture" : undefined,
+          );
+          const { items } = JSON.parse(result.output).data;
+          assert.equal(items.length, 2);
+          assert.notEqual(items[0].window, items[1].window);
+          responsive.push(
+            ...items.map((tab, i) =>
+              call(
+                "find" + i,
+                "page_elements",
+                { tab: tab.tab, category: "tables", query: null, offset: null },
+                hosted,
+              ),
+            ),
+          );
+          chat.tabRefs = items.map((item) => item.tab);
+        } else if (chat.step === 2) {
+          responsive.push(
+            ...input
+              .filter((entry) => entry.type === "function_call_output")
+              .map((entry, index) => {
+                const { items } = JSON.parse(entry.output).data;
+                return call(
+                  "read" + index,
+                  "page_table_rows",
+                  {
+                    tab: chat.tabRefs[Number(entry.call_id.slice(-1))],
+                    ref: items[0].ref,
+                    offset: null,
+                  },
+                  hosted,
+                );
+              }),
+          );
+        } else {
+          const found = input
+            .filter((entry) => entry.type === "function_call_output")
+            .flatMap((entry) => JSON.parse(entry.output).data.rows);
+          assert(found.some((row) => row.join(" ") === "South 19"));
+          assert(found.some((row) => row.join(" ") === "North 12"));
+          evidence.push(...found);
+          if (hosted) responsive.push(programOutput);
+          responsive.push(
+            message(
+              "compare",
+              "North has **12** units. South has **19**. Total: 31.",
+            ),
+          );
+        }
+      } else if (
+        chat.topic === "Apply my settings" ||
+        chat.topic === "Decline my settings"
+      ) {
+        if (chat.step === 0)
+          responsive.push(
+            call("width", "mods_popup_width", {
+              width: chat.topic.startsWith("Decline") ? 800 : 400,
+            }),
+            call("speed", "mods_playback_defaults", {
+              speed: 1.75,
+              preferred: null,
+            }),
+          );
+        else {
+          const results = input.filter(
+            (entry) => entry.type === "function_call_output",
+          );
+          assert.equal(results.length, 2);
+          const body = JSON.stringify(results);
+          responsive.push(
+            message(
+              "settings",
+              chat.topic.startsWith("Apply") && body.includes("true")
+                ? "Applied both changes."
+                : "Kept settings as they were.",
+            ),
+          );
+        }
+      } else {
+        responsive.push(message("default", "Ready."));
+      }
+      chat.step++;
+      chat.items.push(
+        ...input
+          .filter((entry) => entry.type === "function_call_output")
+          .map((entry, i) => ({ ...entry, id: "fco_" + chat.step + "_" + i })),
+        ...responsive,
+      );
+      const response = {
+        id: "resp_" + ++number,
+        object: "response",
+        created_at: 1,
+        completed_at: 2,
+        status: "completed",
+        model: "fixture",
+        output: responsive,
+        conversation: { id: chat.id },
+        error: null,
+        incomplete_details: null,
+        usage: {
+          input_tokens: 60,
+          output_tokens: 20,
+          total_tokens: 80,
+          input_tokens_details: { cached_tokens: 0 },
+          output_tokens_details: { reasoning_tokens: 0 },
+        },
+      };
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      const event = (type, data) =>
+        res.write(
+          `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`,
+        );
+      event("response.created", {
+        response: { ...response, status: "in_progress", output: [] },
+      });
+      for (const [index, item] of responsive.entries()) {
+        event("response.output_item.added", { output_index: index, item });
+        event("response.output_item.done", { output_index: index, item });
+      }
+      event("response.completed", { response });
+      res.end();
+    } catch (error) {
+      faults.push(error);
+      res.writeHead(500);
+      res.end("Fixture failed");
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "localhost", resolve));
+  return {
+    server,
+    base: "http://localhost:" + server.address().port,
+    evidence,
+    faults,
+    chats,
+  };
+}
+
+(async () => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "mods-assistant-browser-"),
+  );
+  const fixtureServer = await fixture();
+  const { base, evidence, faults, chats } = fixtureServer;
+  let browser;
+  try {
+    const extension = path.join(root, "extension");
+    await fs.cp(
+      process.env.SHORTCUTS_TEST_EXTENSION || ".output/chrome-mv3",
+      extension,
+      { recursive: true },
+    );
+    const manifestPath = path.join(extension, "manifest.json");
+    const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+    // The test provider and tab fixture share a loopback origin. Chrome's grant
+    // prompt is outside the page DOM in headless Chromium.
+    manifest.host_permissions = [
+      ...(manifest.host_permissions ?? []),
+      "http://*/*",
+      "https://*/*",
+    ];
+    await fs.writeFile(manifestPath, JSON.stringify(manifest));
+    browser = await chromium.launchPersistentContext(
+      path.join(root, "profile"),
+      {
+        channel: "chromium",
+        headless: true,
+        args: [
+          `--disable-extensions-except=${extension}`,
+          `--load-extension=${extension}`,
+        ],
+      },
+    );
+    const worker =
+      browser.serviceWorkers()[0] ??
+      (await browser.waitForEvent("serviceworker"));
+    const origin = "chrome-extension://" + new URL(worker.url()).host;
+    const source = browser.pages()[0] ?? (await browser.newPage());
+    await source.goto(base + "/north");
+    // Opening the sidebar from a direct extension URL must not authorize it.
+    const imposter = await browser.newPage();
+    await imposter.goto(origin + "/assistant.html");
+    await imposter
+      .getByText("Open AI Assistant from the Browser Mods command palette.")
+      .waitFor();
+    await imposter.close();
+    await worker.evaluate(async (api) => {
+      await chrome.storage.local.set({
+        "mods.scriptExplanations.v1": {
+          provider: "custom",
+          api: "responses",
+          base: api + "/v1",
+          model: "fixture",
+        },
+      });
+      await chrome.storage.sync.set({
+        "mods.ui.v1.popupItems": ["open-assistant"],
+      });
+      await chrome.windows.create({ url: api + "/south", focused: false });
+    }, base);
+    await source.bringToFront();
+    await (
+      await actionPopup(source, worker)
+    )("AI Assistant");
+    const cdp = await browser.newCDPSession(source);
+    const target = await until(async () => {
+      const { targetInfos } = await cdp.send("Target.getTargets");
+      return targetInfos.find(
+        (info) => info.url === origin + "/assistant.html",
+      );
+    }, "Assistant panel target missing");
+    const { sessionId } = await cdp.send("Target.attachToTarget", {
+      targetId: target.targetId,
+      flatten: false,
+    });
+    let lastId = 0;
+    const responses = new Map();
+    cdp.on(
+      "Target.receivedMessageFromTarget",
+      ({ sessionId: other, message }) => {
+        if (other !== sessionId) return;
+        const result = JSON.parse(message);
+        const resolve = responses.get(result.id);
+        if (resolve) resolve(result);
+      },
+    );
+    async function send(method, params = {}) {
+      const id = ++lastId;
+      const result = new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(Error("Panel protocol timed out")),
+          5000,
+        );
+        responses.set(id, (response) => {
+          clearTimeout(timer);
+          responses.delete(id);
+          if (response.error) reject(Error(response.error.message));
+          else resolve(response.result);
+        });
+      });
+      await cdp.send("Target.sendMessageToTarget", {
+        sessionId,
+        message: JSON.stringify({ id, method, params }),
+      });
+      return result;
+    }
+    async function evaluate(expression) {
+      const value = await send("Runtime.evaluate", {
+        expression,
+        returnByValue: true,
+        userGesture: true,
+      });
+      if (value.exceptionDetails)
+        throw Error(
+          value.exceptionDetails.exception?.description ??
+            value.exceptionDetails.text,
+        );
+      return value.result.value;
+    }
+    async function waitForText(text) {
+      try {
+        await until(
+          () =>
+            evaluate(
+              `document.body?.innerText.includes(${JSON.stringify(text)})`,
+            ),
+          text,
+        );
+      } catch (error) {
+        if (faults.length) throw faults[0];
+        throw Error(
+          `${error.message}\n${await evaluate("document.body?.innerText")}`,
+        );
+      }
+    }
+    async function click(label) {
+      const selector = `Array.from(document.querySelectorAll('button,[role=option]')).find(e=>!e.disabled&&(e.getAttribute('aria-label')===${JSON.stringify(label)}||e.textContent.trim()===${JSON.stringify(label)}))`;
+      const bounds = await until(
+        () =>
+          evaluate(`(() => {
+          const button = ${selector};
+          if (!button) return null;
+          button.scrollIntoView({ block: "nearest" });
+          return button.getBoundingClientRect().toJSON();
+        })()`),
+        "Missing " + label,
+      );
+      const x = bounds.x + bounds.width / 2;
+      const y = bounds.y + bounds.height / 2;
+      await send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x,
+        y,
+        button: "left",
+        clickCount: 1,
+      });
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x,
+        y,
+        button: "left",
+        clickCount: 1,
+      });
+    }
+    async function prompt(text) {
+      await evaluate(`(() => {
+        const input = document.querySelector("textarea");
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(input,${JSON.stringify(text)});
+        input.dispatchEvent(new InputEvent("input",{bubbles:true}));
+      })()`);
+      await click("Send");
+    }
+    async function screenshot(name, width) {
+      if (!process.env.MODS_ASSISTANT_SCREENSHOTS) return;
+      await fs.mkdir(process.env.MODS_ASSISTANT_SCREENSHOTS, {
+        recursive: true,
+      });
+      if (width)
+        await send("Emulation.setDeviceMetricsOverride", {
+          width,
+          height: 760,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+      const result = await send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: false,
+      });
+      await fs.writeFile(
+        path.join(process.env.MODS_ASSISTANT_SCREENSHOTS, name + ".png"),
+        Buffer.from(result.data, "base64"),
+      );
+    }
+    await waitForText("What are you working on?");
+    // Drive the shadcn Select with its keyboard controls. Denial of the blanket
+    // grant leaves the already permitted fixture origins accessible.
+    await click("Assistant access");
+    await click("All tabs");
+    await waitForText("All regular Chrome windows");
+    await prompt("Compare both windows");
+    await waitForText("Total: 31.");
+    assert(evidence.length >= 2);
+    await screenshot("assistant-conversation", 420);
+    await prompt("Compare both windows directly");
+    await waitForText("0 programmatic");
+    assert(evidence.length >= 4, "Both routes should read both tables");
+
+    await prompt("Apply my settings");
+    await waitForText("Review proposed actions");
+    assert.equal(
+      await worker.evaluate(
+        async () =>
+          (await chrome.storage.sync.get("mods.ui.v1.popupWidth"))[
+            "mods.ui.v1.popupWidth"
+          ],
+      ),
+      undefined,
+    );
+    await screenshot("assistant-approval-narrow", 320);
+    await send("Page.reload");
+    await waitForText("All regular Chrome windows");
+    await click("Chat history");
+    await click("Compare both windows");
+    await click("Resume pending review");
+    await waitForText("Review proposed actions");
+
+    await click("Approve actions");
+    await waitForText("Applied both changes.");
+    assert.equal(
+      await worker.evaluate(
+        async () =>
+          (await chrome.storage.sync.get("mods.ui.v1.popupWidth"))[
+            "mods.ui.v1.popupWidth"
+          ],
+      ),
+      400,
+    );
+    assert.equal(
+      await worker.evaluate(
+        async () =>
+          (await chrome.storage.local.get("mods.playbackSpeed.v1"))[
+            "mods.playbackSpeed.v1"
+          ]?.rate,
+      ),
+      1.75,
+    );
+    await prompt("Decline my settings");
+    await waitForText("Review proposed actions");
+    await click("Decline");
+    await waitForText("Kept settings as they were.");
+    assert.equal(
+      await worker.evaluate(
+        async () =>
+          (await chrome.storage.sync.get("mods.ui.v1.popupWidth"))[
+            "mods.ui.v1.popupWidth"
+          ],
+      ),
+      400,
+    );
+    await click("New chat");
+    await click("Chat history");
+    await click("Compare both windows");
+    await waitForText("Total: 31.");
+    assert.equal(chats.size, 1);
+    await click("Chat history");
+    await click("Delete chat Compare both windows");
+    await click("Approve action");
+    await until(
+      () => chats.size === 0,
+      "Remote conversation was not deleted",
+    ).catch(async (error) => {
+      if (faults.length) throw faults[0];
+      throw Error(
+        `${error.message}\n${await evaluate("document.body?.innerText")}`,
+      );
+    });
+    assert.deepEqual(faults, []);
+    console.log(
+      "Assistant browser check passed: programmatic multi-window table reads, approval, persistence and deletion.",
+    );
+  } finally {
+    await browser?.close();
+    await new Promise((resolve) => fixtureServer.server.close(resolve));
+    await fs.rm(root, { recursive: true, force: true });
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

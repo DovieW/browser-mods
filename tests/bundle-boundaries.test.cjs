@@ -96,7 +96,7 @@ test("the native OpenAI companion stays out of Chrome bundles", async () => {
   }
 });
 
-test("the script explanation SDK is reachable only from Options", async () => {
+test("the script explanation SDK is reachable from Options and Assistant", async () => {
   const { checkBundles } = await import("../scripts/checks/bundles.mjs");
   const chunk = "dist/chunks/explanation.js";
   const outputs = {
@@ -108,5 +108,22 @@ test("the script explanation SDK is reachable only from Options", async () => {
   assert.match(
     checkBundles({ outputs }, {}).join("\n"),
     /dist\/popup\.js.*OpenAI/,
+  );
+});
+
+test("the Agents SDK loads only in the sidebar", async () => {
+  const { checkBundles } = await import("../scripts/checks/bundles.mjs");
+  const chunk = "dist/chunks/agents.js";
+  const outputs = {
+    "dist/assistant.js": { inputs: {}, imports: [chunk] },
+    [chunk]: {
+      inputs: { "node_modules/@openai/agents-core/dist/index.mjs": {} },
+    },
+  };
+  assert.deepEqual(checkBundles({ outputs }, {}), []);
+  outputs["dist/options.js"] = { inputs: {}, imports: [chunk] };
+  assert.match(
+    checkBundles({ outputs }, {}).join("\n"),
+    /dist\/options\.js.*Agents SDK outside the assistant/,
   );
 });

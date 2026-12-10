@@ -4,3 +4,6 @@ export {
   playbackConfig,
   playbackTargets,
 } from "./adapters/target";
+export { readPlaybackSettings } from "./adapters/config";
+export { savePlaybackOptions } from "./adapters/options";
+export { normalizePattern } from "./domain/settings";

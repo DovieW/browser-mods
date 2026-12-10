@@ -1,7 +1,9 @@
+import { isAssistantPanel } from "../../../platform/chrome/side-panel";
 import {
   editorProfile,
   hasProfiles,
   writeSettings,
+  writeProfileTarget,
 } from "../../../platform/storage/settings-profiles";
 import type { TabLoads } from "../../../contracts/tab-load";
 import type { BrowserPort } from "../../../platform/chrome/browser";
@@ -140,6 +142,50 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
     event.addListener(({ origins }) => {
       if (origins?.length) reconcile();
     });
+  chrome.runtime.onMessage.addListener((raw: unknown, sender, send) => {
+    if (
+      !raw ||
+      typeof raw !== "object" ||
+      !("type" in raw) ||
+      raw.type !== "mods.assistant.urlTitleRule" ||
+      !("value" in raw) ||
+      !("profile" in raw) ||
+      typeof raw.profile !== "string" ||
+      !("existing" in raw) ||
+      typeof raw.existing !== "string"
+    )
+      return false;
+    const { value, profile, existing } = raw;
+    void (async () => {
+      if (!(await isAssistantPanel(sender)))
+        throw Error("Open AI Assistant in the side panel.");
+      const rule = normaliseRule(value);
+      if (rule?.kind !== "title" || rule.scope !== "domain" || rule.subdomains)
+        throw Error("Enter a title rule for a single domain.");
+      await queue(async () => {
+        const target = (await writeProfileTarget()) ?? "personal";
+        if (
+          target !== profile ||
+          JSON.stringify(await loadUrlRules(profile)) !== existing
+        )
+          throw Error("URL rules changed during review.");
+        await save(null, rule, profile);
+      });
+    })().then(
+      () => {
+        send({ ok: true });
+      },
+      (error: unknown) => {
+        send({
+          error:
+            error instanceof Error
+              ? error.message
+              : "Could not save the title rule.",
+        });
+      },
+    );
+    return true;
+  });
   chrome.runtime.onMessage.addListener((raw: unknown, sender, send) => {
     if (
       !isOptionsSender(sender) ||

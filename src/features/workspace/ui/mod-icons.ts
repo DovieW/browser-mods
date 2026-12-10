@@ -3,6 +3,7 @@ import type { ModIconName } from "../../../ui/mod-icon-names";
 import type { PopupTool } from "../domain/popup-tools";
 
 export const commandIcons: Readonly<Record<CommandId, ModIconName>> = {
+  "open-assistant": "ai-provider",
   "open-palette": "command-palette",
   "open-performance": "performance",
   "profile-current-tab": "performance",

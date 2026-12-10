@@ -1,11 +1,8 @@
 import { httpUrl } from "../../../core/rules/scope";
-import {
-  previewLinkRules,
-  type LinkGesture,
-} from "../../link-rules/public-options";
-import { readPageRulePreview } from "../../page-rules/public-options";
-import { readPinRulePreview } from "../../pin-rules/public-options";
-import { readUrlRulePreview } from "../../url-rules/public-options";
+import { previewLinkRules, type LinkGesture } from "../../link-rules/public";
+import { readPageRulePreview } from "../../page-rules/public";
+import { readPinRulePreview } from "../../pin-rules/public";
+import { readUrlRulePreview } from "../../url-rules/public";
 
 export type RulePreviewInput = {
   address: string;

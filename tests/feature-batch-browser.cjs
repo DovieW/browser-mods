@@ -650,7 +650,7 @@ const { stopWorker } = require("./browser-worker.cjs");
             chrome.runtime.getContexts({ contextTypes: ["SIDE_PANEL"] }),
           )
         ).some(({ documentUrl }) =>
-          documentUrl?.endsWith("/meeting.html?panel=1"),
+          documentUrl?.endsWith("/assistant.html?view=meeting"),
         ),
       "Chrome didn’t open the Meeting notes sidebar.",
     );

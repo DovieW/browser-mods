@@ -39,10 +39,15 @@ export async function readPopupWidth() {
 export async function savePreference<K extends keyof Preferences>(
   key: K,
   value: Preferences[K],
+  edit?: string,
 ): Promise<void> {
-  await writeSettings("sync", {
-    [prefix + key]: parsePreferences({ [key]: value })[key],
-  });
+  await writeSettings(
+    "sync",
+    {
+      [prefix + key]: parsePreferences({ [key]: value })[key],
+    },
+    edit,
+  );
 }
 export async function savePopupLayout(
   items: string[],

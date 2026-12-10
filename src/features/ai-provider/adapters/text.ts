@@ -16,7 +16,7 @@ export function aiProviderOrigin(settings: AiProviderSettings) {
   return `${endpoint.protocol}//${endpoint.hostname}/*`;
 }
 
-async function openProvider(
+export async function providerCredential(
   { id, settings }: AiProviderProfile,
   signal: AbortSignal,
 ) {
@@ -36,6 +36,12 @@ async function openProvider(
     throw Error("Allow access to the configured provider.");
   const key = credential.key;
   signal.throwIfAborted();
+  return key;
+}
+
+async function openProvider(profile: AiProviderProfile, signal: AbortSignal) {
+  const { settings } = profile;
+  const key = await providerCredential(profile, signal);
   const tier = settings.tier === "provider" ? undefined : settings.tier;
   const effort = settings.effort === "provider" ? undefined : settings.effort;
   const responses = {
@@ -172,7 +178,7 @@ export async function requestAiText(
 }
 export { openProvider };
 
-function providerFailure(status: unknown) {
+export function providerFailure(status: unknown) {
   if (status === 401 || status === 403)
     return Error("The provider rejected the API key or model access.");
   if (status === 429)

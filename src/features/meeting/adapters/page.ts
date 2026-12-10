@@ -1,3 +1,4 @@
+import { openModsSidebar } from "../../../platform/chrome/side-panel";
 import { aiPermission } from "../../../platform/chrome/ai-helper";
 
 type MeetingAction =
@@ -11,11 +12,7 @@ export async function openMeetingSidebar() {
   const window = await chrome.windows.getCurrent();
   if (window.id === undefined || window.incognito)
     throw Error("Open Meeting notes in a regular Chrome window.");
-  await chrome.sidePanel.setOptions({
-    path: "meeting.html?panel=1",
-    enabled: true,
-  });
-  await chrome.sidePanel.open({ windowId: window.id });
+  await openModsSidebar(chrome, { windowId: window.id }, "meeting");
 }
 
 export async function meetingAction(action: MeetingAction) {

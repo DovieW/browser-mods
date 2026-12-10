@@ -988,5 +988,11 @@ Script explanations
 Acorn 8.19.0 and Acorn Walk 8.3.5 are MIT-licensed. Copyright and license
 are included in third-party/acorn-LICENSE and third-party/acorn-walk-LICENSE.
 
-OpenAI TypeScript SDK 7.68.0 is Apache 2.0-licensed. The license is
+OpenAI TypeScript SDK 7.72.0 is Apache 2.0-licensed. The license is
 included in third-party/openai-LICENSE.
+
+AI Assistant
+
+OpenAI Agents SDK core and OpenAI Responses provider 0.23.2, MIT License.
+Copyright and licenses are included in third-party/openai-agents-core-LICENSE
+and third-party/openai-agents-openai-LICENSE.

@@ -91,6 +91,7 @@ function App({
     Awaited<ReturnType<WorkspacePort["currentTab"]>>
   >({
     id: undefined,
+    windowId: undefined,
     url: "",
     incognito: false,
   });
@@ -103,7 +104,7 @@ function App({
       : undefined;
   const playlistView = !!playlistSource && showPlaylists && bookmarksEnabled;
   useEffect(() => {
-    if (mode !== "popup" && !(mode === "launcher" && bookmarkScope)) return;
+    if (mode !== "popup" && mode !== "launcher") return;
     let active = true;
     void port
       .currentTab()
@@ -333,9 +334,11 @@ function App({
     description: c.description,
     group: actionSection(id),
     setting:
-      id === "page-scripts"
-        ? "Page rules"
-        : featureRoutes[actionSection(id)][1],
+      id === "open-assistant"
+        ? "AI provider"
+        : id === "page-scripts"
+          ? "Page rules"
+          : featureRoutes[actionSection(id)][1],
     key: keys[id] ?? "",
     stay: [
       "pin-tab",
@@ -348,7 +351,7 @@ function App({
         switchBookmarkScope(id === "save-bookmark" ? "folders" : "bookmarks");
         return;
       }
-      await port.run(id);
+      await port.run(id, current.windowId);
     },
   }));
   const enabled = allActions.filter(
@@ -474,6 +477,7 @@ function App({
         })),
     );
   const aliases: Record<string, string> = {
+    "open-assistant": "chat ask agent openai tools sidebar side panel",
     "page-images": "gallery photos pictures copy images thumbnails clipboard",
     "copy-screenshot": "screenshot capture image clipboard with url",
     "copy-screenshot-plain": "screenshot capture image clipboard plain no url",

@@ -1,0 +1,781 @@
+import { clearCheckpoint, readCheckpoint } from "../adapters/checkpoint";
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Bot,
+  ChevronDown,
+  History,
+  ListFilter,
+  Plus,
+  Settings,
+  Shield,
+  Trash2,
+  X,
+} from "lucide-react";
+import {
+  Popover,
+  PopoverContent,
+  PopoverPortal,
+  PopoverTrigger,
+} from "@radix-ui/react-popover";
+import { Select } from "../../../ui/select";
+import {
+  allowAccess,
+  hasAccess,
+  panelWindow,
+  watchPanel,
+} from "../adapters/panel";
+import {
+  aiProviderOrigin,
+  openConversationProvider,
+  readAiProviderProfile,
+  watchAiProviderProfile,
+  type AiProviderProfile,
+} from "../../ai-provider/public";
+import {
+  activeTab,
+  allSites,
+  siteGrant,
+  type ScopeMode,
+} from "../adapters/scope";
+import {
+  chatStore,
+  withConversation,
+  type Chat,
+} from "../adapters/conversations";
+import {
+  catalog,
+  historyMessages,
+  runTurn,
+  testCompatibility,
+  type Review,
+} from "../adapters/turn";
+import {
+  ChatMessage,
+  Confirmation,
+  MessageScroller,
+  PromptInput,
+  ToolActivity,
+  type Activity,
+  type Message,
+} from "./chat-elements";
+
+const starters = [
+  "Summarize this page",
+  "Find the main links on this page",
+  "Show my playback speed settings",
+];
+type Store = Awaited<ReturnType<typeof chatStore>>;
+
+function Assistant({ windowId }: { windowId: number }) {
+  const [profile, setProfile] = useState<AiProviderProfile>();
+  const [store, setStore] = useState<Store>();
+  const [mode, setMode] = useState<ScopeMode>("tab");
+  const [tab, setTab] = useState<chrome.tabs.Tab>();
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [selected, setSelected] = useState<Chat>();
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [draft, setDraft] = useState("");
+  const [stream, setStream] = useState("");
+  const [activities, setActivities] = useState<Activity[]>([]);
+  const [hosts, setHosts] = useState<string[]>([]);
+  const [pendingReview, setPendingReview] = useState(false);
+  const [reasoning, setReasoning] = useState<string[]>([]);
+  const [review, setReview] = useState<Review | null>(null);
+  const [running, setRunning] = useState(false);
+  const [info, setInfo] = useState("");
+  const [error, setError] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [toolFilter, setToolFilter] = useState("");
+  const [deleteChat, setDeleteChat] = useState<Chat>();
+  const [providerAccess, setProviderAccess] = useState(false);
+  const current = useRef<AbortController | undefined>(undefined);
+  const compatible = useRef("");
+  const profileIdentity = useRef("");
+  const providerSnapshot = useRef("");
+  const [catalogEntries] = useState(() =>
+    catalog(
+      windowId,
+      "tab",
+      undefined,
+      new AbortController().signal,
+      () => {},
+    ).entries(),
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    let generation = 0;
+    async function refresh() {
+      const pass = ++generation;
+      try {
+        const next = await readAiProviderProfile();
+        const index = await chatStore(next);
+        const [scope, history, allowed] = await Promise.all([
+          index.mode(),
+          index.list(),
+          hasAccess({
+            origins: [aiProviderOrigin(next.settings)],
+          }),
+        ]);
+        if (!mounted || pass !== generation) return;
+        const identity = JSON.stringify([
+          next.id,
+          next.settings.base,
+          next.settings.provider,
+        ]);
+        const snapshot = JSON.stringify(next);
+        if (providerSnapshot.current && providerSnapshot.current !== snapshot) {
+          current.current?.abort();
+          compatible.current = "";
+        }
+        if (profileIdentity.current !== identity) {
+          setSelected(undefined);
+          setMessages([]);
+          setStream("");
+          setActivities([]);
+          setHosts([]);
+        }
+        profileIdentity.current = identity;
+        providerSnapshot.current = snapshot;
+        setProfile(next);
+        setStore(index);
+        setMode(scope);
+        setChats(history);
+        setProviderAccess(allowed);
+      } catch (failure) {
+        if (mounted && pass === generation) setError(problem(failure));
+      }
+    }
+    async function updateTab() {
+      const active = await activeTab(windowId);
+      if (mounted) setTab(active);
+    }
+    function stop() {
+      current.current?.abort();
+    }
+    const off = watchAiProviderProfile(() => {
+      void refresh();
+    });
+    function revoke() {
+      stop();
+      void refresh();
+    }
+    function grant() {
+      void refresh();
+    }
+    const stopWatching = watchPanel(
+      windowId,
+      () => {
+        void updateTab();
+      },
+      grant,
+      revoke,
+    );
+    addEventListener("pagehide", stop);
+    void updateTab();
+    void refresh();
+    return () => {
+      mounted = false;
+      stop();
+      off();
+      stopWatching();
+      removeEventListener("pagehide", stop);
+    };
+    // Tab/permission listeners live with this panel instance.
+  }, [windowId]);
+
+  const site = URL.parse(tab?.url ?? "")?.hostname;
+  const fallback = siteGrant(tab?.url);
+  function problem(reason: unknown) {
+    return reason instanceof Error
+      ? reason.message
+      : "AI Assistant couldn’t complete the request.";
+  }
+
+  async function perform(action: (signal: AbortSignal) => Promise<void>) {
+    if (current.current) return;
+    const abort = new AbortController();
+    current.current = abort;
+    setRunning(true);
+    setError("");
+    setInfo("");
+    try {
+      await action(
+        AbortSignal.any([abort.signal, AbortSignal.timeout(600_000)]),
+      );
+    } catch (failure) {
+      if (abort.signal.aborted) setInfo("Stopped");
+      else {
+        setInfo("");
+        setError(problem(failure));
+      }
+    } finally {
+      if (current.current === abort) current.current = undefined;
+      setRunning(false);
+      setReview(null);
+    }
+  }
+
+  function reset() {
+    setPendingReview(false);
+    setReasoning([]);
+    setSelected(undefined);
+    setMessages([]);
+    setActivities([]);
+    setHosts([]);
+    setDraft("");
+    setStream("");
+    setHistoryOpen(false);
+    setError("");
+    setInfo("");
+  }
+
+  function setAccess(value: string) {
+    if (!store || (value !== "tab" && value !== "all") || running) return;
+    const prompt =
+      value === "all" ? allowAccess(allSites) : Promise.resolve(true);
+    setMode(value);
+    void Promise.all([store.saveMode(value), prompt])
+      .then(([, granted]) => {
+        setInfo(
+          granted
+            ? ""
+            : "All tabs is on. Grant access to individual sites as needed.",
+        );
+      })
+      .catch((e: unknown) => {
+        setError(problem(e));
+      });
+  }
+
+  async function ensureCompatibility(
+    provider: Awaited<ReturnType<typeof openConversationProvider>>,
+    force = false,
+  ) {
+    const identity = JSON.stringify(profile);
+    if (
+      !force &&
+      (compatible.current === identity ||
+        (await store?.compatibilityWasChecked(identity)))
+    ) {
+      compatible.current = identity;
+      return;
+    }
+    setInfo("Testing Responses, Conversations, and Programmatic Tool Calling…");
+    await testCompatibility(provider);
+    compatible.current = identity;
+    await store?.rememberCompatibility(identity);
+    setInfo(force ? "Provider supports all required features." : "");
+  }
+
+  function send(resume = false) {
+    const input = resume ? "" : draft.trim();
+    if (
+      (!input && !resume) ||
+      (resume && !selected) ||
+      !profile ||
+      !store ||
+      running
+    )
+      return;
+    void perform(async (signal) => {
+      const startingTab = await activeTab(windowId);
+      const provider = await openConversationProvider(profile, signal);
+      if (!resume) await ensureCompatibility(provider);
+      let chat = selected;
+      if (!chat) {
+        chat = {
+          id: await provider.create(),
+          title: input.slice(0, 100),
+          updated: Date.now(),
+        };
+        await store.update(chat.id, chat);
+        setChats(await store.list());
+        setSelected(chat);
+      }
+      const currentChat = chat;
+      await withConversation(currentChat.id, async () => {
+        const restored = resume
+          ? await readCheckpoint(currentChat.id)
+          : undefined;
+        if (resume && !restored) {
+          setPendingReview(false);
+          throw Error(
+            "That review has expired. Send a new message to continue.",
+          );
+        }
+        setPendingReview(false);
+        setReasoning([]);
+        setDraft("");
+        setStream("");
+        setActivities([]);
+        setHosts([]);
+        const persisted = historyMessages(
+          (await provider.items(currentChat.id, 100)).data.reverse(),
+        );
+        setMessages(
+          resume ? persisted : [...persisted, { role: "user", text: input }],
+        );
+        const tools = catalog(
+          windowId,
+          mode,
+          startingTab,
+          signal,
+          (host) => {
+            setHosts((before) =>
+              before.includes(host) ? before : [...before, host],
+            );
+          },
+          restored,
+        );
+        let pending = "";
+        let frame: number | undefined;
+        try {
+          const result = await runTurn(
+            provider,
+            profile,
+            currentChat.id,
+            input,
+            tools,
+            {
+              text(delta) {
+                pending += delta;
+                frame ??= requestAnimationFrame(() => {
+                  frame = undefined;
+                  setStream(pending);
+                });
+              },
+              activity(event) {
+                setActivities((items) => [
+                  ...items.filter((item) => item.id !== event.id),
+                  event,
+                ]);
+              },
+              review: setReview,
+              reasoning(summary) {
+                setReasoning((before) => [...before, summary]);
+              },
+            },
+            signal,
+            restored,
+          );
+          signal.throwIfAborted();
+          setInfo(
+            result.calls
+              ? `${result.calls} calls · ${result.programCalls} programmatic · ${result.tokens.toLocaleString()} tokens`
+              : "",
+          );
+          setMessages((before) => [
+            ...before,
+            { role: "assistant", text: result.text },
+          ]);
+          const updated = { ...currentChat, updated: Date.now() };
+          await store.update(updated.id, updated);
+          setChats(await store.list());
+          setSelected(updated);
+        } finally {
+          if (frame !== undefined) cancelAnimationFrame(frame);
+          setStream("");
+        }
+      });
+    });
+  }
+
+  function load(chat: Chat) {
+    if (!profile) return;
+    setHistoryOpen(false);
+    void perform(async (signal) => {
+      const provider = await openConversationProvider(profile, signal);
+      const page = await provider.items(chat.id, 100);
+      signal.throwIfAborted();
+      setSelected(chat);
+      const checkpoint = await readCheckpoint(chat.id);
+      setPendingReview(
+        checkpoint?.windowId === windowId &&
+          checkpoint.mode === mode &&
+          checkpoint.fingerprint === JSON.stringify(profile),
+      );
+      setReasoning([]);
+      setMessages(historyMessages(page.data.reverse()));
+      setStream("");
+      setActivities([]);
+      setHosts([]);
+      if (page.more) setInfo("Showing the latest saved messages.");
+    });
+  }
+
+  const activityNode = <ToolActivity items={activities} hosts={hosts} />;
+  const context =
+    mode === "all"
+      ? "All regular Chrome windows"
+      : (site ?? "No web page selected");
+  return (
+    <main className="assistant">
+      <header className="assistant-bar">
+        <span className="assistant-mark">
+          <Bot size={18} />
+        </span>
+        <div className="assistant-heading">
+          <h1>AI Assistant</h1>
+          <span title={context}>{context}</span>
+        </div>
+        <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
+          <PopoverTrigger
+            className="assistant-icon"
+            aria-label="Chat history"
+            title="Chat history"
+            disabled={running}
+          >
+            <History size={16} />
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent
+              align="end"
+              sideOffset={6}
+              className="assistant-popover"
+            >
+              <header>
+                <strong>Chats</strong>
+                <button type="button" onClick={reset}>
+                  <Plus size={14} /> New chat
+                </button>
+              </header>
+              {!chats.length && <p>Your saved chats will appear here.</p>}
+              <ul>
+                {chats.map((chat) => (
+                  <li key={chat.id}>
+                    <button
+                      type="button"
+                      className="history-title"
+                      title={chat.title}
+                      onClick={() => {
+                        load(chat);
+                      }}
+                    >
+                      {chat.title}
+                    </button>
+                    <button
+                      type="button"
+                      className="assistant-icon"
+                      aria-label={"Delete chat " + chat.title}
+                      onClick={() => {
+                        setHistoryOpen(false);
+                        setDeleteChat(chat);
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </PopoverContent>
+          </PopoverPortal>
+        </Popover>
+        <button
+          type="button"
+          className="assistant-icon"
+          aria-label="New chat"
+          title="New chat"
+          disabled={running}
+          onClick={reset}
+        >
+          <Plus size={17} />
+        </button>
+        <a
+          className="assistant-icon"
+          aria-label="AI provider settings"
+          title="AI provider settings"
+          href="options.html#AI%20provider"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <Settings size={16} />
+        </a>
+      </header>
+      {toolsOpen && (
+        <aside className="assistant-tools" aria-label="Available tools">
+          <header>
+            <strong>{catalogEntries.length} tools</strong>
+            <button
+              type="button"
+              className="assistant-icon"
+              aria-label="Close tools"
+              onClick={() => {
+                setToolsOpen(false);
+              }}
+            >
+              <X size={16} />
+            </button>
+          </header>
+          <input
+            type="search"
+            value={toolFilter}
+            onChange={(event) => {
+              setToolFilter(event.currentTarget.value);
+            }}
+            aria-label="Find a tool"
+            placeholder="Find a tool…"
+          />
+          <ul>
+            {catalogEntries
+              .filter((tool) =>
+                (tool.name + " " + tool.group + " " + tool.description)
+                  .toLowerCase()
+                  .includes(toolFilter.toLowerCase()),
+              )
+              .map((tool) => (
+                <li key={tool.name}>
+                  <strong>{tool.name.replaceAll("_", " ")}</strong>
+                  <small>{tool.description}</small>
+                  <span>
+                    {tool.group} ·{" "}
+                    {tool.access === "review"
+                      ? "Needs approval"
+                      : tool.access === "read"
+                        ? "Programmatic"
+                        : "Direct"}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </aside>
+      )}
+      <MessageScroller
+        key={selected?.id ?? "new"}
+        revision={review ?? (stream || messages.length)}
+      >
+        {!messages.length && (
+          <section className="assistant-empty">
+            <h2>What are you working on?</h2>
+            <div>
+              {starters.map((starter) => (
+                <button
+                  key={starter}
+                  disabled={running}
+                  type="button"
+                  onClick={() => {
+                    setDraft(starter);
+                  }}
+                >
+                  {starter}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+        {messages.map((message, index) => (
+          <ChatMessage key={index} message={message} />
+        ))}
+        {stream && (
+          <ChatMessage message={{ role: "assistant", text: stream }} />
+        )}
+        {reasoning.length > 0 && (
+          <details className="assistant-reasoning">
+            <summary>Reasoning summary</summary>
+            <div>{reasoning.join("\n\n")}</div>
+          </details>
+        )}
+        {activityNode}
+        {pendingReview && !running && (
+          <button
+            type="button"
+            onClick={() => {
+              send(true);
+            }}
+          >
+            Resume pending review
+          </button>
+        )}
+        {review && <Confirmation review={review} />}
+        {deleteChat && (
+          <Confirmation
+            review={{
+              changes: [
+                `Delete “${deleteChat.title}” and its saved items from the provider.`,
+              ],
+              decide(decision) {
+                const chat = deleteChat;
+                setDeleteChat(undefined);
+                if (!decision || !profile || !store) return;
+                void perform(async (signal) => {
+                  const provider = await openConversationProvider(
+                    profile,
+                    signal,
+                  );
+                  await withConversation(chat.id, async () => {
+                    await provider.remove(chat.id);
+                    await clearCheckpoint(chat.id);
+                    await store.update(chat.id);
+                  });
+                  setChats(await store.list());
+                  if (selected?.id === chat.id) reset();
+                });
+              },
+            }}
+          />
+        )}
+      </MessageScroller>
+      <footer className="assistant-footer">
+        {error && (
+          <p className="assistant-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="assistant-status" role="status">
+          {info || (running && !review ? "Working…" : "")}
+        </div>
+        <PromptInput
+          draft={draft}
+          onDraft={setDraft}
+          send={() => {
+            send();
+          }}
+          stop={() => {
+            current.current?.abort();
+            if (selected) void clearCheckpoint(selected.id).catch(() => {});
+          }}
+          running={running}
+          disabled={!profile}
+        >
+          <Select
+            aria-label="Assistant access"
+            value={mode}
+            onValueChange={setAccess}
+            disabled={!store || running}
+            options={[
+              ["tab", "This tab"],
+              ["all", "All tabs"],
+            ]}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setToolsOpen((open) => !open);
+            }}
+            aria-pressed={toolsOpen}
+          >
+            <ListFilter size={14} /> Tools
+          </button>
+        </PromptInput>
+        <details className="assistant-access">
+          <summary>
+            <Shield size={13} /> Access & provider <ChevronDown size={13} />
+          </summary>
+          <p>
+            Chats and tool results are saved by{" "}
+            {profile
+              ? new URL(profile.settings.base).hostname
+              : "the configured provider"}
+            . Only requested page content is read.
+          </p>
+          <div>
+            {fallback && (
+              <button
+                type="button"
+                disabled={running}
+                onClick={() => {
+                  void allowAccess(fallback).then(
+                    (granted) => {
+                      setInfo(
+                        granted
+                          ? "Site access granted."
+                          : "Site access declined.",
+                      );
+                    },
+                    (e: unknown) => {
+                      setError(problem(e));
+                    },
+                  );
+                }}
+              >
+                Allow this site
+              </button>
+            )}
+            {profile && !providerAccess && (
+              <button
+                type="button"
+                disabled={running}
+                onClick={() => {
+                  void allowAccess({
+                    origins: [aiProviderOrigin(profile.settings)],
+                  }).catch((e: unknown) => {
+                    setError(problem(e));
+                  });
+                }}
+              >
+                Allow provider
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={!profile || running}
+              onClick={() => {
+                if (profile)
+                  void perform(async (signal) =>
+                    ensureCompatibility(
+                      await openConversationProvider(profile, signal),
+                      true,
+                    ),
+                  );
+              }}
+            >
+              Test compatibility
+            </button>
+          </div>
+        </details>
+      </footer>
+    </main>
+  );
+}
+
+function Sidebar({ windowId }: { windowId: number }) {
+  const initial = new URLSearchParams(location.search).get("view");
+  const [view, setView] = useState(
+    initial === "webmcp" || initial === "meeting" ? initial : "assistant",
+  );
+  return (
+    <>
+      <nav className="mods-side-nav" aria-label="Browser Mods side panel">
+        {(
+          [
+            ["assistant", "Assistant"],
+            ["webmcp", "WebMCP"],
+            ["meeting", "Meeting notes"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={view === id}
+            onClick={() => {
+              setView(id);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      {view === "assistant" ? (
+        <Assistant windowId={windowId} />
+      ) : (
+        <iframe
+          className="mods-side-view"
+          src={view === "webmcp" ? "webmcp-panel.html" : "meeting.html?panel=1"}
+          title={view === "webmcp" ? "WebMCP tools" : "Meeting notes"}
+        />
+      )}
+    </>
+  );
+}
+
+export async function mountAssistant(container: HTMLElement) {
+  const windowId = await panelWindow();
+  if (windowId === undefined) {
+    container.textContent =
+      "Open AI Assistant from the Browser Mods command palette.";
+    return;
+  }
+  createRoot(container).render(<Sidebar windowId={windowId} />);
+}

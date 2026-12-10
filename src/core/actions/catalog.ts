@@ -3,6 +3,10 @@ import { chatgptMarkdownCommands } from "../../contracts/chatgpt-markdown";
 import { COPY_PAGE_MARKDOWN } from "../../contracts/page-markdown";
 
 export const commands = {
+  "open-assistant": {
+    shortcutGroup: "MODS",
+    description: "AI Assistant",
+  },
   "open-palette": {
     shortcutGroup: "MODS",
     description: "Open Browser Mods command palette",

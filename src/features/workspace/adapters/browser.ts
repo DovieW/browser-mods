@@ -1,3 +1,4 @@
+import { openModsSidebar } from "../../../platform/chrome/side-panel";
 import { playbackRuntimeKey } from "../../../contracts/playback-speed";
 import { editorProfile } from "../../../platform/storage/settings-profiles";
 import { allowTabMono } from "../../media/public-ui";
@@ -143,7 +144,22 @@ export function workspaceBrowser() {
       };
     },
     commands: () => readBrowserCommands(chrome.commands),
-    async run(command: string) {
+    async run(command: string, windowId?: number) {
+      if (command === "open-assistant") {
+        const currentWindow =
+          windowId === undefined
+            ? await chrome.windows.getCurrent()
+            : undefined;
+        const target = windowId ?? currentWindow?.id;
+        if (
+          target === undefined ||
+          currentWindow?.incognito ||
+          chrome.extension.inIncognitoContext
+        )
+          throw Error("Open AI Assistant in a regular Chrome window.");
+        await openModsSidebar(chrome, { windowId: target });
+        return;
+      }
       if (command === "toggle-tab-mono" && !(await allowTabMono()))
         throw Error("Tab audio access declined.");
       if (
@@ -190,6 +206,7 @@ export function workspaceBrowser() {
       });
       return {
         id: t?.id,
+        windowId: t?.windowId,
         url: t?.url ?? "",
         incognito: t?.incognito === true,
       };

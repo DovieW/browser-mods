@@ -1,3 +1,6 @@
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -386,6 +389,43 @@ export async function capture(extension, output, label) {
       "New Tab",
       "Narrow",
     );
+
+    if (manifest.side_panel?.default_path === "assistant.html") {
+      console.log("Capturing AI Assistant · conversation and pending review");
+      const images = join(output, "images");
+      await promisify(execFile)(
+        process.execPath,
+        [
+          fileURLToPath(
+            new URL("../../tests/assistant-browser.cjs", import.meta.url),
+          ),
+        ],
+        {
+          env: {
+            ...process.env,
+            SHORTCUTS_TEST_EXTENSION: extension,
+            MODS_ASSISTANT_SCREENSHOTS: images,
+          },
+          timeout: 90_000,
+        },
+      );
+      for (const [id, title, width] of [
+        ["assistant-conversation", "AI Assistant conversation", 420],
+        ["assistant-approval-narrow", "AI Assistant approval", 320],
+      ]) {
+        const screenshot = await readFile(join(images, id + ".png"));
+        cases.push({
+          id,
+          title,
+          width,
+          height: 760,
+          surface: "AI Assistant",
+          variant: width === 320 ? "Narrow" : "Sidebar",
+          terms: ["agent", "programmatic tool calling", "approvals", "chat"],
+          digest: createHash("sha256").update(screenshot).digest("hex"),
+        });
+      }
+    }
 
     if (errors.length)
       throw Error(`Extension page errors:\n${errors.join("\n")}`);

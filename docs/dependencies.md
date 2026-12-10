@@ -109,3 +109,9 @@ adapter uses PulseAudio-compatible utilities on Kubuntu.
   private suffixes. The roughly 277 KB lookup chunk loads in the offscreen
   document on the first copy. The worker and Options startup paths do not load
   the suffix index. [tldts](https://github.com/remusao/tldts)
+
+## AI Assistant
+
+The side panel uses the pinned OpenAI Agents SDK core and Responses provider packages. The SDK handles orchestration, streaming, conversation-backed state, Programmatic Tool Calling and approval interruptions. The regular OpenAI SDK is shared with Options and handles direct Conversations calls. Browser Mods owns permissions and all browser effects. The Agents SDK is loaded lazily in the assistant and the bundle check excludes it from every other entrypoint. SDK trace export is disabled.
+
+The panel adapts the shadcn AI Elements Message, Message Scroller, Prompt Input, Tool and Confirmation patterns to Redact and the shared theme. It uses the existing shadcn Select adaptation and the Radix popover. This keeps the existing renderer, focus behavior, and compact styles. [shadcn AI Elements](https://ui.shadcn.com/docs/ai-elements) · [OpenAI Agents SDK](https://openai.github.io/openai-agents-js/)

@@ -18,15 +18,24 @@ export function checkBundles(metadata, scripts) {
       reachable(imported, visited);
     return visited;
   }
-  const options = new Set(
+  const providerViews = new Set(
     outputs
-      .filter((name) => name.endsWith("/options.js"))
+      .filter((name) => /\/(options|assistant)\.js$/.test(name))
       .flatMap((name) => [...reachable(name)]),
   );
   const other = new Set(
     outputs
       .filter(
-        (name) => !name.includes("/chunks/") && !name.endsWith("/options.js"),
+        (name) =>
+          !name.includes("/chunks/") &&
+          !/\/(options|assistant)\.js$/.test(name),
+      )
+      .flatMap((name) => [...reachable(name)]),
+  );
+  const nonAssistant = new Set(
+    outputs
+      .filter(
+        (name) => !name.includes("/chunks/") && !name.endsWith("/assistant.js"),
       )
       .flatMap((name) => [...reachable(name)]),
   );
@@ -47,10 +56,15 @@ export function checkBundles(metadata, scripts) {
         (file) =>
           file.startsWith("src/native-ai/") ||
           (file.startsWith("node_modules/openai/") &&
-            (!options.has(name) || other.has(name))),
+            (!providerViews.has(name) || other.has(name))),
       )
     )
       errors.push(`${name}: native OpenAI companion code was bundled`);
+    if (
+      nonAssistant.has(name) &&
+      inputs.some((file) => file.startsWith("node_modules/@openai/agents-"))
+    )
+      errors.push(`${name}: Agents SDK outside the assistant`);
     if (
       /\/(popup|launcher)\.js$/.test(name) &&
       inputs.some((file) =>

@@ -1,0 +1,353 @@
+import { z } from "zod";
+import { fail, reference, succeed, type Tools } from "../domain/tools";
+import { runPage } from "./page-runtime";
+import { publicUrl, type Scope } from "./scope";
+
+const group = "Page";
+const target = { tab: reference };
+const element = { ...target, ref: reference };
+const offset = z.number().int().min(0).max(30000).nullable();
+const query = z.string().trim().min(1).max(160).nullable();
+
+export const pageSnapshot = z.object({
+  runId: z.uuid(),
+  documents: z.array(z.tuple([z.number().int(), z.string()])).max(500),
+});
+
+export function addPageTools(
+  tools: Tools,
+  scope: Scope,
+  signal: AbortSignal,
+  record: (site: string) => void,
+  restored?: z.infer<typeof pageSnapshot>,
+) {
+  const runId = restored?.runId ?? crypto.randomUUID();
+  const documents = new Map<number, string>(restored?.documents);
+
+  async function invoke(
+    tabRef: string,
+    operation: string,
+    args: Parameters<typeof runPage>[3] = {},
+  ) {
+    const tab = await scope.resolve(tabRef, true);
+    const url = tab.url;
+    if (!url) throw Error("This tab’s page is unavailable.");
+    const document = documents.get(tab.id);
+    signal.throwIfAborted();
+    const [frame] = await chrome.scripting
+      .executeScript({
+        target: {
+          tabId: tab.id,
+          ...(document ? { documentIds: [document] } : {}),
+        },
+        func: runPage,
+        args: [url, runId, operation, args],
+      })
+      .catch(() => {
+        throw Error(
+          document
+            ? "Page changed or access was revoked."
+            : "Allow site access in the sidebar to inspect this page.",
+        );
+      });
+    signal.throwIfAborted();
+    if (!frame?.documentId || !frame.result)
+      throw Error("Page is unavailable.");
+    if (documents.has(tab.id) && documents.get(tab.id) !== frame.documentId)
+      throw Error("Page changed. Start a new turn.");
+    documents.set(tab.id, frame.documentId);
+    const site = URL.parse(url)?.hostname;
+    if (site) record(site);
+    const result = frame.result;
+    if ("error" in result && typeof result.error === "string")
+      throw Error(result.error);
+    return result;
+  }
+
+  tools.add({
+    group,
+    name: "page_info",
+    access: "read",
+    schema: z.strictObject(target),
+    description:
+      "Get a page’s title and origin. Use tab=current or a browser_list_tabs reference.",
+    run: async ({ tab }) => succeed(await invoke(tab, "identity")),
+  });
+  tools.add({
+    group,
+    name: "page_selection",
+    access: "read",
+    schema: z.strictObject(target),
+    description: "Read selected text on a page.",
+    run: async ({ tab }) => succeed(await invoke(tab, "selection")),
+  });
+  tools.add({
+    group,
+    name: "page_text",
+    access: "read",
+    schema: z.strictObject({ ...target, query, offset }),
+    description:
+      "Read visible text or search it by literal query. Use null for no filter or the first page. Follow next to page results.",
+    run: async (args) =>
+      succeed(
+        await invoke(args.tab, "text", {
+          ...(args.query && { query: args.query }),
+          ...(args.offset !== null && { offset: args.offset }),
+        }),
+      ),
+  });
+  tools.add({
+    group,
+    name: "page_elements",
+    access: "read",
+    schema: z.strictObject({
+      ...target,
+      category: z.enum([
+        "headings",
+        "links",
+        "images",
+        "buttons",
+        "fields",
+        "tables",
+        "options",
+      ]),
+      query,
+      offset,
+    }),
+    description:
+      "List visible elements by category and return references. Use null for no filter or the first page; follow next. Use options for select controls.",
+    run: async (args) =>
+      succeed(
+        await invoke(args.tab, "list", {
+          category: args.category,
+          ...(args.query && { query: args.query }),
+          ...(args.offset !== null && { offset: args.offset }),
+        }),
+      ),
+  });
+  tools.add({
+    group,
+    name: "page_element",
+    access: "read",
+    schema: z.strictObject(element),
+    description:
+      "Inspect a visible element by reference: its label, role, bounds, and relevant metadata.",
+    run: async ({ tab, ref }) => succeed(await invoke(tab, "inspect", { ref })),
+  });
+  tools.add({
+    group,
+    name: "page_table_rows",
+    access: "read",
+    schema: z.strictObject({ ...element, offset }),
+    description:
+      "Read rows and cells of a table element. Follow next to page results.",
+    run: async ({ tab, ref, offset }) =>
+      succeed(await invoke(tab, "table", { ref, offset: offset ?? 0 })),
+  });
+  tools.add({
+    group,
+    name: "page_scroll",
+    access: "routine",
+    schema: z.strictObject({
+      ...target,
+      pixels: z.number().int().min(-4000).max(4000),
+    }),
+    description: "Scroll the page vertically by a signed pixel distance.",
+    run: async ({ tab, pixels }) =>
+      succeed(await invoke(tab, "scroll", { amount: pixels })),
+  });
+  tools.add({
+    group,
+    name: "page_highlight",
+    access: "routine",
+    schema: z.strictObject(element),
+    description: "Scroll an element into view and briefly outline it.",
+    run: async ({ tab, ref }) =>
+      succeed(await invoke(tab, "highlight", { ref })),
+  });
+  tools.add({
+    group,
+    name: "page_clear_highlight",
+    access: "routine",
+    schema: z.strictObject(target),
+    description: "Clear the assistant’s highlight on the page.",
+    run: async ({ tab }) => succeed(await invoke(tab, "clear")),
+  });
+  tools.add({
+    group,
+    name: "page_disclosure",
+    access: "routine",
+    schema: z.strictObject({ ...element, expanded: z.boolean() }),
+    description:
+      "Expand or collapse a native disclosure using its summary element reference.",
+    run: async ({ tab, ref, expanded }) =>
+      succeed(
+        await invoke(tab, "disclosure", {
+          ref,
+          value: expanded ? "open" : "closed",
+        }),
+      ),
+  });
+  tools.add({
+    group,
+    name: "page_option_labels",
+    access: "read",
+    schema: z.strictObject(element),
+    description: "List available labels for a visible select element.",
+    run: async ({ tab, ref }) => succeed(await invoke(tab, "options", { ref })),
+  });
+  // Inputs can trigger site handlers, including autosave, so preview both operations.
+  for (const [name, operation, verb] of [
+    ["page_fill_draft", "field", "Fill"],
+    ["page_select_option", "select", "Select an option in"],
+  ] as const) {
+    tools.add({
+      group,
+      name,
+      access: "review",
+      schema: z.strictObject({ ...element, value: z.string().max(2000) }),
+      description:
+        verb +
+        " a visible field. Preview the value for approval. Use ordinary text only.",
+      async run({ tab, ref, value }) {
+        const before = await invoke(tab, "inspect", { ref });
+        if (!("tag" in before)) return fail("This element has no label.");
+        return {
+          preview: `${verb} “${before.label || before.tag}” with “${value}” on ${tab}.`,
+          async check() {
+            const now = await invoke(tab, "inspect", { ref });
+            if (
+              !("tag" in now) ||
+              now.label !== before.label ||
+              now.tag !== before.tag
+            )
+              throw Error(
+                "Field changed during review. Request a new preview.",
+              );
+          },
+          apply: () => invoke(tab, operation, { ref, value }),
+        };
+      },
+    });
+  }
+  tools.add({
+    group,
+    name: "page_open_link",
+    access: "review",
+    schema: z.strictObject(element),
+    description:
+      "Open the actual destination of a visible HTTP(S) link in a new tab. Review destination before navigating.",
+    async run({ tab, ref }) {
+      const link = await invoke(tab, "activate", { ref });
+      if (!("link" in link) || typeof link.link !== "string")
+        return fail("This element is not a web link.");
+      const href = link.link;
+      const from = await scope.resolve(tab, true);
+      return {
+        preview: "Open " + href + " in a new tab.",
+        async check() {
+          const current = await invoke(tab, "activate", { ref });
+          if (!("link" in current) || current.link !== href)
+            throw Error("Link changed during review.");
+        },
+        async apply() {
+          await chrome.tabs.create({
+            windowId: from.windowId,
+            url: href,
+            active: false,
+          });
+          return { opened: publicUrl(href) };
+        },
+      };
+    },
+  });
+  tools.add({
+    group,
+    name: "page_click_button",
+    access: "review",
+    schema: z.strictObject(element),
+    description:
+      "Press an ordinary non-submit button by reference after review. Use only for a requested visible page operation.",
+    async run({ tab, ref }) {
+      const before = await invoke(tab, "inspect", { ref });
+      if (!("tag" in before) || before.tag !== "button")
+        return fail("Choose a visible button.");
+      return {
+        preview: `Press “${before.label || "unlabeled button"}” on ${tab}.`,
+        async check() {
+          const now = await invoke(tab, "inspect", { ref });
+          if (
+            !("tag" in now) ||
+            now.label !== before.label ||
+            now.tag !== before.tag
+          )
+            throw Error("Button changed during review.");
+        },
+        apply: () => invoke(tab, "click", { ref }),
+      };
+    },
+  });
+  tools.add({
+    group,
+    name: "page_submit_search",
+    access: "review",
+    schema: z.strictObject(element),
+    description:
+      "Submit a simple same-site search form using its visible submit button. Review the exact destination and query first.",
+    async run({ tab, ref }) {
+      const plan = await invoke(tab, "search_preview", { ref });
+      if (!("searchTarget" in plan) || typeof plan.searchTarget !== "string")
+        return fail("This form requires manual submission.");
+      const destination = plan.searchTarget;
+      return {
+        preview: "Submit search to " + destination,
+        async check() {
+          const next = await invoke(tab, "search_preview", { ref });
+          if (!("searchTarget" in next) || next.searchTarget !== destination)
+            throw Error("Search changed during review.");
+        },
+        apply: () => invoke(tab, "search_submit", { ref, value: destination }),
+      };
+    },
+  });
+  tools.add({
+    group: "Media",
+    name: "media_state",
+    access: "read",
+    schema: z.strictObject(target),
+    description:
+      "Inspect the first visible media player’s speed, playback status, time, and reference.",
+    run: async ({ tab }) => succeed(await invoke(tab, "media")),
+  });
+  for (const [name, description, limit] of [
+    ["media_speed", "Set a player’s temporary speed multiplier", [0.25, 4]],
+    ["media_seek", "Seek to an absolute time in seconds", [0, 86400]],
+  ] as const) {
+    tools.add({
+      group: "Media",
+      name,
+      access: "routine",
+      schema: z.strictObject({
+        ...element,
+        amount: z.number().min(limit[0]).max(limit[1]),
+      }),
+      description,
+      run: async ({ tab, ref, amount }) =>
+        succeed(await invoke(tab, name, { ref, amount })),
+    });
+  }
+  for (const [name, description] of [
+    ["media_pause", "Pause a player"],
+    ["media_play", "Resume a player"],
+  ] as const) {
+    tools.add({
+      group: "Media",
+      name,
+      access: "routine",
+      schema: z.strictObject(element),
+      description,
+      run: async ({ tab, ref }) => succeed(await invoke(tab, name, { ref })),
+    });
+  }
+  return () => ({ runId, documents: [...documents] });
+}

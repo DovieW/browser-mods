@@ -227,7 +227,8 @@ async function clickNotice(page, label) {
         chrome.runtime.getContexts({ contextTypes: ["SIDE_PANEL"] }),
       );
       return panels.some(
-        ({ documentUrl }) => documentUrl === origin + "/meeting.html?panel=1",
+        ({ documentUrl }) =>
+          documentUrl === origin + "/assistant.html?view=meeting",
       );
     }, "Chrome did not open the Meeting notes side panel.");
     await meeting.close();
@@ -266,7 +267,7 @@ async function clickNotice(page, label) {
     await waitFor(async () => {
       const { targetInfos } = await toolsPanel.send("Target.getTargets");
       return targetInfos.some(
-        ({ url }) => url === origin + "/webmcp-panel.html",
+        ({ url }) => url === origin + "/assistant.html?view=webmcp",
       );
     }, "Chrome did not open the WebMCP side panel.");
     await webNotice.waitFor({ state: "detached" });

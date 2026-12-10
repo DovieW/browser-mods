@@ -8,3 +8,4 @@ export {
   type AiProviderProfile,
 } from "./adapters/text";
 export { requestAiTools } from "./adapters/tools";
+export { openConversationProvider } from "./adapters/conversations";

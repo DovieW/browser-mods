@@ -141,6 +141,11 @@ export default defineConfig({
           absoluteSrc: resolve("node_modules", library, "LICENSE"),
           relativeDest: "third-party/" + library + "-LICENSE",
         });
+      for (const packageName of ["agents-core", "agents-openai"])
+        files.push({
+          absoluteSrc: resolve("node_modules/@openai", packageName, "LICENSE"),
+          relativeDest: "third-party/openai-" + packageName + "-LICENSE",
+        });
       files.push({
         absoluteSrc: resolve("src/features/workspace/ui/workspace.css"),
         relativeDest: "workspace.css",

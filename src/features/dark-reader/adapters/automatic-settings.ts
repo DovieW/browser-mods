@@ -11,11 +11,8 @@ export const autoDarkExcludedKey = "mods.autoDark.excluded";
 export const autoDarkPermissionKey = "mods.autoDark.permissionRevision";
 const autoDarkOrigins = ["http://*/*", "https://*/*"];
 
-export async function automaticDarkReaderEnabled() {
-  return (
-    (await readSettings("local", autoDarkKey, editorProfile()))[autoDarkKey] ===
-    true
-  );
+export async function automaticDarkReaderEnabled(edit = editorProfile()) {
+  return (await readSettings("local", autoDarkKey, edit))[autoDarkKey] === true;
 }
 
 export async function setAutomaticDarkReader(enabled: boolean) {
@@ -24,7 +21,7 @@ export async function setAutomaticDarkReader(enabled: boolean) {
     !(await chrome.permissions.request({ origins: autoDarkOrigins }))
   )
     throw Error("Allow website access to darken bright pages.");
-  await writeSettings("local", { [autoDarkKey]: enabled });
+  await saveAutomaticDarkSetting(enabled);
 }
 
 export function automaticDarkSite(url: string) {
@@ -81,4 +78,16 @@ export async function removeDarkExclusion(site: string) {
 
 export function isDarkReaderOptions(sender: chrome.runtime.MessageSender) {
   return isOptionsSender(sender) && !sender.tab?.incognito;
+}
+
+export async function saveAutomaticDarkSetting(
+  enabled: boolean,
+  edit?: string,
+) {
+  if (
+    enabled &&
+    !(await chrome.permissions.contains({ origins: autoDarkOrigins }))
+  )
+    throw Error("Allow all-sites access in Browser Mods first.");
+  await writeSettings("local", { [autoDarkKey]: enabled }, edit);
 }

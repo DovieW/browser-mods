@@ -1,0 +1,60 @@
+import { z } from "zod";
+
+export type ToolResult =
+  { ok: true; data: unknown } | { ok: false; error: string };
+export type PreparedChange = {
+  preview: string;
+  version?: string;
+  check: () => Promise<void>;
+  apply: () => Promise<unknown>;
+};
+type ToolContext = { signal: AbortSignal };
+type Tool = {
+  name: string;
+  group: string;
+  description: string;
+  access: "read" | "routine" | "review";
+  schema: z.ZodType;
+  run: (
+    raw: unknown,
+    context: ToolContext,
+  ) => Promise<ToolResult | PreparedChange>;
+};
+
+export const succeed = (data: unknown): ToolResult => ({ ok: true, data });
+export const fail = (error: string): ToolResult => ({ ok: false, error });
+
+export function createTools() {
+  const entries = new Map<string, Tool>();
+  return {
+    add<Schema extends z.ZodType>(config: {
+      name: string;
+      group: string;
+      description: string;
+      access: Tool["access"];
+      schema: Schema;
+      run: (
+        args: z.output<Schema>,
+        context: ToolContext,
+      ) => Promise<ToolResult | PreparedChange>;
+    }) {
+      if (entries.has(config.name)) throw Error("Duplicate assistant tool.");
+      entries.set(config.name, {
+        ...config,
+        async run(raw, context) {
+          context.signal.throwIfAborted();
+          const args = config.schema.safeParse(raw);
+          if (!args.success) return fail("Invalid arguments.");
+          return config.run(args.data, context);
+        },
+      });
+    },
+    entries: () => Array.from(entries.values()),
+    get: (name: string) => entries.get(name),
+  };
+}
+
+export type Tools = ReturnType<typeof createTools>;
+
+export const reference = z.string().min(1).max(64);
+export const noArguments = z.strictObject({});

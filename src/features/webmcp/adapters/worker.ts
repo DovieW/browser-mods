@@ -1,3 +1,4 @@
+import { openModsSidebar } from "../../../platform/chrome/side-panel";
 import {
   isWebmcpMuteKey,
   webmcpMutePrefix,
@@ -41,16 +42,11 @@ export function registerWebmcpPanel() {
       return true;
     }
     if (message.type !== "mods.webmcp.openPanel") return false;
-    // Submit both calls in order while the notice click's gesture is active.
-    const tabId = sender.tab.id;
-    void Promise.all([
-      chrome.sidePanel.setOptions({
-        tabId,
-        path: "webmcp-panel.html",
-        enabled: true,
-      }),
-      chrome.sidePanel.open({ tabId }),
-    ]).then(
+    void openModsSidebar(
+      chrome,
+      { windowId: sender.tab.windowId },
+      "webmcp",
+    ).then(
       () => {
         respond({ ok: true });
       },

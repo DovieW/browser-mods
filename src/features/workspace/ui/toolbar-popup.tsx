@@ -242,7 +242,7 @@ export function ToolbarPopup({
     setBusy(true);
     setError("");
     try {
-      await port.run(id);
+      await port.run(id, source?.incognito ? undefined : source?.windowId);
       if (id !== "pin-tab" && id !== "toggle-collapse-groups") window.close();
     } catch (error) {
       help(error);

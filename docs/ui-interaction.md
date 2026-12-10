@@ -85,3 +85,11 @@ The typed Options catalog supplies sidebar routes and both settings searches. De
 The workspace uses local components and CSS. The in-page preview fixture covers a selection control, bookmark folder picker, and duplicate review using sample data. The fixture is excluded from the extension package.
 
 Packaged tests cover popup curation, live sync, contextual items, expandable Options navigation, keyboard focus, deep links, browser history, maintenance views, and malformed imports. The centered-launcher fixture drives the shipped popup with localhost access in a disposable copy of the package. It checks the handshake, center alignment, Escape, focus restoration, repeat-invocation cleanup and saved-group lifecycle. Existing native maintenance, media, clipboard, and tab operation suites remain regression coverage.
+
+## AI Assistant
+
+Open **AI Assistant** from the command palette. It also appears in Chrome’s shortcut editor and in the toolbar’s **Add an item** picker. The side-panel tabs switch between Assistant, WebMCP, and Meeting notes.
+
+Select **This tab** or **All tabs** in the composer. The selector remembers the last choice on this device per Browser Mods profile. Use **Access & provider** to grant access to the active site, authorize the configured provider, or test compatibility. The sidebar uses the provider in **Maintenance → AI provider** and requires Responses, Conversations, and Programmatic Tool Calling. Your provider stores the selected chat and tool results.
+
+**Tools** opens the searchable catalog. Expand a run’s tool activity to see which operations ran. Review the pending action list before applying saved changes or other consequential actions. **Stop** cancels local execution. A pending review can be reopened from **Chat history** within ten minutes in the same browser session and window. It requires a new confirmation before any changes run.

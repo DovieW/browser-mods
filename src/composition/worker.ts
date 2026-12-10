@@ -1,3 +1,4 @@
+import { openModsSidebar } from "../platform/chrome/side-panel";
 import {
   actOnPlayback,
   playbackConfig,
@@ -180,6 +181,10 @@ export function createWorker(
   }
 
   const handlers: Record<CommandId, CommandHandler> = {
+    "open-assistant": ({ window }) => {
+      if (window.incognito) throw commandError("invalid_target");
+      return openModsSidebar(chrome, { windowId: window.id });
+    },
     "open-palette": () => openPalette(chrome),
     "page-scripts": ({ active }, _granted, source) =>
       openPageScripts(chrome, active, source),
@@ -332,6 +337,13 @@ export function createWorker(
     });
     scope.listen(chrome.commands.onCommand, (browserId, tab) => {
       const command = internalCommandId(browserId);
+      if (command === "open-assistant" && tab) {
+        if (!tab.incognito)
+          void openModsSidebar(chrome, { windowId: tab.windowId }).catch(
+            (error: unknown) => reportError(command, error).catch(() => {}),
+          );
+        return;
+      }
       const capture =
         sourceSensitiveCommands.includes(command) && !tab
           ? captureDiscardSource()

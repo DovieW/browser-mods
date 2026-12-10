@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "version": "0.12.19",
+  "version": "0.12.20",
   "name": "Dovie's Browser Mods",
   "description": "Simple Chrome extension that adds useful shortcuts.",
   "icons": {
@@ -26,7 +26,7 @@
     "default_title": "Dovie's Browser Mods"
   },
   "side_panel": {
-    "default_path": "webmcp-panel.html"
+    "default_path": "assistant.html"
   },
   "background": {
     "service_worker": "background.js"

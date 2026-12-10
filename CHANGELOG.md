@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.20 — 2026-12-09
+
+- Open AI Assistant in the Chrome side panel. Inspect one tab or work across windows with tool activity, batch approvals, and saved conversations.
+
 ## 0.12.19 — 2026-12-09
 
 - View and copy the full source of a script in Page scripts. External scripts also link to the original URL and offer a prefilled domain rule with editable scope.

@@ -21,11 +21,16 @@ export function loadPlaybackOptions() {
 export function savePlaybackOptions(
   settings?: PlaybackSettings,
   rules?: SiteRule[],
+  edit?: string,
 ) {
-  return writeSettings("local", {
-    ...(settings && { [playbackSettingsKey]: settings }),
-    ...(rules && { [playbackRulesKey]: rules }),
-  });
+  return writeSettings(
+    "local",
+    {
+      ...(settings && { [playbackSettingsKey]: settings }),
+      ...(rules && { [playbackRulesKey]: rules }),
+    },
+    edit,
+  );
 }
 
 export function requestPlaybackAccess(rule?: SiteRule) {
