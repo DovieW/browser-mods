@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-## 0.12.24 — 2026-12-09
+## 0.12.24 — 2026-12-10
 
 - AI Assistant uses the attached tab directly for page requests and skips redundant settings discovery when the requested change is clear.
 - Improve how the assistant reports declined approvals, stale targets, and whether a draft was submitted.
+- Save Conversations items so hosted tool calls can continue on OpenAI. Clear the separate response copies once the conversation can continue from its saved items.
 
 ## 0.12.23 — 2026-12-09
 

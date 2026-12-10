@@ -19,7 +19,8 @@ function loadCatalog() {
     buildSync({
       absWorkingDir: repo,
       stdin: {
-        contents: `export { catalog } from './src/features/assistant/adapters/turn.ts';
+        contents: `export { catalog, testCompatibility } from './src/features/assistant/adapters/turn.ts';
+           export { conversationProvider } from './src/features/ai-provider/adapters/conversations.ts';
            export { assistantInstructions } from './src/features/assistant/domain/instructions.ts';`,
         resolveDir: repo,
         sourcefile: "catalog.ts",
@@ -95,4 +96,14 @@ function catalogFor(mode, initial, signal) {
   return loadCatalog().catalog(10, mode, initial, signal, () => {});
 }
 
-module.exports = { instructions, exampleTabs, catalogFor };
+async function testLiveCompatibility(client, settings, signal) {
+  const { testCompatibility, conversationProvider } = loadCatalog();
+  await testCompatibility(conversationProvider(client, settings, signal));
+}
+
+module.exports = {
+  instructions,
+  exampleTabs,
+  catalogFor,
+  testLiveCompatibility,
+};

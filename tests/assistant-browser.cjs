@@ -55,6 +55,7 @@ async function fixture() {
   const evidence = [];
   const faults = [];
   const gatewayRequests = [];
+  const responseCopies = new Set();
   let number = 0;
   const server = http.createServer(async (req, res) => {
     try {
@@ -84,6 +85,17 @@ async function fixture() {
           created_at: 1,
           metadata: {},
         });
+      }
+      if (
+        req.method === "DELETE" &&
+        url.pathname.startsWith("/v1/responses/")
+      ) {
+        const id = url.pathname.split("/").at(-1);
+        assert(
+          responseCopies.delete(id),
+          "Only a created response can be deleted",
+        );
+        return json({ id, object: "response", deleted: true });
       }
       const [, id, item] =
         url.pathname.match(
@@ -119,6 +131,11 @@ async function fixture() {
       const payload = JSON.parse(Buffer.concat(parts).toString());
       const chat = chats.get(payload.conversation);
       assert(chat, "Responses must be tied to a conversation");
+      assert.equal(
+        payload.store,
+        true,
+        "OpenAI saves items to the conversation only for stored responses",
+      );
       const input =
         typeof payload.input === "string"
           ? [{ role: "user", content: payload.input }]
@@ -334,6 +351,7 @@ async function fixture() {
           output_tokens_details: { reasoning_tokens: 0 },
         },
       };
+      responseCopies.add(response.id);
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       const event = (type, data) =>
         res.write(
@@ -362,6 +380,7 @@ async function fixture() {
     faults,
     chats,
     gatewayRequests,
+    responseCopies,
   };
 }
 
@@ -370,7 +389,8 @@ async function fixture() {
     path.join(os.tmpdir(), "mods-assistant-browser-"),
   );
   const fixtureServer = await fixture();
-  const { base, evidence, faults, chats, gatewayRequests } = fixtureServer;
+  const { base, evidence, faults, chats, gatewayRequests, responseCopies } =
+    fixtureServer;
   let browser;
   try {
     const extension = path.join(root, "extension");
@@ -772,6 +792,11 @@ async function fixture() {
       ),
     );
     assert.deepEqual(faults, []);
+    assert.equal(
+      responseCopies.size,
+      0,
+      "Response copies should be deleted while saved chat items remain available",
+    );
     console.log(
       "Assistant browser check passed: programmatic multi-window table reads, approval, command dispatch, activity, persistence and deletion.",
     );

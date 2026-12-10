@@ -34,6 +34,8 @@ The initial live request exposed a schema mismatch in the eval harness. Zod emit
 
 A loopback smoke test exercises the provider adapter and argument grader. Run it with `node evals/assistant/model-smoke.cjs`. [Loopback smoke result](results/0.12.21-model-smoke.json)
 
+The live compatibility probe runs the shipped Conversations and Programmatic Tool Calling check with a synthetic tool that returns 17. It verifies that a hosted program can continue after receiving a tool result, that the provider saved conversation history, and that the probe and its separate response copies were deleted. A live run found that OpenAI omitted the pending tool call and message from the conversation when the assistant sent `store: false`. Using stored responses and deleting the separate response copies preserved the conversation and completed the program. [Live compatibility result](results/0.12.24-live-compatibility.json)
+
 Set `MODS_EVAL_API_KEY` in your environment for this suite. The optional `MODS_EVAL_BASE_URL` and `MODS_EVAL_MODEL` select a Responses gateway and model. This suite makes billable model calls. Use a provider that supports Programmatic Tool Calling.
 
 ```sh
@@ -45,6 +47,7 @@ node evals/assistant/record.cjs /tmp/browser-mods-assistant-model.json \
 PROMPTFOO_DISABLE_TELEMETRY=1 npx --yes promptfoo@0.127.0 eval \
   -c evals/assistant/workflows.promptfooconfig.cjs --no-cache \
   -o /tmp/browser-mods-assistant-workflows.json
+node evals/assistant/live-compatibility.cjs
 ```
 
 Keep raw exports outside the repo. Track the result summaries so later prompt, model, and tool changes have a comparison point. [Promptfoo custom providers](https://www.promptfoo.dev/docs/providers/custom-api/)

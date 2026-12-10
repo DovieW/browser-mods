@@ -1,0 +1,9 @@
+{
+  "model": "gpt-6-luna",
+  "host": "api.openai.com",
+  "passed": true,
+  "durationMs": 7500,
+  "responses": 2,
+  "responseCopiesDeleted": 2,
+  "conversationsDeleted": 1
+}

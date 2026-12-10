@@ -1,5 +1,6 @@
+import type OpenAI from "openai";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses";
-import { assistantBase } from "../domain/settings";
+import { assistantBase, type AiProviderSettings } from "../domain/settings";
 import {
   providerCredential,
   providerFailure,
@@ -34,6 +35,35 @@ export async function openConversationProvider(
       cache: "no-store",
     },
   });
+  return conversationProvider(client, settings, signal);
+}
+
+export function conversationProvider(
+  client: OpenAI,
+  settings: AiProviderSettings,
+  signal: AbortSignal,
+) {
+  const baseURL = assistantBase(settings);
+  const responseCopies = new Set<string>();
+  function rememberResponse(id: unknown) {
+    if (typeof id === "string" && /^[\w-]{1,256}$/.test(id))
+      responseCopies.add(id);
+  }
+  async function clearResponseCopies() {
+    if (!responseCopies.size) return;
+    // Deleting a Response leaves its Conversation items available for history
+    // and continuations. Try cleanup even when the user cancelled the run.
+    const cleanup = AbortSignal.timeout(8000);
+    const ids = [...responseCopies];
+    for (let start = 0; start < ids.length && !cleanup.aborted; start += 4) {
+      await Promise.allSettled(
+        ids.slice(start, start + 4).map(async (id) => {
+          await client.responses.delete(id, { signal: cleanup });
+          responseCopies.delete(id);
+        }),
+      );
+    }
+  }
   function issue(stage: string, error: unknown): never {
     signal.throwIfAborted();
     const status =
@@ -56,6 +86,8 @@ export async function openConversationProvider(
   }
   return {
     client,
+    rememberResponse,
+    clearResponseCopies,
     async create() {
       try {
         const conversation = await client.conversations.create({}, { signal });
@@ -118,7 +150,7 @@ export async function openConversationProvider(
             ...request,
             model: settings.model,
             stream: true,
-            store: false,
+            store: true,
             ...(settings.tier !== "provider"
               ? { service_tier: settings.tier }
               : {}),
@@ -129,18 +161,24 @@ export async function openConversationProvider(
           { signal },
         );
         for await (const event of stream) {
+          if (event.type === "response.created")
+            rememberResponse(event.response.id);
           signal.throwIfAborted();
           if (event.type === "response.output_text.delta") onDelta(event.delta);
           if (
             event.type === "response.completed" ||
             event.type === "response.incomplete" ||
             event.type === "response.failed"
-          )
+          ) {
+            rememberResponse(event.response.id);
             return event.response;
+          }
           if (event.type === "error") break;
         }
       } catch (error) {
         return issue("Responses", error);
+      } finally {
+        await clearResponseCopies();
       }
       throw Error("The response stream ended before the turn completed.");
     },

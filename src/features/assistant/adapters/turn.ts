@@ -343,7 +343,7 @@ export async function runTurn(
   );
   const { settings } = profile;
   const modelSettings = {
-    store: false,
+    store: true,
     maxTokens: 6500,
     reasoning: {
       summary: "auto" as const,
@@ -395,6 +395,15 @@ export async function runTurn(
             toolExecution: { maxFunctionToolConcurrency: 4 },
           });
         for await (const event of result) {
+          if (event.type === "raw_model_stream_event") {
+            if (event.data.type === "response_done")
+              provider.rememberResponse(event.data.response.id);
+            if (event.data.type === "response_started") {
+              const response: unknown = event.data.providerData?.response;
+              if (response && typeof response === "object" && "id" in response)
+                provider.rememberResponse(response.id);
+            }
+          }
           signal.throwIfAborted();
           if (
             event.type === "raw_model_stream_event" &&
@@ -412,6 +421,7 @@ export async function runTurn(
           }
         }
         await result.completed;
+        await provider.clearResponseCopies();
         signal.throwIfAborted();
         if (!result.interruptions.length) {
           const text: unknown = result.finalOutput;
@@ -573,7 +583,10 @@ export async function runTurn(
       "The provider could not finish this run. Review the tool activity for completed actions.",
     );
   } finally {
-    await modelProvider.close();
+    await Promise.allSettled([
+      modelProvider.close(),
+      provider.clearResponseCopies(),
+    ]);
   }
 }
 
@@ -660,6 +673,10 @@ export async function testCompatibility(provider: Provider) {
       "The model did not complete a Programmatic Tool Calling test. Select a model that supports it.",
     );
   } finally {
-    await provider.remove(conversation);
+    try {
+      await provider.remove(conversation);
+    } finally {
+      await provider.clearResponseCopies();
+    }
   }
 }
