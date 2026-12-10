@@ -100,6 +100,12 @@ bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig ..
 
 A `helper-v*` tag matching `Cargo.toml` builds both platform archives and publishes their SHA-256 checksums. The extension keeps its own version and release tags.
 
+## Desktop Mods compatibility
+
+[Desktop Mods](https://github.com/DovieW/desktop-mods) is the successor to this helper. Its opt-in migration switches the executable path in the existing Chrome native-messaging manifest. Browser Mods still uses `com.doview.browser_mods`, the installed extension origin and the same request and response protocol.
+
+Keep the standalone helper installed during the transition. Desktop Mods includes `browser-mods-ai` and uses the existing Browser Mods helper settings locations. Its `browser-host rollback` command restores the original manifest. The current Browser Mods helper release remains available for installations that have yet to migrate.
+
 ## Moving tabs between virtual desktops
 
 Version 0.4.7 adds left and right virtual desktop lookup for Chrome on KDE
