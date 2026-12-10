@@ -13,4 +13,4 @@ export {
   openConversationProvider,
   testCompatibility,
 } from "./adapters/conversations";
-export { assistantBase, efforts } from "./domain/settings";
+export { assistantBase, efforts, tiers } from "./domain/settings";

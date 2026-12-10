@@ -394,6 +394,7 @@ function Assistant({ windowId }: { windowId: number }) {
           ? {
               ...generation,
               model: restored.model ?? profile.settings.model,
+              tier: restored.tier ?? generation.tier,
               effort: restored.effort ?? profile.settings.effort,
             }
           : generation;
@@ -867,7 +868,7 @@ function Assistant({ windowId }: { windowId: number }) {
             aria-label="Assistant model"
             value={model === null ? "task" : "model:" + model}
             onValueChange={(value) => {
-              if (!store || running) return;
+              if (!store) return;
               void store
                 .saveModel(
                   value === "task" ? null : value.slice("model:".length),
@@ -876,7 +877,7 @@ function Assistant({ windowId }: { windowId: number }) {
                   setError(problem(failure));
                 });
             }}
-            disabled={!store || running}
+            disabled={!store}
             options={[
               [
                 "task",
@@ -903,12 +904,12 @@ function Assistant({ windowId }: { windowId: number }) {
             aria-label="Assistant service tier"
             value={tier}
             onValueChange={(value) => {
-              if (!store || running) return;
+              if (!store) return;
               void store.saveServiceTier(value).catch((failure: unknown) => {
                 setError(problem(failure));
               });
             }}
-            disabled={!store || running}
+            disabled={!store}
             options={[
               ["inherit", "Default tier"],
               ["default", "Standard"],
@@ -920,14 +921,14 @@ function Assistant({ windowId }: { windowId: number }) {
             aria-label="Assistant reasoning effort"
             value={effort}
             onValueChange={(value) => {
-              if (!store || running) return;
+              if (!store) return;
               void store
                 .saveReasoningEffort(value)
                 .catch((failure: unknown) => {
                   setError(problem(failure));
                 });
             }}
-            disabled={!store || running}
+            disabled={!store}
             options={[
               ["inherit", "Default effort"],
               ...efforts.map(

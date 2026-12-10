@@ -56,6 +56,8 @@ async function fixture() {
   const faults = [];
   const gatewayRequests = [];
   const requestedTiers = [];
+  const firstReply = Promise.withResolvers();
+  let heldFirstReply = false;
   const responseCopies = new Set();
   const compatibility = {
     unavailable: false,
@@ -480,6 +482,10 @@ async function fixture() {
       event("response.created", {
         response: { ...response, status: "in_progress", output: [] },
       });
+      if (!heldFirstReply && chat.topic === "Compare both windows") {
+        heldFirstReply = true;
+        await firstReply.promise;
+      }
       for (const [index, item] of responsive.entries()) {
         event("response.output_item.added", { output_index: index, item });
         if (!payload.conversation && item.type === "message")
@@ -508,6 +514,7 @@ async function fixture() {
     chats,
     gatewayRequests,
     requestedTiers,
+    releaseFirstReply: firstReply.resolve,
     responseCopies,
     compatibility,
   };
@@ -764,17 +771,11 @@ async function fixture() {
     await click("All tabs");
     await waitForText("All regular Chrome windows");
     await prompt("Compare both windows");
-    await waitForText("Total: 31.");
-    assert(evidence.length >= 2);
-    assert.deepEqual(
-      new Set(
-        requestedTiers
-          .filter(({ topic }) => topic === "Compare both windows")
-          .map(({ tier }) => tier),
-      ),
-      new Set(["flex"]),
+    await until(
+      () =>
+        requestedTiers.some(({ topic }) => topic === "Compare both windows"),
+      "The first reply did not start",
     );
-    await screenshot("assistant-conversation", 420);
     await click("Assistant service tier");
     await click("Priority");
     const tierLabel = () =>
@@ -804,6 +805,26 @@ async function fixture() {
     await until(
       async () => (await effortLabel()) === "High effort",
       "Sidebar did not save reasoning effort",
+    );
+    fixtureServer.releaseFirstReply();
+    await waitForText("Total: 31.");
+    assert(evidence.length >= 2);
+    assert.deepEqual(
+      new Set(
+        requestedTiers
+          .filter(({ topic }) => topic === "Compare both windows")
+          .map(({ tier }) => tier),
+      ),
+      new Set(["flex"]),
+    );
+    await screenshot("assistant-conversation", 420);
+    assert.deepEqual(
+      new Set(
+        requestedTiers
+          .filter(({ topic }) => topic === "Compare both windows")
+          .map(({ model, effort }) => [model, effort].join(":")),
+      ),
+      new Set(["fixture:low"]),
     );
     await prompt("Compare both windows directly");
     await waitForText("0 programmatic");
@@ -1196,6 +1217,7 @@ async function fixture() {
       "Assistant browser check passed: programmatic multi-window table reads, approval, cosmetic Page rules, command dispatch, activity, persistence and deletion.",
     );
   } finally {
+    fixtureServer.releaseFirstReply();
     await browser?.close();
     await new Promise((resolve) => fixtureServer.server.close(resolve));
     await fs.rm(root, { recursive: true, force: true });

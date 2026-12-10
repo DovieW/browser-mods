@@ -1,4 +1,8 @@
-import { efforts, type AiProviderProfile } from "../../ai-provider/public";
+import {
+  efforts,
+  tiers,
+  type AiProviderProfile,
+} from "../../ai-provider/public";
 import { z } from "zod";
 import { scopeSnapshot } from "./scope";
 import { pageSnapshot } from "./page-tools";
@@ -12,6 +16,7 @@ const pendingReview = z.object({
   hostedTools: z.boolean().optional(),
   model: z.string().min(1).max(180).optional(),
   effort: z.enum(efforts).optional(),
+  tier: z.enum(tiers).optional(),
   windowId: z.number().int(),
   mode: z.enum(["tab", "all"]),
   expires: z.number(),

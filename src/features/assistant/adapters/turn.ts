@@ -547,6 +547,7 @@ export async function runTurn(
           fingerprint,
           hostedTools,
           model,
+          tier,
           effort,
           windowId: tools.windowId,
           mode: tools.mode,
