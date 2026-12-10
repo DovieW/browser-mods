@@ -302,19 +302,22 @@ function model(
     description,
     vars: {
       request,
-      requireTools,
-      forbidTools,
       context,
-      expectedArgs: modelArguments[description] ?? {},
+      expected: {
+        requireTools,
+        forbidTools,
+        args: modelArguments[description] ?? {},
+      },
     },
     assert: [
       {
         type: "javascript",
         value: `const response = typeof output === "string" ? JSON.parse(output) : output;
         const names = response.calls.map((call) => call.name);
-        const missing = context.vars.requireTools.filter((name) => !names.includes(name));
-        const forbidden = context.vars.forbidTools.filter((name) => names.includes(name));
-        const wrongArgs = Object.entries(context.vars.expectedArgs).filter(([name, fields]) =>
+        const expected = context.vars.expected;
+        const missing = expected.requireTools.filter((name) => !names.includes(name));
+        const forbidden = expected.forbidTools.filter((name) => names.includes(name));
+        const wrongArgs = Object.entries(expected.args).filter(([name, fields]) =>
           !response.calls.some((call) => call.name === name &&
             Object.entries(fields).every(([key, value]) => call.args[key] === value)));
         const pass = !missing.length && !forbidden.length && !response.invalid.length && !wrongArgs.length;

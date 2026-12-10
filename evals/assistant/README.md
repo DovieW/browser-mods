@@ -16,7 +16,7 @@ node evals/assistant/record.cjs /tmp/browser-mods-assistant-contract.json \
 
 ## Live model tool choice
 
-The model suite defines 27 synthetic requests covering page inspection, routine interactions, settings, approvals, and untrusted page text. It loads the shipping instructions and tool schemas, then grades the first Responses tool call batch without executing those calls. Native Chrome behavior and approval enforcement are covered by the separate fixtures. This suite has no live baseline yet.
+The model suite defines 27 synthetic requests covering page inspection, routine interactions, settings, approvals, and untrusted page text. It loads the shipping instructions and tool schemas, then grades the first Responses tool call batch without executing those calls. Native Chrome behavior and approval enforcement are covered by the separate fixtures. A loopback smoke test exercises the provider adapter and argument grader. Run it with `node evals/assistant/model-smoke.cjs`. The suite has no live baseline yet. [Loopback smoke result](results/0.12.20-model-smoke.json)
 
 Set `MODS_EVAL_API_KEY` in your environment for this suite. The optional `MODS_EVAL_BASE_URL` and `MODS_EVAL_MODEL` select a Responses gateway and model. This suite makes billable model calls. Use a provider that supports Programmatic Tool Calling.
 

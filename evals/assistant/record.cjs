@@ -3,9 +3,9 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
 const [, , input, output, suite] = process.argv;
-if (!input || !output || !["contract", "model"].includes(suite))
+if (!input || !output || !["contract", "model", "model-smoke"].includes(suite))
   throw Error(
-    "Usage: node evals/assistant/record.cjs <promptfoo.json> <summary.json> <contract|model>",
+    "Usage: node evals/assistant/record.cjs <promptfoo.json> <summary.json> <contract|model|model-smoke>",
   );
 
 const raw = JSON.parse(fs.readFileSync(input, "utf8"));
