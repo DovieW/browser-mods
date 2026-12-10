@@ -466,11 +466,24 @@ async function fixture() {
           responsive.push(
             call("reload", "page_reload_with_rules", { tab: "current" }),
           );
-        else {
+        else if (chat.step === 1) {
           const result = JSON.parse(
             input.find((entry) => entry.call_id === "reload").output,
           );
           assert.equal(result.ok, true, JSON.stringify(result));
+          responsive.push(
+            call("verify-reload", "page_find_inline_scripts", {
+              tab: "current",
+              query: "inlineRan",
+              cursor: null,
+            }),
+          );
+        } else {
+          const result = JSON.parse(
+            input.find((entry) => entry.call_id === "verify-reload").output,
+          );
+          assert.equal(result.ok, true, JSON.stringify(result));
+          assert.equal(result.data.hits.length, 0);
           responsive.push(message("reload", "Reload with rules requested."));
         }
       } else if (chat.topic === "Check the fixture rewrite") {
@@ -1536,6 +1549,18 @@ async function fixture() {
     );
     assert.equal(created.enabled, false);
     assert.equal(created.reloadOnly, true);
+    await click("Assistant permission mode");
+    await click("Full access");
+    await click("New chat");
+    await prompt("Create a disabled fixture rewrite");
+    await waitForText("Disabled fixture rule saved.");
+    assert.equal(
+      (await savedRules()).filter((rule) => rule.name === "Fixture only")
+        .length,
+      2,
+    );
+    await click("Assistant permission mode");
+    await click("Manual approval");
     const diagnostic = fixtureServer.compatibility;
     diagnostic.unavailable = true;
     await click("New chat");

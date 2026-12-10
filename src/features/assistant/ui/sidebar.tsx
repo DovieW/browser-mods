@@ -89,6 +89,9 @@ function Assistant({ windowId }: { windowId: number }) {
   const [model, setModel] = useState<string | null>(null);
   const [tier, setTier] = useState<AssistantServiceTier>("inherit");
   const [effort, setEffort] = useState<AssistantReasoningEffort>("inherit");
+  const [permissionMode, setPermissionMode] = useState<"manual" | "full">(
+    "manual",
+  );
   const [tab, setTab] = useState<chrome.tabs.Tab>();
   const [chats, setChats] = useState<Chat[]>([]);
   const [selected, setSelected] = useState<Chat>();
@@ -168,6 +171,10 @@ function Assistant({ windowId }: { windowId: number }) {
         setMode(preferences.mode);
         setTier(preferences.tier);
         setEffort(preferences.effort);
+        const permissionKey = "mods.assistant.permissionMode." + next.id;
+        const saved = await chrome.storage.local.get(permissionKey);
+        if (!mounted || pass !== generation) return;
+        setPermissionMode(saved[permissionKey] === "full" ? "full" : "manual");
         setModel(preferences.model);
         setChats(history);
         setProviderAccess(allowed);
@@ -898,6 +905,25 @@ function Assistant({ windowId }: { windowId: number }) {
             options={[
               ["tab", "This tab"],
               ["all", "All tabs"],
+            ]}
+          />
+          <Select
+            aria-label="Assistant permission mode"
+            value={permissionMode}
+            disabled={!store || running}
+            onValueChange={(value) => {
+              if (!profile) return;
+              const next = value === "full" ? "full" : "manual";
+              setPermissionMode(next);
+              void chrome.storage.local
+                .set({ ["mods.assistant.permissionMode." + profile.id]: next })
+                .catch((failure: unknown) => {
+                  setError(problem(failure));
+                });
+            }}
+            options={[
+              ["manual", "Manual approval"],
+              ["full", "Full access"],
             ]}
           />
           <Select

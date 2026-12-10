@@ -402,8 +402,40 @@ export function addPageTools(
         },
         async apply() {
           signal.throwIfAborted();
-          await reloadWithRewriteRules(id, url, windowId, documentId);
-          return { reloadRequested: true };
+          let cleanup = () => {};
+          const loaded = new Promise<void>((resolve, reject) => {
+            const timer = setTimeout(
+              () => finish(Error("Reload did not complete in time.")),
+              30000,
+            );
+            function finish(error?: Error) {
+              clearTimeout(timer);
+              chrome.tabs.onUpdated.removeListener(updated);
+              signal.removeEventListener("abort", canceled);
+              if (error) reject(error);
+              else resolve();
+            }
+            function updated(tabId: number, change: chrome.tabs.OnUpdatedInfo) {
+              if (tabId === id && change.status === "complete") finish();
+            }
+            function canceled() {
+              finish(Error("Reload was canceled."));
+            }
+            cleanup = () => finish();
+            chrome.tabs.onUpdated.addListener(updated);
+            signal.addEventListener("abort", canceled, { once: true });
+          });
+          void loaded.catch(() => {});
+          try {
+            await reloadWithRewriteRules(id, url, windowId, documentId);
+            documents.delete(id);
+            await loaded;
+            return { reloaded: true };
+          } catch (error) {
+            throw error;
+          } finally {
+            cleanup();
+          }
         },
       };
     },

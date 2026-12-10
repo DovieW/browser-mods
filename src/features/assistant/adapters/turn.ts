@@ -279,6 +279,10 @@ export async function runTurn(
     import("@openai/agents-openai"),
   ]);
   const registered = tools.entries();
+  const permissionKey = "mods.assistant.permissionMode." + profile.id;
+  const permissionMode = restored
+    ? "manual"
+    : (await chrome.storage.local.get(permissionKey))[permissionKey];
   const approved = new Map<string, PreparedChange>();
   const seen = new Set<string>(restored?.seen);
   const attempted = new Set<string>(restored?.attempted);
@@ -570,11 +574,12 @@ export async function runTurn(
       restoring = undefined;
       const allow =
         proposals.length &&
-        (await review(
-          proposals.map(({ change }) => change.preview),
-          signal,
-          events.review,
-        ));
+        (permissionMode === "full" ||
+          (await review(
+            proposals.map(({ change }) => change.preview),
+            signal,
+            events.review,
+          )));
       await checkProfile();
       await clearCheckpoint(id);
       await checkProfile();

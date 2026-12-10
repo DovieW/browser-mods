@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.39
+
+- Choose manual approval or full access in the AI Assistant sidebar. The assistant can inspect the new page after it reloads a tab with rewrite rules.
+
 ## 0.12.38
 
 - Manage document rewrite rules from the AI Assistant, including on-demand mode, ordering, and reloading the tab with rules.
