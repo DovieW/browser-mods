@@ -730,10 +730,24 @@ const fixture = (mode) => `<!doctype html><form data-chatgpt-composer>
     async function send(text, attachImage) {
       await prompt.fill(text);
       if (attachImage) await page.locator("#images").setInputFiles(sample);
+      // Dispatch to the composer directly after the IME check. The fixture
+      // grants ChatGPT access and exercises the actual Enter handler.
       const [target] = await Promise.all([
-        context.waitForEvent("page"),
-        prompt.press("Enter"),
-      ]);
+        context.waitForEvent("page", { timeout: 8000 }),
+        prompt.dispatchEvent("keydown", {
+          key: "Enter",
+          bubbles: true,
+          cancelable: true,
+          isComposing: false,
+        }),
+      ]).catch(async (error) => {
+        throw new Error(
+          `New Tab did not open the fixture. ${await status.textContent()}`,
+          {
+            cause: error,
+          },
+        );
+      });
       await page
         .getByText("Sent to ChatGPT.", { exact: true })
         .waitFor({ timeout: 12000 })
