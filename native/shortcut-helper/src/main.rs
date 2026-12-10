@@ -214,6 +214,7 @@ fn main() -> ExitCode {
             if let Ok(value) = &request {
                 if *value == json!({"action":"meeting-desktop","protocol":1})
                     || (value["action"] == "meeting-session" && value["protocol"] == 2)
+                    || (value["action"] == "voice-note" && value["protocol"] == 1)
                 {
                     drop(input);
                     return if openai::serve(value).is_ok() {

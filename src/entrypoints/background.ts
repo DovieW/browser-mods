@@ -29,6 +29,7 @@ import {
 } from "../features/dark-reader/public";
 import { registerVideoSave } from "../features/video-save/public";
 import { registerNativeDark } from "../features/native-dark/public";
+import { registerVoiceNotes } from "../features/voice-notes/public";
 import { registerMeeting } from "../features/meeting/public";
 
 import { registerYouTubeAutoplay } from "../features/youtube-autoplay/public";
@@ -44,6 +45,7 @@ export default defineBackground(() => {
   worker.register();
   registerSettingsProfiles();
   registerMeeting(browser, worker.offscreen);
+  registerVoiceNotes();
   registerShortcutHistory();
   registerRdpHelper();
   registerLinkRules(loads);

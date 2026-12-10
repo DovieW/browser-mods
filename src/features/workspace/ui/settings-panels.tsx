@@ -42,6 +42,11 @@ const VideoSaveSettings = lazy(async () => {
   const { VideoSaveSettings } = await import("../../video-save/public-options");
   return { default: VideoSaveSettings };
 });
+const VoiceNoteSettings = lazy(async () => {
+  const { VoiceNoteSettings } =
+    await import("../../voice-notes/public-options");
+  return { default: VoiceNoteSettings };
+});
 const MeetingSettings = lazy(async () => {
   const { MeetingSettings } = await import("../../meeting/public-options");
   return { default: MeetingSettings };
@@ -147,6 +152,7 @@ const panels: Partial<
   "Quick Bookmark": () => <InstantBookmarkSettings />,
   "Media controls": () => <YoutubeAutoplaySettings />,
   "Video saving": () => <VideoSaveSettings />,
+  "Voice note transcripts": () => <VoiceNoteSettings />,
   "Meeting notes": () => <MeetingSettings />,
   Rules: () => <RulePreview />,
   "Link opening rules": ({ control, source }) => (

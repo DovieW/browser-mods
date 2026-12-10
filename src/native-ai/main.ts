@@ -18,6 +18,7 @@ import {
   sendNative,
 } from "./protocol";
 import { realtimeSession } from "./realtime";
+import { serveVoiceNote } from "./voice-note";
 
 stdout.once("error", () => exit(1));
 
@@ -126,14 +127,17 @@ async function main() {
   if (first.done) return;
   const { apiKey, request: value } = first.value;
   const request = record(value);
+  const voice = request.action === "voice-note";
   const stream =
+    voice ||
     request.action === "meeting-session" ||
     request.action === "meeting-desktop";
   try {
     if (typeof apiKey !== "string" || !/^sk-[\w-]{17,509}$/.test(apiKey))
       throw new AiFailure("key_invalid");
     const client = openAiClient(apiKey);
-    if (stream) await serveMeeting(client, request, frames);
+    if (voice) await serveVoiceNote(client, request, frames);
+    else if (stream) await serveMeeting(client, request, frames);
     else sendNative(await singleRequest(client, request));
   } catch (error) {
     const code = failureCode(error);

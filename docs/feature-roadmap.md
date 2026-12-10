@@ -76,6 +76,10 @@ Use the [quote collection](new-tab-quotes.md) when designing the Browser Mods Ne
 
 The OpenAI key belongs to the desktop helper. The initial sources are playback audio from a Chrome tab and Kubuntu's current default output device. Additional sources such as microphone input and Windows desktop audio are future scope. The [desktop helper guide](../native/shortcut-helper/README.md#openai-features) describes key setup.
 
+### Voice note transcripts in WhatsApp Web and Google Messages
+
+Enable each site under **Voice note transcripts**. Use the action next to a note or, where available, the WhatsApp message menu. Transcripts appear under the message. Automatic transcription of incoming notes depends on proving reliable message identity and exact audio access before playback. See the [voice note transcripts decision](decisions/2026-12-09-voice-note-transcripts.md).
+
 ### Automatic URL redirects
 
 **Implemented in 0.9.0** under **URL rules**. Match an exact address, a URL prefix, or a domain with optional subdomains. Preview and toggle each rule. More specific scopes take precedence, and rules that can loop are rejected.

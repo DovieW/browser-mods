@@ -138,7 +138,7 @@ pub fn request(value: &Value) -> Option<Value> {
         "ai-status" if *value == json!({"action":"ai-status"}) => {
             companion().and_then(|_| api_key()).map(|_| {
                 json!({
-                    "ok":true, "desktop":cfg!(target_os = "linux"), "meetingProtocol":2
+                    "ok":true, "desktop":cfg!(target_os = "linux"), "meetingProtocol":2, "voiceNoteProtocol":1
                 })
             })
         }

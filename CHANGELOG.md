@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.18 — 2026-12-09
+
+- Transcribe individual voice notes in WhatsApp Web and Google Messages. Enable each site under **Voice note transcripts**. Requires desktop helper 0.6.1.
+
 ## 0.12.17 — 2026-12-09
 
 - Browse the current page’s images in a gallery. Copy one, copy a selection or the entire gallery, or paste one contact sheet.
