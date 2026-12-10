@@ -404,10 +404,9 @@ export function addPageTools(
           signal.throwIfAborted();
           let cleanup = () => {};
           const loaded = new Promise<void>((resolve, reject) => {
-            const timer = setTimeout(
-              () => finish(Error("Reload did not complete in time.")),
-              30000,
-            );
+            const timer = setTimeout(() => {
+              finish(Error("Reload did not complete in time."));
+            }, 30000);
             function finish(error?: Error) {
               clearTimeout(timer);
               chrome.tabs.onUpdated.removeListener(updated);
@@ -421,7 +420,9 @@ export function addPageTools(
             function canceled() {
               finish(Error("Reload was canceled."));
             }
-            cleanup = () => finish();
+            cleanup = () => {
+              finish();
+            };
             chrome.tabs.onUpdated.addListener(updated);
             signal.addEventListener("abort", canceled, { once: true });
           });

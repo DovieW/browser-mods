@@ -137,12 +137,14 @@ function Assistant({ windowId }: { windowId: number }) {
       try {
         const next = await readAiProviderProfile();
         const index = await chatStore(next);
-        const [preferences, history, allowed] = await Promise.all([
+        const permissionKey = "mods.assistant.permissionMode." + next.id;
+        const [preferences, history, allowed, saved] = await Promise.all([
           index.preferences(),
           index.list(),
           hasAccess({
             origins: [aiProviderOrigin(assistantBase(next.settings))],
           }),
+          chrome.storage.local.get(permissionKey),
         ]);
         if (!mounted || pass !== generation) return;
         const identity = JSON.stringify([
@@ -171,9 +173,6 @@ function Assistant({ windowId }: { windowId: number }) {
         setMode(preferences.mode);
         setTier(preferences.tier);
         setEffort(preferences.effort);
-        const permissionKey = "mods.assistant.permissionMode." + next.id;
-        const saved = await chrome.storage.local.get(permissionKey);
-        if (!mounted || pass !== generation) return;
         setPermissionMode(saved[permissionKey] === "full" ? "full" : "manual");
         setModel(preferences.model);
         setChats(history);
