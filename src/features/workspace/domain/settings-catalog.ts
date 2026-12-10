@@ -148,7 +148,7 @@ const settingsCatalog = {
     ],
   },
   "Website time": {
-    icon: "performance",
+    icon: "website-time",
     section: "Features",
     search: [
       [

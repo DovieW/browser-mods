@@ -41,6 +41,7 @@ export const modIconNames = [
   "video-saving",
   "virtual-desktops",
   "voice-notes",
+  "website-time",
   "webmcp",
   "zip-export",
 ] as const;
