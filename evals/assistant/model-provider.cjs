@@ -1,8 +1,29 @@
 const OpenAI = require("openai");
-const { z } = require("zod");
+const { tool } = require("@openai/agents-core");
 const { instructions, catalogFor, exampleTabs } = require("./catalog.cjs");
 
 function promptInput(prompt, vars) {
+  if (vars.results?.length) {
+    return [
+      { role: "user", content: prompt },
+      ...vars.results.flatMap(({ tool, args, result }, index) => {
+        const callId = `fixture_${index}`;
+        return [
+          {
+            type: "function_call",
+            name: tool,
+            call_id: callId,
+            arguments: JSON.stringify(args),
+          },
+          {
+            type: "function_call_output",
+            call_id: callId,
+            output: JSON.stringify(result),
+          },
+        ];
+      }),
+    ];
+  }
   if (!vars.context) return prompt;
   const user = { role: "user", content: prompt };
   if (!vars.context.includes("is selected.")) {
@@ -55,15 +76,26 @@ module.exports = class ModelProvider {
     );
     const tools = registry
       .entries()
-      .map(({ name, description, schema, access }) => ({
-        type: "function",
-        name,
-        description,
-        parameters: z.toJSONSchema(schema, { target: "draft-7" }),
-        strict: true,
-        allowed_callers:
-          access === "read" ? ["direct", "programmatic"] : ["direct"],
-      }));
+      .map(({ name, description, schema, access }) => {
+        const definition = tool({
+          name,
+          description,
+          parameters: schema,
+          allowedCallers:
+            access === "read" ? ["direct", "programmatic"] : ["direct"],
+          execute: () => {
+            throw Error("The first-call eval does not execute browser tools.");
+          },
+        });
+        return {
+          type: "function",
+          name: definition.name,
+          description: definition.description,
+          parameters: definition.parameters,
+          strict: definition.strict,
+          allowed_callers: definition.allowedCallers,
+        };
+      });
     const response = await client.responses.create({
       model: process.env.MODS_EVAL_MODEL || "gpt-6.2-sol",
       store: false,
