@@ -358,6 +358,24 @@ async function select(page, name, value) {
         const payload = route.request().postDataJSON();
         const turn = toolTurns++;
         const final = api === "responses" && turn === 3;
+        const format =
+          api === "responses"
+            ? payload.text.format
+            : payload.response_format.json_schema;
+        assert.equal(
+          api === "responses" ? format.type : payload.response_format.type,
+          "json_schema",
+        );
+        assert.equal(format.name, "page_script_search");
+        assert.equal(format.strict, true);
+        assert.equal(format.schema.additionalProperties, false);
+        assert.deepEqual(format.schema.required, ["summary", "matches"]);
+        assert.deepEqual(format.schema.properties.matches.items.required, [
+          "id",
+          "reason",
+          "inference",
+          "evidence",
+        ]);
         if (!final)
           assert.deepEqual(
             payload.tools.map((tool) => tool.name ?? tool.function.name),
@@ -634,6 +652,76 @@ async function select(page, name, value) {
     await prefs.getByRole("button", { name: "Save provider" }).click();
     await prefs.getByText("Provider settings saved.").waitFor();
     await exerciseAi(base + "/mock/v1/responses", "responses");
+    const responseUrl = base + "/mock/v1/responses";
+    let compatibilityAttempts = 0;
+    await context.route(responseUrl, (route) => {
+      const payload = route.request().postDataJSON();
+      compatibilityAttempts++;
+      if (compatibilityAttempts === 1) {
+        assert.equal(payload.text.format.strict, true);
+        return route.fulfill({
+          status: 422,
+          json: { error: { message: "Unsupported schema" } },
+        });
+      }
+      assert.equal(payload.text, undefined);
+      if (compatibilityAttempts === 2)
+        return route.fulfill({
+          json: {
+            status: "completed",
+            output: [
+              {
+                type: "function_call",
+                call_id: "compatible-lookup",
+                name: "get_script_details",
+                arguments: '{"id":"1"}',
+              },
+            ],
+          },
+        });
+      return route.fulfill({
+        json: {
+          status: "completed",
+          output: [
+            {
+              type: "message",
+              content: [
+                {
+                  type: "output_text",
+                  text:
+                    "Result follows.\n```json\n" +
+                    JSON.stringify({
+                      summary: "Found a match through the compatible gateway.",
+                      matches: [
+                        { id: 1, reason: "The script matches the fixture." },
+                        {
+                          id: "bad",
+                          reason: {},
+                          inference: false,
+                          evidence: [],
+                        },
+                      ],
+                    }) +
+                    "\n```",
+                },
+              ],
+            },
+          ],
+        },
+      });
+    });
+    await ai.locator("summary").click();
+    await ai.getByRole("button", { name: "Search with AI" }).click();
+    await aiResults
+      .getByText("Found a match through the compatible gateway.")
+      .waitFor();
+    assert.equal(compatibilityAttempts, 3);
+    assert.equal(await aiResults.getByRole("listitem").count(), 1);
+    await aiResults
+      .getByText(/Inference.*The script matches the fixture/)
+      .waitFor();
+    await context.unroute(responseUrl);
+    await ai.locator("summary").click();
     await context.route(base + "/mock/v1/responses", (route) =>
       route.fulfill({
         status: 400,
@@ -688,7 +776,7 @@ async function select(page, name, value) {
       /contained malformed JSON/,
     );
     await checkSearchDiagnostic(
-      '{"summary":"private fixture payload","matches":[{"id":"1","reason":"detail","inference":"false","evidence":[]}]}',
+      '{"summary":"private fixture payload","matches":[{"id":"1","reason":"detail","inference":"unknown","evidence":[]}]}',
       /wrong format/,
       /matches\.0\.inference/,
     );

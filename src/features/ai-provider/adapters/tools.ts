@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zodResponseFormat, zodTextFormat } from "openai/helpers/zod";
 import {
   AiProviderRequestError,
   openProvider,
@@ -30,6 +31,7 @@ const chat = z.object({
         message: z.looseObject({
           role: z.literal("assistant"),
           content: z.string().nullish(),
+          refusal: z.string().nullish(),
           tool_calls: z
             .array(
               z.object({
@@ -66,6 +68,7 @@ export async function requestAiTools(
     input: string;
     tools: Tool[];
     budget: ToolBudget;
+    answerFormat: { name: string; schema: z.ZodType };
   },
   execute: (
     name: string,
@@ -75,7 +78,13 @@ export async function requestAiTools(
   signal: AbortSignal,
 ) {
   const provider = await openProvider(profile, signal);
-  const { instructions, input, tools, budget } = task;
+  const { instructions, input, tools, budget, answerFormat } = task;
+  const { schema, name } = answerFormat;
+  const structured =
+    provider.api === "responses"
+      ? { text: { format: zodTextFormat(schema, name) } }
+      : { response_format: zodResponseFormat(schema, name) };
+  let useStructuredOutput = true;
   const history: Record<string, unknown>[] = [{ role: "user", content: input }];
   let calls = 0;
   let rounds = 0;
@@ -95,13 +104,14 @@ export async function requestAiTools(
     const guidance = final
       ? instructions + "\n" + finalInstruction
       : instructions;
-    const raw = await provider
+    const outcome = await provider
       .send(
         provider.api === "responses"
           ? {
               ...provider.responses,
               instructions: guidance,
               input: history,
+              ...(useStructuredOutput && structured),
               max_output_tokens: final ? 4000 : 2800,
               store: false,
               ...(profile.settings.provider === "openai"
@@ -118,6 +128,7 @@ export async function requestAiTools(
           : {
               ...provider.chat,
               messages: [{ role: "system", content: guidance }, ...history],
+              ...(useStructuredOutput && structured),
               ...(!final && {
                 tools: tools.map((tool) => ({
                   type: "function",
@@ -126,8 +137,17 @@ export async function requestAiTools(
               }),
             },
       )
+      .then((raw) => ({ raw }) as const)
       .catch((error: unknown) => {
         signal.throwIfAborted();
+        if (
+          useStructuredOutput &&
+          profile.settings.provider === "custom" &&
+          error instanceof AiProviderRequestError &&
+          (error.status === 400 || error.status === 422)
+        ) {
+          return { retryWithoutSchema: true } as const;
+        }
         const endpoint = new URL(profile.settings.base).host;
         const format =
           provider.api === "responses" ? "Responses" : "Chat Completions";
@@ -153,6 +173,11 @@ export async function requestAiTools(
         );
       });
     signal.throwIfAborted();
+    if ("retryWithoutSchema" in outcome) {
+      useStructuredOutput = false;
+      continue;
+    }
+    const { raw } = outcome;
     let text: string | undefined;
     let queued: { id: string; name: string; arguments: string }[];
     if (provider.api === "responses") {
@@ -182,11 +207,16 @@ export async function requestAiTools(
             arguments: value.arguments,
           };
         });
+      const parts = output
+        .filter((item) => item.type === "message")
+        .flatMap((item) => outputText.parse(item).content);
+      if (!queued.length && parts.some(({ type }) => type === "refusal"))
+        throw Error(
+          "The provider declined to answer the Page Scripts question.",
+        );
       text =
         parsed.data.output_text ||
-        output
-          .filter((item) => item.type === "message")
-          .flatMap((item) => outputText.parse(item).content)
+        parts
           .filter((part) => part.type === "output_text")
           .map((part) => part.text ?? "")
           .join("\n");
@@ -210,6 +240,10 @@ export async function requestAiTools(
               : "The Chat Completions provider did not finish the AI Search request.",
         );
       }
+      if (choice.message.refusal)
+        throw Error(
+          "The provider declined to answer the Page Scripts question.",
+        );
       text = choice.message.content ?? undefined;
       queued = (choice.message.tool_calls ?? []).map((item) => ({
         id: item.id,
@@ -220,7 +254,11 @@ export async function requestAiTools(
     if (!queued.length) {
       if (!text?.trim() || text.length > 16000)
         throw Error("The provider did not return usable AI Search results.");
-      return { text: text.trim(), limited: final };
+      return {
+        text: text.trim(),
+        limited: final,
+        structured: useStructuredOutput,
+      };
     }
     if (final)
       throw Error(

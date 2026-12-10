@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.22 — 2026-12-09
+
+- Request official OpenAI Structured Outputs for Page Scripts AI Search using the Zod answer schema. Compatible gateways that reject the schema get one retry with the existing tool protocol.
+- Recover compatible gateway answers with numeric script IDs, omitted evidence, or Markdown JSON fences. Keep script and evidence references tied to the current scan.
+
 ## 0.12.21 — 2026-12-09
 
 - Ask AI Assistant how any Browser Mods settings page works, open the exact control, and inspect supported settings and live status.

@@ -48,18 +48,35 @@ const tools = [
     parameters: z.toJSONSchema(excerptArgs, { target: "draft-7" }),
   },
 ];
+const matchSchema = z.object({
+  id: z.string(),
+  reason: z.string(),
+  inference: z.boolean(),
+  evidence: z.array(z.string()),
+});
 const resultSchema = z.object({
-  summary: z.string().max(1000),
-  matches: z
-    .array(
-      z.object({
-        id: z.string(),
-        reason: z.string().max(500),
-        inference: z.boolean(),
-        evidence: z.array(z.string()).max(4),
-      }),
+  summary: z.string(),
+  matches: z.array(matchSchema),
+});
+const compatibleResultSchema = resultSchema.extend({
+  matches: z.array(z.unknown()),
+});
+const compatibleMatchSchema = matchSchema.extend({
+  id: z.union([z.string(), z.number().int().min(1).max(999).transform(String)]),
+  inference: z
+    .union(
+      [
+        z.boolean(),
+        z.enum(["true", "false"]).transform((value) => value === "true"),
+      ],
+      { error: "Expected true or false." },
     )
-    .max(12),
+    .nullish()
+    .transform((value) => value ?? true),
+  evidence: z
+    .union([z.array(z.string()), z.string().transform((key) => [key])])
+    .nullish()
+    .transform((value) => value ?? []),
 });
 
 export async function searchScriptsWithAi(
@@ -105,6 +122,7 @@ export async function searchScriptsWithAi(
       instructions,
       input: query,
       tools,
+      answerFormat: { name: "page_script_search", schema: resultSchema },
       budget: {
         calls: 64,
         rounds: 32,
@@ -194,7 +212,8 @@ export async function searchScriptsWithAi(
   const format =
     profile.settings.api === "chat" ? "Chat Completions" : "Responses";
   const provider = `${new URL(profile.settings.base).host} · ${format}`;
-  const answer = reply.text.replace(/^```(?:json)?\s*|\s*```$/gi, "").trim();
+  const fenced = /```(?:json)?\s*(\{[\s\S]*?\})\s*```/i.exec(reply.text);
+  const answer = fenced?.[1] ?? reply.text;
   let payload: unknown;
   try {
     payload = JSON.parse(answer);
@@ -205,35 +224,54 @@ export async function searchScriptsWithAi(
     throw Error(`AI Search could not read the answer from ${provider}.
 ${received} Expected a JSON object with a summary and a matches array.`);
   }
-  const parsed = resultSchema.safeParse(payload);
-  if (!parsed.success) {
-    const details = parsed.error.issues
+  function formatError(issues: readonly z.core.$ZodIssue[], prefix = "") {
+    const details = issues
       .slice(0, 4)
-      .map(({ path, message }) => `${path.join(".") || "Answer"} — ${message}`);
-    throw Error(`AI Search received an answer in the wrong format from ${provider}.
+      .map(
+        ({ path, message }) =>
+          `${prefix + path.join(".") || "Answer"} — ${message}`,
+      );
+    return Error(`AI Search received an answer in the wrong format from ${provider}.
 ${details.join("\n")}`);
   }
+  const parsed = (
+    reply.structured && profile.settings.provider === "openai"
+      ? resultSchema
+      : compatibleResultSchema
+  ).safeParse(payload);
+  if (!parsed.success) throw formatError(parsed.error.issues);
   const seen = new Set<string>();
+  const attempts = parsed.data.matches
+    .slice(0, 24)
+    .map((entry) => compatibleMatchSchema.safeParse(entry));
+  const valid = attempts.flatMap((match) =>
+    match.success ? [match.data] : [],
+  );
+  const first = attempts[0];
+  if (!valid.length && first && !first.success)
+    throw formatError(first.error.issues, "matches.0.");
   return {
-    summary: parsed.data.summary,
+    summary: parsed.data.summary.slice(0, 1000),
     limited: reply.limited,
-    matches: parsed.data.matches.flatMap((match) => {
-      const item = found.get(match.id);
-      if (!item || seen.has(match.id)) return [];
-      seen.add(match.id);
-      return [
-        {
-          name: item.name,
-          rowId: item.row.id,
-          reason: match.reason,
-          inference: match.inference,
-          evidence: match.evidence.flatMap((key) => {
-            const entry = evidence.get(key);
-            return entry?.id === match.id ? [entry.excerpt] : [];
-          }),
-        },
-      ];
-    }),
+    matches: valid
+      .flatMap((match) => {
+        const item = found.get(match.id);
+        if (!item || seen.has(match.id)) return [];
+        seen.add(match.id);
+        return [
+          {
+            name: item.name,
+            rowId: item.row.id,
+            reason: match.reason.slice(0, 500),
+            inference: match.inference,
+            evidence: match.evidence.slice(0, 4).flatMap((key) => {
+              const entry = evidence.get(key);
+              return entry?.id === match.id ? [entry.excerpt] : [];
+            }),
+          },
+        ];
+      })
+      .slice(0, 12),
   };
 }
 
