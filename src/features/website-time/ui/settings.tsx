@@ -71,8 +71,9 @@ export function WebsiteTimeSettings() {
       ) : (
         <>
           <p>
-            Test the connection, then turn off the ActivityWatch Web Watcher in
-            this Chrome profile before recording.
+            Keep the ActivityWatch desktop window watcher running. Test the
+            connection, then turn off ActivityWatch Web Watcher in this Chrome
+            profile before recording.
           </p>
           <label className="check">
             <Checkbox

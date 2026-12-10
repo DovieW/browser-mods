@@ -5,7 +5,10 @@ const permission: chrome.permissions.Permissions = {
   permissions: ["idle", "nativeMessaging"],
 };
 const messages = new Map([
-  ["helper", "Install or update the Browser Mods desktop helper on Kubuntu."],
+  [
+    "helper",
+    "Install or update the Browser Mods desktop helper on Kubuntu (0.6.3 or later).",
+  ],
   [
     "activitywatch_unavailable",
     "Start ActivityWatch on this computer and try again.",
@@ -13,6 +16,10 @@ const messages = new Map([
   [
     "activitywatch_write_failed",
     "ActivityWatch could not save the last interval.",
+  ],
+  [
+    "desktop_focus_unavailable",
+    "Start the ActivityWatch desktop window watcher to confirm Chrome foreground time.",
   ],
 ]);
 
@@ -30,9 +37,9 @@ export async function isEnabled() {
 
 export async function requestWebsiteTime(
   request:
-    | { action: "website-time-status" }
+    | { action: "website-time-focus-status" }
     | {
-        action: "website-time-write";
+        action: "website-time-focus-write";
         hostname: string;
         timestamp: string;
         durationMs: number;
@@ -95,7 +102,9 @@ export async function configureWebsiteTime(
     throw new Error(
       "Allow idle detection and the desktop helper to use website time.",
     );
-  const status = await requestWebsiteTime({ action: "website-time-status" });
+  const status = await requestWebsiteTime({
+    action: "website-time-focus-status",
+  });
   if (status !== "ok") throw new Error(messages.get(status));
   await chrome.storage.session.remove(statusKey);
   if (action === "enable")

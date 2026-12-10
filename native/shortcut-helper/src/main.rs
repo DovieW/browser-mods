@@ -90,7 +90,12 @@ fn handle(
         Ok(value)
             if matches!(
                 value["action"].as_str(),
-                Some("website-time-status" | "website-time-write")
+                Some(
+                    "website-time-status"
+                        | "website-time-write"
+                        | "website-time-focus-status"
+                        | "website-time-focus-write"
+                )
             ) =>
         {
             website_time::request(&value)

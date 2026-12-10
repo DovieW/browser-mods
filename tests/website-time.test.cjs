@@ -35,6 +35,7 @@ function fixture() {
   let alarms = new Map();
   let queries = 0;
   const writes = [];
+  let respond = async () => ({ ok: true });
   const chrome = {
     extension: { inIncognitoContext: false },
     idle: { queryState: async () => state, onStateChanged: event() },
@@ -59,7 +60,7 @@ function fixture() {
       getPlatformInfo: async () => ({ os: "linux" }),
       sendNativeMessage: async (_host, request) => {
         writes.push(request);
-        return { ok: true };
+        return respond(request);
       },
     },
     permissions: {
@@ -89,6 +90,9 @@ function fixture() {
     writes,
     alarms,
     queries: () => queries,
+    respond: (callback) => {
+      respond = callback;
+    },
     at: (millis) => {
       now = clock + millis;
     },
@@ -252,4 +256,44 @@ test("a delivered tab switch still writes the elapsed interval", async () => {
   assert.equal(f.writes.length, 1);
   assert.equal(f.writes[0].hostname, "example.test");
   assert.equal(f.writes[0].durationMs, 3_000);
+});
+
+test("rapid tab switches and lock are sampled while native delivery is pending", async () => {
+  const f = fixture();
+  const first = Promise.withResolvers();
+  f.respond(() =>
+    f.writes.length === 1 ? first.promise : Promise.resolve({ ok: true }),
+  );
+  f.enabled(true);
+  await f.drain();
+  for (const [at, id, hostname] of [
+    [1000, 2, "second.test"],
+    [1150, 3, "third.test"],
+  ]) {
+    f.at(at);
+    f.tab({ id, url: "https://" + hostname + "/" });
+    f.chrome.tabs.onActivated.emit({ tabId: id, windowId: 1 });
+    await f.drain();
+    const { [visitKey]: visit } = await f.chrome.storage.session.get(visitKey);
+    assert.equal(visit.hostname, hostname);
+    assert.equal(visit.started, clock + at);
+  }
+  f.at(1350);
+  f.idle("locked");
+  await f.drain();
+  assert.equal(
+    (await f.chrome.storage.session.get(visitKey))[visitKey],
+    undefined,
+  );
+  assert.equal(f.writes.length, 1);
+  first.resolve({ ok: false, code: "activitywatch_unavailable" });
+  await f.drain();
+  assert.deepEqual(
+    f.writes.map(({ hostname, durationMs }) => [hostname, durationMs]),
+    [
+      ["example.test", 1000],
+      ["second.test", 150],
+      ["third.test", 200],
+    ],
+  );
 });

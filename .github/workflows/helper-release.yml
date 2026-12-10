@@ -77,6 +77,6 @@ jobs:
           gh release create "$GITHUB_REF_NAME" browser-mods-* SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --latest=false \
             --title "Browser Mods desktop helper ${GITHUB_REF_NAME#helper-}" \
-            --notes "Adds hostname-only ActivityWatch recording on Kubuntu. Extract both executables, then run browser-mods-helper install with your Browser Mods extension ID."
+            --notes "Website time on Kubuntu uses ActivityWatch's desktop window watcher to confirm Chrome foreground time. Extract both executables, then run browser-mods-helper install with your Browser Mods extension ID."
         env:
           GH_TOKEN: ${{ github.token }}

@@ -30,6 +30,8 @@ export function registerWebsiteTime() {
 
   let enabled: boolean | Promise<boolean> = isEnabled();
   let pending = Promise.resolve();
+  let delivery = Promise.resolve();
+  let generation = 0;
   let listeningForIdle = false;
 
   function idleChanged(state: "active" | "idle" | "locked") {
@@ -65,9 +67,10 @@ export function registerWebsiteTime() {
     boundary: Boundary,
     at: number,
     dispose: boolean,
+    queuedGeneration: number,
   ) {
     const active = await enabled;
-    if (!active && !dispose) return;
+    if (queuedGeneration !== generation || (!active && !dispose)) return;
     const allowed = active && (await permitted());
     watchIdle(allowed);
     if (!allowed) {
@@ -135,26 +138,36 @@ export function registerWebsiteTime() {
       await chrome.storage.session.remove(visitKey);
       await chrome.alarms.clear(checkpoint);
     }
-    if (previous && (await enabled)) {
-      const status = await requestWebsiteTime({
-        action: "website-time-write",
-        ...previous,
-      });
-      if (status === "ok") await chrome.storage.session.remove(statusKey);
-      else await chrome.storage.session.set({ [statusKey]: status });
+    if (previous) {
+      // Desktop queries and delivery can take longer than a rapid tab switch.
+      // Keep browser sampling independent of the ordered native writes.
+      delivery = delivery
+        .then(async () => {
+          if (!(await enabled) || queuedGeneration !== generation) return;
+          const status = await requestWebsiteTime({
+            action: "website-time-focus-write",
+            ...previous,
+          });
+          if (queuedGeneration !== generation) return;
+          if (status === "ok") await chrome.storage.session.remove(statusKey);
+          else await chrome.storage.session.set({ [statusKey]: status });
+        })
+        .catch(() => undefined);
     }
   }
 
   function enqueue(boundary: Boundary, dispose = false) {
     if (enabled === false && !dispose) return;
     const at = Date.now();
+    const queuedGeneration = generation;
     pending = pending
-      .then(() => processBoundary(boundary, at, dispose))
+      .then(() => processBoundary(boundary, at, dispose, queuedGeneration))
       .catch(() => undefined);
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !Object.hasOwn(changes, enabledKey)) return;
+    generation++;
     enabled = changes[enabledKey]?.newValue === true;
     enqueue({ kind: "refresh" }, true);
   });
@@ -173,8 +186,10 @@ export function registerWebsiteTime() {
   chrome.permissions.onRemoved.addListener(({ permissions }) => {
     if (
       permissions?.some((name) => name === "idle" || name === "nativeMessaging")
-    )
+    ) {
+      generation++;
       enqueue({ kind: "stop" }, true);
+    }
   });
   chrome.windows.onFocusChanged.addListener((id) => {
     enqueue({

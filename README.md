@@ -213,9 +213,9 @@ The optional [desktop helper](native/shortcut-helper/README.md) checks for an ex
 
 ### Website time on Kubuntu
 
-Install [desktop helper 0.6.2](https://github.com/DovieW/browser-mods/releases/tag/helper-v0.6.2) and start local ActivityWatch. In the Chrome profile you want to record, open **Options → Features → Website time** and choose **Test connection**. After testing, turn off **ActivityWatch Web Watcher** in that profile, then turn on **Record website time in this Chrome profile**.
+Install [desktop helper 0.6.3](https://github.com/DovieW/browser-mods/releases/tag/helper-v0.6.3) and start local ActivityWatch with its desktop window watcher. In the Chrome profile you want to record, open **Options → Features → Website time** and choose **Test connection**. After testing, turn off **ActivityWatch Web Watcher** in that profile, then turn on **Record website time in this Chrome profile**.
 
-The ActivityWatch **Activity → Browser** view and `dot-traffic --by 15min --with-activity` use the existing Chrome timeline. Browser Mods records the hostname and duration of the foreground HTTP(S) tab while you're active, excluding incognito windows. Earlier events keep the data that the previous watcher recorded. To switch back, turn off recording in Browser Mods before enabling the previous watcher.
+The ActivityWatch **Activity → Browser** view and `dot-traffic --by 15min --with-activity` use the existing Chrome timeline. Browser Mods records the hostname and desktop-confirmed duration of the foreground HTTP(S) tab while you're active, excluding incognito windows. The desktop watcher's sampling cadence can leave part of a short visit unconfirmed. To switch back, turn off recording in Browser Mods before enabling the previous watcher.
 
 ## Release packaging
 

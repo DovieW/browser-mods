@@ -6,7 +6,7 @@ Starting with helper 0.5.0, the Dark Reader context-menu action sends **Alt+Shif
 
 ## Website time on Kubuntu
 
-Helper 0.6.2 can write hostname-only events to ActivityWatch at `127.0.0.1:5600`. This uses `/usr/bin/curl` from Kubuntu's `curl` package and needs no ActivityWatch access from Chrome itself. Enable it in Browser Mods under **Website time** after testing the connection and disabling the official watcher for the same Chrome profile.
+Helper 0.6.3 writes hostname-only events to ActivityWatch at `127.0.0.1:5600` using foreground intervals from the ActivityWatch desktop window watcher. It uses `/usr/bin/curl` from Kubuntu's `curl` package. Enable **Website time** in Browser Mods after testing the connection and disabling ActivityWatch Web Watcher for the same Chrome profile.
 
 ## OpenAI features
 

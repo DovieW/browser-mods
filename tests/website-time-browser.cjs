@@ -5,12 +5,14 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { chromium } = require("playwright");
+const { stopWorker } = require("./browser-worker.cjs");
 
 const api = "http://127.0.0.1:5600/api/0";
 const domain = "website-time-test.example";
 const enabledKey = "mods.websiteTime.enabled";
 const helper = process.env.MODS_WEBSITE_TIME_TEST_HELPER;
 const report = process.env.MODS_WEBSITE_TIME_TEST_TRAFFIC;
+const testServer = Number(process.env.MODS_WEBSITE_TIME_TEST_SERVER_PID);
 
 async function request(route, body) {
   const response = await fetch(
@@ -116,14 +118,29 @@ async function registerHelper(config, profile, extensionOrigin) {
       browser.serviceWorkers()[0] ??
       (await browser.waitForEvent("serviceworker"));
     const origin = `chrome-extension://${new URL(worker.url()).host}/`;
+    const { hostname } = helper ? await request("/info") : {};
+    const windowId = `aw-watcher-window_${hostname}`;
+    const webId = `aw-watcher-web-chrome_${hostname}`;
+    const windowBucket = `/buckets/${windowId}`;
+    const bucket = `/buckets/${webId}`;
     if (helper) {
       await registerHelper(config, path.join(root, "profile"), origin);
-      const reply = await worker.evaluate(() =>
-        chrome.runtime.sendNativeMessage("com.doview.browser_mods", {
-          action: "website-time-status",
-        }),
-      );
-      assert.deepEqual(reply, { ok: true });
+      const status = () =>
+        worker.evaluate(() =>
+          chrome.runtime.sendNativeMessage("com.doview.browser_mods", {
+            action: "website-time-focus-status",
+          }),
+        );
+      assert.deepEqual(await status(), {
+        ok: false,
+        code: "desktop_focus_unavailable",
+      });
+      await request(windowBucket, {
+        hostname,
+        type: "currentwindow",
+        client: "fixture",
+      });
+      assert.deepEqual(await status(), { ok: true });
     }
     const options = browser.pages()[0] ?? (await browser.newPage());
     await options.goto(origin + "options.html#Website%20time");
@@ -162,26 +179,32 @@ async function registerHelper(config, profile, extensionOrigin) {
     }
 
     await options.getByText("Connected to local ActivityWatch.").waitFor();
-    const { hostname } = await request("/info");
-    const bucket = `/buckets/aw-watcher-web-chrome_${hostname}`;
     assert.deepEqual(await request(bucket + "/events"), []);
+    const desktopEvent = (start, duration, app) => ({
+      timestamp: new Date(start).toISOString(),
+      duration,
+      data: { app, title: "Private desktop title", classname: app },
+    });
+    const readVisit = () =>
+      options.evaluate(async () => {
+        const key = "mods.websiteTime.visit";
+        return (await chrome.storage.session.get(key))[key];
+      });
     await toggle.press("Space");
     await until(() => toggle.isChecked(), Boolean);
     const site = await browser.newPage();
     const url = `http://${domain}:${server.address().port}/private-path?private-query=1#private-fragment`;
     await site.goto(url);
     await site.bringToFront();
-    await until(
-      () =>
-        worker.evaluate(
-          async () =>
-            (await chrome.storage.session.get("mods.websiteTime.visit"))[
-              "mods.websiteTime.visit"
-            ],
-        ),
-      (value) => value?.hostname === domain,
-    );
+    const visit = await until(readVisit, (value) => value?.hostname === domain);
     await site.waitForTimeout(1_250);
+    await request(windowBucket + "/events", [
+      desktopEvent(
+        visit.started,
+        (Date.now() - visit.started + 150) / 1000,
+        "google-chrome",
+      ),
+    ]);
     await options.bringToFront();
     const rows = await until(
       () => request(bucket + "/events"),
@@ -195,6 +218,156 @@ async function registerHelper(config, profile, extensionOrigin) {
       incognito: false,
     });
     assert.ok(row.duration >= 1 && row.duration < 5);
+
+    // Model a missed app blur and return with a real Chrome tab boundary and
+    // separate desktop evidence. A background navigation must leave it open.
+    await site.bringToFront();
+    const resumed = await until(
+      readVisit,
+      (value) => value?.hostname === domain,
+    );
+    const sampleStart = resumed.started;
+    await request(windowBucket + "/events", [
+      desktopEvent(sampleStart, 2.05, "google-chrome"),
+    ]);
+    await options.goto(origin + "options.html#Website%20time");
+    assert.equal((await readVisit()).started, sampleStart);
+    await site.waitForTimeout(3_000);
+    const otherAppStart = sampleStart + 2100;
+    const otherAppEnd = Date.now();
+    await request(windowBucket + "/events", [
+      desktopEvent(
+        otherAppStart,
+        (otherAppEnd - otherAppStart) / 1000,
+        "other-app",
+      ),
+    ]);
+    const stopped = await stopWorker(
+      browser,
+      options,
+      new URL(worker.url()).host,
+    );
+    let afterSwitch;
+    try {
+      await options.bringToFront();
+      afterSwitch = await until(
+        () => request(bucket + "/events"),
+        (events) =>
+          events.some(
+            (event) => event.timestamp === new Date(sampleStart).toISOString(),
+          ),
+      );
+      assert.equal(stopped.restarts(), 1);
+    } finally {
+      await stopped.close();
+    }
+    assert.deepEqual(
+      afterSwitch
+        .filter(
+          (event) => event.timestamp === new Date(sampleStart).toISOString(),
+        )
+        .map((event) => event.duration),
+      [2.05],
+    );
+
+    const otherTab = await browser.newPage();
+    await otherTab.goto(url);
+    const rapidStart = await until(
+      readVisit,
+      (value) => value?.hostname === domain,
+    );
+    await request(windowBucket + "/events", [
+      desktopEvent(rapidStart.started, 1.4, "google-chrome"),
+    ]);
+    await otherTab.waitForTimeout(150);
+    await site.bringToFront();
+    const switched = await until(
+      readVisit,
+      (value) => value?.tabId === resumed.tabId,
+    );
+    await site.waitForTimeout(150);
+    await otherTab.bringToFront();
+    const returned = await until(
+      readVisit,
+      (value) => value?.tabId === rapidStart.tabId,
+    );
+    await otherTab.waitForTimeout(150);
+    await options.bringToFront();
+    const expectedRapid = [rapidStart, switched, returned].map((entry) =>
+      new Date(entry.started).toISOString(),
+    );
+    afterSwitch = await until(
+      () => request(bucket + "/events"),
+      (events) =>
+        expectedRapid.every((timestamp) =>
+          events.some((event) => event.timestamp === timestamp),
+        ),
+    );
+    for (const timestamp of expectedRapid)
+      assert.equal(
+        afterSwitch.filter((event) => event.timestamp === timestamp).length,
+        1,
+      );
+    await otherTab.close();
+
+    if (testServer) {
+      assert.ok(
+        (await fs.readFile(`/proc/${testServer}/cmdline`, "utf8"))
+          .split("\0")
+          .includes("--testing"),
+        "Only the isolated ActivityWatch server can be stopped.",
+      );
+      await site.bringToFront();
+      const interrupted = await until(
+        readVisit,
+        (value) => value?.hostname === domain,
+      );
+      process.kill(testServer, "SIGSTOP");
+      try {
+        await options.bringToFront();
+        await options
+          .getByText("Start ActivityWatch on this computer and try again.")
+          .waitFor();
+      } finally {
+        process.kill(testServer, "SIGCONT");
+      }
+      await site.bringToFront();
+      const recovered = await until(
+        readVisit,
+        (value) => value?.hostname === domain,
+      );
+      await site.waitForTimeout(250);
+      await request(windowBucket + "/events", [
+        desktopEvent(
+          recovered.started,
+          (Date.now() - recovered.started + 100) / 1000,
+          "google-chrome",
+        ),
+      ]);
+      await options.bringToFront();
+      const finalRows = await until(
+        () => request(bucket + "/events"),
+        (events) => events.length > afterSwitch.length,
+      );
+      assert.equal(finalRows.length, afterSwitch.length + 1);
+      assert.ok(
+        !finalRows.some(
+          (event) =>
+            event.timestamp === new Date(interrupted.started).toISOString(),
+        ),
+      );
+      assert.equal(
+        finalRows.filter(
+          (event) =>
+            event.timestamp === new Date(recovered.started).toISOString(),
+        ).length,
+        1,
+      );
+      await options
+        .getByText("Start ActivityWatch on this computer and try again.")
+        .waitFor({ state: "hidden" });
+      afterSwitch = finalRows;
+    }
     await toggle.press("Space");
     await until(
       () => toggle.isChecked(),
@@ -208,24 +381,15 @@ async function registerHelper(config, profile, extensionOrigin) {
       {},
     );
 
-    for (const [watcher, type, data] of [
-      [
-        "window",
-        "currentwindow",
-        {
-          app: "google-chrome",
-          title: "Test window",
-          classname: "google-chrome",
-        },
-      ],
-      ["afk", "afkstatus", { status: "not-afk" }],
-    ]) {
-      const route = `/buckets/aw-watcher-${watcher}_${hostname}`;
-      await request(route, { hostname, type, client: "fixture" });
-      await request(route + "/events", [
-        { timestamp: row.timestamp, duration: row.duration, data },
-      ]);
-    }
+    const afk = `/buckets/aw-watcher-afk_${hostname}`;
+    await request(afk, { hostname, type: "afkstatus", client: "fixture" });
+    await request(afk + "/events", [
+      {
+        timestamp: row.timestamp,
+        duration: 20,
+        data: { status: "not-afk" },
+      },
+    ]);
 
     const dashboard = await browser.newPage();
     await dashboard.goto("http://127.0.0.1:5600/");
@@ -237,6 +401,47 @@ async function registerHelper(config, profile, extensionOrigin) {
       .getByText(domain, { exact: false })
       .filter({ visible: true });
     await showDomain.first().waitFor();
+    const rawDuration = afterSwitch.reduce(
+      (sum, event) => sum + event.duration,
+      0,
+    );
+    const ordered = afterSwitch.toSorted(
+      (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp),
+    );
+    for (let index = 1; index < ordered.length; index++) {
+      const before = ordered[index - 1];
+      assert.ok(
+        Date.parse(before.timestamp) + before.duration * 1000 <=
+          Date.parse(ordered[index].timestamp),
+      );
+    }
+    const [dashboardRows] = await request("/query/", {
+      timeperiods: [`${row.timestamp}/${new Date().toISOString()}`],
+      query: [
+        `windows = flood(query_bucket("${windowId}"));`,
+        'chrome = filter_keyvals(windows, "app", ["google-chrome"]);',
+        `web = flood(query_bucket("${webId}"));`,
+        `afk = flood(query_bucket("${afk.slice("/buckets/".length)}"));`,
+        'active = filter_keyvals(afk, "status", ["not-afk"]);',
+        "browser = filter_period_intersect(web, chrome);",
+        "RETURN = filter_period_intersect(browser, active);",
+      ],
+    });
+    const dashboardDuration = dashboardRows.reduce(
+      (sum, event) => sum + event.duration,
+      0,
+    );
+    for (const event of dashboardRows) {
+      const start = Date.parse(event.timestamp);
+      const overlap =
+        Math.min(start + event.duration * 1000, otherAppEnd) -
+        Math.max(start, otherAppStart);
+      assert.ok(
+        overlap <= 1,
+        "Dashboard credited the known non-Chrome interval",
+      );
+    }
+    let dotDuration;
     if (report) {
       const output = JSON.parse(
         execFileSync(report, ["--by", "15min", "--with-activity", "--json"], {
@@ -244,9 +449,13 @@ async function registerHelper(config, profile, extensionOrigin) {
           maxBuffer: 64 * 1024 * 1024,
         }),
       );
+      dotDuration = output.rows
+        .flatMap((row) => row.foreground_sites ?? [])
+        .filter(({ name }) => name === domain)
+        .reduce((sum, entry) => sum + entry.active_seconds, 0);
       assert.ok(
-        JSON.stringify(output.rows).includes(domain),
-        "dot-traffic did not display the website.",
+        Math.abs(dotDuration - rawDuration) < 0.25,
+        `${dotDuration} vs ${rawDuration}`,
       );
     }
     const gallery = process.env.MODS_WEBSITE_TIME_TEST_GALLERY;
@@ -262,7 +471,7 @@ async function registerHelper(config, profile, extensionOrigin) {
       });
     }
     console.log(
-      `ActivityWatch displayed ${row.duration.toFixed(2)}s of hostname-only website time${report ? " and dot-traffic reported it" : ""}.`,
+      `Website time fixture totals in seconds. Raw ${rawDuration.toFixed(3)}, ActivityWatch dashboard query ${dashboardDuration.toFixed(3)}${dotDuration === undefined ? "" : `, dot-traffic ${dotDuration.toFixed(3)}`}.`,
     );
   } finally {
     await browser?.close();

@@ -115,3 +115,7 @@ adapter uses PulseAudio-compatible utilities on Kubuntu.
 The side panel uses the pinned OpenAI Agents SDK core and Responses provider packages. The SDK handles orchestration, streaming, conversation-backed state, Programmatic Tool Calling and approval interruptions. The regular OpenAI SDK is shared with Options and handles direct Conversations calls. Browser Mods owns permissions and all browser effects. The Agents SDK is loaded lazily in the assistant and the bundle check excludes it from every other entrypoint. SDK trace export is disabled.
 
 The panel adapts the shadcn AI Elements Message, Message Scroller, Prompt Input, Tool and Confirmation patterns to Redact and the shared theme. It uses the existing shadcn Select adaptation and the Radix popover. This keeps the existing renderer, focus behavior, and compact styles. [shadcn AI Elements](https://ui.shadcn.com/docs/ai-elements) · [OpenAI Agents SDK](https://openai.github.io/openai-agents-js/)
+
+## Desktop helper
+
+Website time uses Chrono 0.4.45 with standard-library support on Linux to parse ActivityWatch's RFC 3339 timestamps and clip intervals at millisecond precision. Clock and timezone database features are disabled. The locked native dependencies add about 35 KB to the optimized Kubuntu executable. The extension and Windows helper do not include Chrono. [Chrono](https://docs.rs/chrono/0.4.45/chrono/)

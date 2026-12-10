@@ -5,6 +5,7 @@
 ## 0.12.30 — 2026-12-10
 
 - AI Assistant can find visible sections and propose a cosmetic Hide element rule for the exact page. Approve the rule in the sidebar, then reload the page to see it take effect.
+- Website time uses the local ActivityWatch window timeline to save only confirmed Chrome foreground time. Requires desktop helper 0.6.3 and the ActivityWatch desktop window watcher.
 
 ## 0.12.29 — 2026-12-10
 
