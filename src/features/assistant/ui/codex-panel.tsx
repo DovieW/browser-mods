@@ -121,7 +121,10 @@ export function CodexPanel({
   const [menuElement, setMenuElement] = useState<HTMLDivElement | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [signedIn, setSignedIn] = useState(false);
+  const [accountStatus, setAccountStatus] = useState<
+    "unchecked" | "signed-in" | "signed-out" | "unavailable"
+  >("unchecked");
+  const signedIn = accountStatus === "signed-in";
   const [busy, setBusy] = useState(false);
   const [chatReady, setChatReady] = useState(true);
   const [running, setRunning] = useState(false);
@@ -191,15 +194,13 @@ export function CodexPanel({
             setLogin(undefined);
             const active = connection.current;
             if (event.params?.success === true && active)
-              void refresh(active).catch(() => {
-                setError("Could not read the Codex account.");
-              });
+              void refresh(active).catch(reportError);
             else setError("Codex sign-in did not finish.");
           } else if (
             event.method === "account/updated" &&
             !event.params?.authMode
           ) {
-            setSignedIn(false);
+            setAccountStatus("signed-out");
             setModels([]);
           } else notify.current?.(event);
         }));
@@ -209,7 +210,10 @@ export function CodexPanel({
           () => {
             if (connection.current !== c) return;
             connection.current = undefined;
-            setSignedIn(false);
+            setAccountStatus("unchecked");
+            setModels([]);
+            setEnvironment("");
+            loginId.current = undefined;
             setLogin(undefined);
           },
           { once: true },
@@ -219,26 +223,43 @@ export function CodexPanel({
       setEnvironment(c.environment);
       await fn(c, signal);
     } catch (e) {
-      if (life.current)
-        setError(
-          e instanceof Error
-            ? e.message
-            : "Codex could not finish the request.",
-        );
-      connection.current?.close();
-      connection.current = undefined;
+      reportError(e);
     } finally {
       operation.current = false;
       if (life.current) setBusy(false);
     }
   }
 
+  function reportError(error: unknown) {
+    if (life.current)
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Codex could not finish the request.",
+      );
+  }
+
   async function refresh(c: Connection) {
-    const { account } = accountSchema.parse(
-      await c.request("account/read", { refreshToken: false }),
-    );
-    setSignedIn(account?.type === "chatgpt");
-    if (account?.type !== "chatgpt") return;
+    let account: z.infer<typeof accountSchema>["account"];
+    try {
+      ({ account } = accountSchema.parse(
+        await c.request("account/read", { refreshToken: false }),
+      ));
+    } catch (error) {
+      if (c.signal.aborted) throw error;
+      setAccountStatus("unavailable");
+      setModels([]);
+      setError(
+        "Could not check the Codex account. " +
+          (error instanceof Error ? error.message : "Try again."),
+      );
+      return false;
+    }
+    setAccountStatus(account?.type === "chatgpt" ? "signed-in" : "signed-out");
+    if (account?.type !== "chatgpt") {
+      setModels([]);
+      return false;
+    }
     const list: Model[] = [];
     let next: string | null | undefined;
     do {
@@ -253,6 +274,7 @@ export function CodexPanel({
       next = page.nextCursor;
     } while (next && list.length < 500);
     setModels(list);
+    return true;
   }
 
   async function save(chat: Chat | undefined, list = chats) {
@@ -673,7 +695,15 @@ export function CodexPanel({
         <div className="assistant-heading">
           <h1>Codex</h1>
           <span>
-            {environment || "Desktop Mods"} · {signedIn ? "Signed in" : "Setup"}
+            {environment || "Desktop Mods"} ·{" "}
+            {
+              {
+                unchecked: "Setup",
+                "signed-in": "Signed in",
+                "signed-out": "Sign-in required",
+                unavailable: "Account status unavailable",
+              }[accountStatus]
+            }
           </span>
         </div>
         <button
@@ -683,15 +713,19 @@ export function CodexPanel({
             void requestCodexAccess().then((allowed) => {
               if (allowed)
                 void perform(async (c) => {
-                  await refresh(c);
-                  if (selected && !chatReady) await load(c, selected);
+                  if ((await refresh(c)) && selected && !chatReady)
+                    await load(c, selected);
                 });
               else
                 setError("Desktop helper permission is required to connect.");
             })
           }
         >
-          {signedIn ? "Reconnect" : "Connect"}
+          {accountStatus === "unavailable"
+            ? "Retry account check"
+            : signedIn
+              ? "Reconnect"
+              : "Connect"}
         </button>
         <button
           type="button"
@@ -817,7 +851,7 @@ export function CodexPanel({
                     setLocal(value === "localhost");
                     connection.current?.close();
                     connection.current = undefined;
-                    setSignedIn(false);
+                    setAccountStatus("unchecked");
                     void readLocalCodex().then((saved) =>
                       saveLocalCodex(value === "localhost", saved.token),
                     );
@@ -1044,7 +1078,7 @@ export function CodexPanel({
           </PopoverPortal>
         </Popover>
       </header>
-      {!signedIn && environment && !login && (
+      {accountStatus === "signed-out" && !login && (
         <button
           type="button"
           disabled={busy}
@@ -1156,11 +1190,19 @@ export function CodexPanel({
       <MessageScroller revision={stream || messages}>
         {!messages.length && !stream && !running && (
           <div className="codex-welcome">
-            <h2>{signedIn ? "Start a conversation" : "Connect to Codex"}</h2>
+            <h2>
+              {signedIn
+                ? "Start a conversation"
+                : accountStatus === "unavailable"
+                  ? "Codex account check failed"
+                  : "Connect to Codex"}
+            </h2>
             <p>
               {signedIn
                 ? "Ask about the page or give Codex a browser task."
-                : "Select Connect to use Codex through Desktop Mods."}
+                : accountStatus === "unavailable"
+                  ? "Retry the account check using your current connection."
+                  : "Select Connect to use Codex through Desktop Mods."}
             </p>
             {!signedIn && (
               <button

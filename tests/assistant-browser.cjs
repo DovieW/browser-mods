@@ -1647,20 +1647,29 @@ async function fixture() {
       ),
     );
     await evaluate(`(() => {
-      const original = chrome.permissions.request;
-      chrome.permissions.request = (value) => value.permissions?.includes("nativeMessaging")
-        ? Promise.resolve(true) : original(value);
-      const add = (listeners) => ({addListener(listener) { listeners.push(listener); }});
       const items = [];
-      chrome.runtime.connectNative = () => {
-        const messages = [];
-        let thread = "5bccb414-bdb2-4c60-9d83-b649672d7fcf";
-        const turn = "turn-one";
-        const emit = (message) => queueMicrotask(() => messages.forEach((listener) => listener(message)));
-        const rpc = (message) => emit({event:"codex-rpc",message});
-        return {
-          onMessage:add(messages), onDisconnect:add([]), disconnect() {},
-          postMessage(frame) {
+      const thread = "5bccb414-bdb2-4c60-9d83-b649672d7fcf";
+      const turn = "turn-one";
+      const fixture = window.codexFixture = {connections: 0, logins: 0, signedIn: false, failCheck: false};
+      window.WebSocket = class extends EventTarget {
+        readyState = WebSocket.CONNECTING;
+        static CONNECTING = 0;
+        static OPEN = 1;
+        constructor(url) {
+          super();
+          if (url !== "ws://127.0.0.1:8878/codex") throw Error("Unexpected socket");
+          fixture.connections++;
+          queueMicrotask(() => {
+            this.readyState = WebSocket.OPEN;
+            this.dispatchEvent(new Event("open"));
+          });
+        }
+        close() { this.dispatchEvent(new Event("close")); }
+        send(raw) {
+            const frame = JSON.parse(raw);
+            if (frame.token === "fixture-token") return;
+            const emit = (value) => queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data:JSON.stringify(value)})));
+            const rpc = (message) => emit({event:"codex-rpc",message});
             if (frame.action === "codex-session") {
               emit({event:"codex-ready",protocol:1,environment:"Local Linux"});
               return;
@@ -1675,7 +1684,21 @@ async function fixture() {
               return;
             }
             if (method === "initialize") rpc({id,result:{}});
-            if (method === "account/read") rpc({id,result:{account:{type:"chatgpt"}}});
+            if (method === "account/read") {
+              if (fixture.failCheck) {
+                fixture.failCheck = false;
+                rpc({id,error:{code:-32603,message:"workspace routing discovery failed"}});
+              } else rpc({id,result:{account: fixture.signedIn ? {type:"chatgpt"} : null}});
+            }
+            if (method === "account/login/start") {
+              fixture.logins++;
+              rpc({id,result:{loginId:"fixture-login",userCode:"TEST-CODE",verificationUrl:"https://example.test/device"}});
+              fixture.completeLogin = () => {
+                fixture.signedIn = true;
+                fixture.failCheck = true;
+                rpc({method:"account/login/completed",params:{loginId:"fixture-login",success:true}});
+              };
+            }
             if (method === "model/list") rpc({id,result:{data:[{id:"fixture",displayName:"Fixture",isDefault:true,availableAccessPrograms:{cyber:["standard","daybreakBlue"]}}]}});
             if (method === "thread/start" && params.dynamicTools.some(tool => tool.name === "page_text")) rpc({id,result:{thread:{id:thread}}});
             if (method === "thread/turns/list") rpc({id,result:{data:[{items}]}});
@@ -1686,14 +1709,38 @@ async function fixture() {
               rpc({id,result:{turn:{id:turn}}});
               rpc({id:"page-call",method:"item/tool/call",params:{threadId:thread,turnId:turn,callId:"one",tool:"page_text",arguments:{tab:"current",query:null,offset:null}}});
             }
-          }
-        };
+        }
       };
     })()`);
+    await worker.evaluate(() =>
+      chrome.storage.local.set({
+        "mods.assistant.codex.localhost": {
+          enabled: true,
+          token: "fixture-token",
+        },
+      }),
+    );
     await click("Assistant method");
     await click("Codex");
     await activate("Connect");
+    await activate("Sign in with ChatGPT");
+    await waitForText("TEST-CODE");
+    await evaluate("window.codexFixture.completeLogin()");
+    await waitForText("workspace routing discovery failed");
+    await waitForText("Account status unavailable");
+    assert(
+      !(await evaluate("document.body.innerText")).includes(
+        "Sign in with ChatGPT",
+      ),
+    );
+    await activate("Retry account check");
     await waitForText("Signed in");
+    assert.deepEqual(
+      await evaluate(
+        "[window.codexFixture.connections, window.codexFixture.logins]",
+      ),
+      [1, 1],
+    );
     await screenshot("codex-chat", 360);
     await click("Codex settings");
     await screenshot("codex-settings", 420);
