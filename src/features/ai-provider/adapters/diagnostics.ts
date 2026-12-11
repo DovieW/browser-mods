@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { zodResponseFormat, zodTextFormat } from "openai/helpers/zod";
-import { assistantBase } from "../domain/settings";
+import { aiProviderOrigin, assistantBase } from "../domain/settings";
 import { openConversationProvider, testCompatibility } from "./conversations";
-import { aiProviderOrigin, openProvider, type AiProviderProfile } from "./text";
+import { openProvider, type AiProviderProfile } from "./text";
 
 export const providerTests = [
   ["task", "Test task API and Structured Outputs"],

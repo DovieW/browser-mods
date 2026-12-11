@@ -1,3 +1,4 @@
+import { catalog } from "../adapters/catalog";
 import {
   checkpointFingerprint,
   clearCheckpoint,
@@ -59,12 +60,7 @@ import {
   type AssistantReasoningEffort,
   type Chat,
 } from "../adapters/conversations";
-import {
-  catalog,
-  historyMessages,
-  runTurn,
-  type Review,
-} from "../adapters/turn";
+import { historyMessages, runTurn, type Review } from "../adapters/turn";
 import {
   ChatMessage,
   Confirmation,
@@ -77,6 +73,8 @@ import {
 
 import { readCodexPreferences, saveCodexPreferences } from "../adapters/codex";
 import { CodexPanel } from "./codex-panel";
+
+import { openAgentAccess } from "../adapters/agent-access";
 
 const starters = [
   "Summarize this page",
@@ -1129,6 +1127,16 @@ function Sidebar({ windowId }: { windowId: number }) {
               });
             }}
           />
+        )}
+        {view === "assistant" && (
+          <button
+            type="button"
+            onClick={() => {
+              void openAgentAccess(windowId);
+            }}
+          >
+            Agent access
+          </button>
         )}
       </nav>
       {view === "assistant" ? (

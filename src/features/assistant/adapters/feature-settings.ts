@@ -5,7 +5,7 @@ import {
   aiProviderOrigin,
   assistantBase,
   readAiProviderProfile,
-} from "../../ai-provider/public";
+} from "../../ai-provider/public-settings";
 import { bhSearch } from "../../bh-search/public";
 import { activityOptions } from "../../chatgpt-activity/public";
 import { automaticDarkReaderEnabled } from "../../dark-reader/public";

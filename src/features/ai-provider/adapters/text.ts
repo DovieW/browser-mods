@@ -1,3 +1,5 @@
+import { aiProviderOrigin } from "../domain/settings";
+
 import type { ResponseCreateParamsNonStreaming } from "openai/resources/responses/responses";
 import { readAiProviderProfile, readProviderKey } from "./settings";
 
@@ -9,11 +11,6 @@ type AiTextRequest = {
   input: string;
   maxOutputTokens?: number;
 };
-
-export function aiProviderOrigin(base: string) {
-  const endpoint = new URL(base);
-  return `${endpoint.protocol}//${endpoint.hostname}/*`;
-}
 
 export async function providerCredential(
   { id, settings }: AiProviderProfile,

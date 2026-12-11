@@ -228,3 +228,30 @@ Run `npm run package` to create `/tmp/browser-mods-release-<version>/browser-mod
 To verify the extracted ZIP instead of the source directory, run `SHORTCUTS_TEST_EXTENSION=/path/to/extracted npm run test:browser`. Test fixtures still use disposable profiles and local pages.
 
 Store listing text, permission explanations, and manual submission instructions are in [store-assets/UPLOAD.md](store-assets/UPLOAD.md). Run `node scripts/render-store-assets.cjs` to generate the icon, screenshots, and promotional tiles in `/tmp/simple-shortcuts-store-<version>`. The screenshots use the shortcut maintenance view in a disposable fixture profile. See [the privacy policy](PRIVACY.md) for data handling details.
+
+## Local agent access
+
+Open **Assistant → Agent access → Start pairing** to connect a local agent to
+your regular Chrome profile. Give the agent the displayed port and pairing
+token through its local environment. The agent requests access, then the
+popup lets you choose **Scoped access** for the selected tab and action groups
+or **Full access (YOLO)** for all regular tabs and supported settings. Both
+modes end at the approved time or when you close the popup. Existing Chrome
+site permissions still apply to page reads.
+
+With [Desktop Mods v0.1.0-rc.3](https://github.com/DovieW/desktop-mods/releases/tag/v0.1.0-rc.3)
+registered as the native host, run these commands on the same machine as Chrome. Set `BROWSER_MODS_AGENT_TOKEN` in the agent's environment and
+replace `PORT` with the pairing port. The helper reads one JSON object from
+standard input and returns JSON.
+
+```sh
+printf '%s\n' '{"action":"request_access","agent":"My agent","minutes":10,"mode":"scoped","actions":["read","settings"]}' | desktop-mods browser-agent PORT
+printf '%s\n' '{"action":"list_tools"}' | desktop-mods browser-agent PORT
+printf '%s\n' '{"action":"call_tool","name":"browser_list_tabs","arguments":{"query":null,"offset":null}}' | desktop-mods browser-agent PORT
+```
+
+Use `"mode":"full"` to request Full access. The local API is newline-delimited
+JSON on IPv4 loopback. Scripts may send the same request with a top-level
+`token` field, one request per TCP connection. The API exposes named browser
+and settings operations. It does not open a Playwright or DevTools debugging
+connection.

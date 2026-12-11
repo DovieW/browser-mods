@@ -15,17 +15,13 @@ import {
   type AiProviderProfile,
 } from "../../ai-provider/public";
 import {
-  createTools,
   fail,
   succeed,
   type PreparedChange,
   type ToolResult,
 } from "../domain/tools";
 import { assistantInstructions } from "../domain/instructions";
-import { addBrowserTools } from "./browser-tools";
-import { addModTools } from "./mod-tools";
-import { addPageTools } from "./page-tools";
-import { createScope, type ScopeMode } from "./scope";
+import type { catalog } from "./catalog";
 import {
   checkpointFingerprint,
   clearCheckpoint,
@@ -142,43 +138,6 @@ function review(
     signal.addEventListener("abort", stop, { once: true });
     show({ changes, decide });
   });
-}
-
-export function catalog(
-  windowId: number,
-  mode: ScopeMode,
-  tab: chrome.tabs.Tab | undefined,
-  signal: AbortSignal,
-  touched: (host: string) => void,
-  restored?: Checkpoint,
-  previous?: chrome.tabs.Tab,
-) {
-  const scope = createScope(
-    mode,
-    tab,
-    signal,
-    restored?.targets.scope,
-    previous,
-  );
-  const tools = createTools();
-  addBrowserTools(tools, scope, windowId);
-  const pageState = addPageTools(
-    tools,
-    scope,
-    signal,
-    touched,
-    restored?.targets.pages,
-  );
-  addModTools(tools, scope, windowId);
-  return {
-    ...tools,
-    mode,
-    hasCurrent: scope.hasCurrent,
-    hasPrevious: scope.hasPrevious,
-    currentIsWeb: scope.currentIsWeb,
-    windowId,
-    targets: () => ({ scope: scope.snapshot(), pages: pageState() }),
-  };
 }
 
 function failure(error: unknown) {

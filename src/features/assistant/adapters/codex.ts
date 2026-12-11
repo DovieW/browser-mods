@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { aiHost, aiPermission } from "../../../platform/chrome/ai-helper";
 import { sha256 } from "../../../platform/crypto/sha256";
-import type { catalog } from "./turn";
+import type { catalog } from "./catalog";
 
 const errors: Record<string, string> = {
   invalid_request: "Update Desktop Mods to a version with Codex support.",

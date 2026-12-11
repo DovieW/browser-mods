@@ -16,7 +16,8 @@ import {
   siteGrant,
   type ScopeMode,
 } from "../adapters/scope";
-import { catalog, type Review } from "../adapters/turn";
+import type { Review } from "../adapters/turn";
+import { catalog } from "../adapters/catalog";
 import { fail, succeed } from "../domain/tools";
 import {
   ChatMessage,

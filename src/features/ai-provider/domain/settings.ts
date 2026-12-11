@@ -154,3 +154,8 @@ export function parseAiProviderSettings(value: unknown): AiProviderSettings {
       : "provider",
   };
 }
+
+export function aiProviderOrigin(base: string) {
+  const endpoint = new URL(base);
+  return `${endpoint.protocol}//${endpoint.hostname}/*`;
+}

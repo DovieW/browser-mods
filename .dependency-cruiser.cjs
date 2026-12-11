@@ -51,7 +51,7 @@ module.exports = {
         path: "^src/features/",
         pathNot: [
           `^src/features/${name}/`,
-          "^src/features/[^/]+/public(?:-ui|-options)?\\.ts$",
+          "^src/features/[^/]+/public(?:-ui|-options|-settings|-agent-ui)?\\.ts$",
         ],
       },
     })),
