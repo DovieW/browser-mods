@@ -1151,7 +1151,12 @@ export function CodexPanel({
                 : "Select Connect to use Codex through Desktop Mods."}
             </p>
             {!signedIn && (
-              <button type="button" onClick={() => setSettingsOpen(true)}>
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsOpen(true);
+                }}
+              >
                 Connection settings
               </button>
             )}
@@ -1193,8 +1198,7 @@ export function CodexPanel({
         {chosen && (
           <Select
             aria-label="Codex model"
-            value={chosen?.id ?? ""}
-            disabled={!chosen}
+            value={chosen.id}
             options={eligibleModels.map(
               ({ id, displayName }) => [id, displayName] as const,
             )}
