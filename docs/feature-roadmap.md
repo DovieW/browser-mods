@@ -68,6 +68,8 @@ Deferred from 0.11.0. Enable YouTube Data API v3 in Google Cloud, configure a Ch
 
 ### Custom New Tab page
 
+**Planned — multiple New Tab page types.** Add a remembered choice of New Tab experience. Include the current ChatGPT page with company logos and a new **Rebbe Dot** page that opens instantly and presents a beautiful, subtle conversation with Rebbe Dot. Make the initial page immediately available while conversation content loads. Design the conversation experience, visual treatment, and continuity between new tabs before implementation.
+
 Use the [quote collection](new-tab-quotes.md) when designing the Browser Mods New Tab page. Dovie's Theme uses “Accelerate.” in the vertical tab sidebar.
 
 ### AI meeting helper
