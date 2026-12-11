@@ -265,13 +265,9 @@ export function ToolbarPopup({
           </button>
           {ready && (hasVisibleItem || !contextPending) && (
             <SettingsButtons
-              {...(source?.windowId !== undefined && !source.incognito
-                ? {
-                    openSidePanel: () => {
-                      void activate("open-assistant");
-                    },
-                  }
-                : {})}
+              openSidePanel={() => {
+                void activate("open-assistant");
+              }}
               openOptions={() => {
                 void openOptions().catch(help);
               }}
