@@ -953,8 +953,10 @@ export function CodexPanel({
         Codex workspace folder (Linux or WSL)
         <Input
           value={settings.workspace}
-          placeholder="Default sidebar workspace"
-          onChange={(event) => change({ workspace: event.currentTarget.value })}
+          placeholder="Use the current chat folder"
+          onChange={(event) => {
+            change({ workspace: event.currentTarget.value });
+          }}
         />
       </label>
       <p className="assistant-access">
