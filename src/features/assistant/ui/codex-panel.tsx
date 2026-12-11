@@ -34,6 +34,9 @@ const indexSchema = z.array(
   z.object({ id: z.uuid(), title: z.string(), updated: z.number() }),
 );
 const settingsSchema = z.object({
+  program: z
+    .enum(["standard", "daybreakBlue", "daybreakRed"])
+    .default("standard"),
   model: z.string(),
   effort: z.string(),
   tier: z.string(),
@@ -41,6 +44,7 @@ const settingsSchema = z.object({
   permission: z.enum(["manual", "full"]),
 });
 const defaults = {
+  program: "standard",
   model: "",
   effort: "",
   tier: "",
@@ -264,10 +268,21 @@ export function CodexPanel({
     await save(chat);
   }
 
+  const programs = ["daybreakBlue", "daybreakRed"].filter((program) =>
+    models.some((model) =>
+      model.availableAccessPrograms?.cyber.includes(program),
+    ),
+  );
+  const eligibleModels = models.filter((model) =>
+    settings.program === "standard"
+      ? !model.availableAccessPrograms?.cyber.length ||
+        model.availableAccessPrograms.cyber.includes("standard")
+      : model.availableAccessPrograms?.cyber.includes(settings.program),
+  );
   const chosen =
-    models.find((model) => model.id === settings.model) ??
-    models.find((model) => model.isDefault) ??
-    models[0];
+    eligibleModels.find((model) => model.id === settings.model) ??
+    eligibleModels.find((model) => model.isDefault) ??
+    eligibleModels[0];
 
   function send() {
     const input = draft.trim();
@@ -553,7 +568,7 @@ export function CodexPanel({
             ...(chosen.serviceTiers.some(({ id: t }) => t === settings.tier)
               ? { serviceTierForTurn: settings.tier }
               : {}),
-            cyberAccessProgram: "standard",
+            cyberAccessProgram: settings.program,
             environments: [],
             additionalContext: {
               browser_scope: {
@@ -822,7 +837,7 @@ export function CodexPanel({
           aria-label="Codex model"
           value={chosen?.id ?? ""}
           disabled={!chosen}
-          options={models.map(
+          options={eligibleModels.map(
             ({ id, displayName }) => [id, displayName] as const,
           )}
           onValueChange={(model) => {
@@ -891,6 +906,29 @@ export function CodexPanel({
           }}
         />
       </PromptInput>
+      <Select
+        aria-label="Daybreak access"
+        value={settings.program}
+        disabled={!signedIn}
+        options={[
+          ["standard", "Daybreak off"],
+          ...programs.map(
+            (program) =>
+              [
+                program,
+                program === "daybreakBlue" ? "Daybreak Blue" : "Daybreak Red",
+              ] as const,
+          ),
+          ...(settings.program !== "standard" &&
+          !programs.includes(settings.program)
+            ? [[settings.program, "Daybreak unavailable"] as const]
+            : []),
+        ]}
+        onValueChange={(value) => {
+          const program = settingsSchema.shape.program.parse(value);
+          change({ program });
+        }}
+      />
       <details className="assistant-access">
         <summary>Tools and site access</summary>
         <p>

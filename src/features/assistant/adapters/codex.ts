@@ -191,6 +191,9 @@ export const codexModels = z.object({
       id: z.string(),
       displayName: z.string(),
       isDefault: z.boolean().optional(),
+      availableAccessPrograms: z
+        .object({ cyber: z.array(z.string()).default([]) })
+        .nullish(),
       supportedReasoningEfforts: z
         .array(z.object({ reasoningEffort: z.string() }))
         .default([]),

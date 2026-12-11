@@ -1666,10 +1666,11 @@ async function fixture() {
             }
             if (method === "initialize") rpc({id,result:{}});
             if (method === "account/read") rpc({id,result:{account:{type:"chatgpt"}}});
-            if (method === "model/list") rpc({id,result:{data:[{id:"fixture",displayName:"Fixture",isDefault:true}]}});
+            if (method === "model/list") rpc({id,result:{data:[{id:"fixture",displayName:"Fixture",isDefault:true,availableAccessPrograms:{cyber:["standard","daybreakBlue"]}}]}});
             if (method === "thread/start" && params.dynamicTools.some(tool => tool.name === "page_text")) rpc({id,result:{thread:{id:thread}}});
             if (method === "thread/turns/list") rpc({id,result:{data:[{items}]}});
             if (method === "turn/start") {
+              if (params.cyberAccessProgram !== "daybreakBlue") throw Error("Daybreak selection was lost");
               items.push({type:"userMessage",content:params.input});
               rpc({id,result:{turn:{id:turn}}});
               rpc({id:"page-call",method:"item/tool/call",params:{threadId:thread,turnId:turn,callId:"one",tool:"page_text",arguments:{tab:"current",query:null,offset:null}}});
@@ -1682,6 +1683,8 @@ async function fixture() {
     await click("Codex");
     await activate("Connect");
     await waitForText("Signed in");
+    await click("Daybreak access");
+    await click("Daybreak Blue");
     await click("Browser tool approvals");
     await click("Auto-approve browser actions");
     await click("Browser tool approvals");
