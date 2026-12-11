@@ -1,3 +1,8 @@
+import {
+  readLocalCodex,
+  saveLocalCodex,
+  pairLocalCodex,
+} from "../adapters/codex-local";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Input } from "../../../ui/input";
@@ -102,6 +107,8 @@ export function CodexPanel({
     url: string;
     code: string;
   }>();
+  const [local, setLocal] = useState(false);
+  const [pairCode, setPairCode] = useState("");
   const [signedIn, setSignedIn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [chatReady, setChatReady] = useState(true);
@@ -119,6 +126,9 @@ export function CodexPanel({
   useEffect(() => {
     const controller = new AbortController();
     life.current = controller;
+    void readLocalCodex().then((value) => {
+      if (!controller.signal.aborted) setLocal(value.enabled);
+    });
     void readCodexPreferences([key, key + ".settings", key + ".selected"]).then(
       (stored) => {
         if (controller.signal.aborted) return;
@@ -988,6 +998,68 @@ export function CodexPanel({
           change({ program });
         }}
       />
+      <details className="assistant-access">
+        <summary>Desktop connection</summary>
+        <Select
+          aria-label="Desktop connection method"
+          value={local ? "localhost" : "native"}
+          disabled={busy}
+          options={[
+            ["native", "Native Messaging"],
+            ["localhost", "Localhost (no registry)"],
+          ]}
+          onValueChange={(value) => {
+            setLocal(value === "localhost");
+            connection.current?.close();
+            connection.current = undefined;
+            setSignedIn(false);
+            void readLocalCodex().then((saved) =>
+              saveLocalCodex(value === "localhost", saved.token),
+            );
+          }}
+        />
+        {local && (
+          <>
+            <p>
+              Run <code>desktop-mods browser-codex localhost</code> on the
+              desktop. Paste its one-use pairing code below, then select
+              Connect. Keep the helper running. Restarting it requires pairing
+              again.
+            </p>
+            <label className="field">
+              Localhost pairing code
+              <Input
+                type="password"
+                value={pairCode}
+                onChange={(event) => {
+                  setPairCode(event.currentTarget.value);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={busy || !pairCode.trim()}
+              onClick={() => {
+                void pairLocalCodex(pairCode).then(
+                  () => {
+                    setPairCode("");
+                    setError("Paired. Select Connect.");
+                  },
+                  (failure: unknown) => {
+                    setError(
+                      failure instanceof Error
+                        ? failure.message
+                        : "Pairing failed.",
+                    );
+                  },
+                );
+              }}
+            >
+              Pair localhost helper
+            </button>
+          </>
+        )}
+      </details>
       <details className="assistant-access">
         <summary>Tools and site access</summary>
         <p>

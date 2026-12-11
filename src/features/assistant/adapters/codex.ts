@@ -1,3 +1,4 @@
+import { readLocalCodex, localCodexPort } from "./codex-local";
 import { z } from "zod";
 import { aiHost, aiPermission } from "../../../platform/chrome/ai-helper";
 import { sha256 } from "../../../platform/crypto/sha256";
@@ -43,7 +44,10 @@ export async function openCodex(
   );
   const profileKey = await sha256(installation + ":" + profile);
   signal.throwIfAborted();
-  const port = chrome.runtime.connectNative(aiHost);
+  const local = await readLocalCodex();
+  const port = local.enabled
+    ? localCodexPort(local.token)
+    : chrome.runtime.connectNative(aiHost);
   let closed = false;
   const lifetime = new AbortController();
   let next = 0;
@@ -213,7 +217,8 @@ export function saveCodexPreferences(values: Record<string, unknown>) {
   return chrome.storage.local.set(values);
 }
 
-export function requestCodexAccess() {
+export async function requestCodexAccess() {
+  if ((await readLocalCodex()).enabled) return true;
   return chrome.permissions.request(aiPermission);
 }
 
