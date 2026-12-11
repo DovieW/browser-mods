@@ -21,3 +21,5 @@ For user-facing UI work, follow [the design guide](DESIGN.md). Walk through the 
 The implemented UI interaction and synchronization contract is in `docs/ui-interaction.md`. Launcher authorization and tab ownership must not be bypassed by web-accessible pages.
 
 After implementing and verifying a user-facing change, publish a testable signed extension release. Publish the desktop helper too when the feature depends on a new helper version. An explicit hold from the user takes precedence.
+
+After each Browser Mods or Desktop Mods release, check the installed Browser Mods and Desktop Mods versions on the IdeaPad and Windows desktop. Bring reachable machines up to date, verify Chrome's native host points to the intended Desktop Mods executable, and confirm the running receiver version if enabled. Report offline machines as pending. Publishing downloads alone does not complete the rollout.
