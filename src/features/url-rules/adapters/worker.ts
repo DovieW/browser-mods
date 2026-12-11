@@ -52,7 +52,7 @@ async function apply(rules: NavigationRule[]) {
   await applyPageUrlRules(
     ordered.filter(
       (rule) =>
-        (rule.kind === "title" || rule.linksOnly) &&
+        (rule.kind === "title" || rule.kind === "favicon" || rule.linksOnly) &&
         grants.has(originPattern(rule)),
     ),
   );
@@ -87,6 +87,7 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
       throw Error(`You can save up to ${maxNavigationRules} URL rules.`);
     if (
       rule.kind !== "title" &&
+      rule.kind !== "favicon" &&
       !rule.linksOnly &&
       !compileNavigationRule(rule, firstRuleId, 3).length
     )

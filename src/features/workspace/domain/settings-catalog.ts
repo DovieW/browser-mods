@@ -494,7 +494,7 @@ export const settingsHelp = {
   "Link opening rules":
     "Choose how links open by destination and source, including the current tab, foreground, or background. More specific source rules win within a profile.",
   "URL rules":
-    "Redirect navigation, remove query parameters, and set tab titles. A rule can also run on open tabs or when a matching tab becomes active.",
+    "Redirect navigation, remove query parameters, set tab titles, and replace favicons. A rule can also run on open tabs or when a matching tab becomes active.",
   "Pin rules":
     "Pin matching tabs by hostname or URL. Rules can apply on navigation, on activation, or manually to open tabs.",
   "Page rules":

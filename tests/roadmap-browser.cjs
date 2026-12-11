@@ -58,13 +58,20 @@ async function capture(page, name) {
   const server = http.createServer((request, response) => {
     hits.set(request.url, (hits.get(request.url) ?? 0) + 1);
     const url = new URL(request.url, "http://fixture.test");
+    if (/^\/icon-(original|custom|updated)\.svg$/.test(url.pathname)) {
+      response.setHeader("Content-Type", "image/svg+xml");
+      response.end(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="blue"/></svg>',
+      );
+      return;
+    }
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     response.setHeader("Cache-Control", "no-store");
     if (holdCleanup && /^\/clean\?keep=(first|second)$/.test(request.url)) {
       heldCleanup = response;
       return;
     }
-    response.end(`<title>${url.pathname.slice(1) || "fixture"}</title>
+    response.end(`${url.pathname === "/favicon-test" ? '<link rel="icon" href="/icon-original.svg">' : ""}<title>${url.pathname.slice(1) || "fixture"}</title>
       <a href="/opened" target="_blank">Open another tab</a>
       <button onclick="window.open('/script-tab')">Open scripted tab</button>
       <button onclick="window.open('/script-window', 'test-popup', 'popup,width=360,height=340')">Open scripted window</button>
@@ -177,6 +184,47 @@ async function capture(page, name) {
       .getByRole("button", { name: "Remove " + base + "/renamed", exact: true })
       .click();
     await titled.close();
+
+    const faviconTab = await context.newPage();
+    const faviconAddress = base + "/favicon-test";
+    const waitForIcon = (file, address = faviconAddress) =>
+      until(
+        () => findTabs(address),
+        (tabs) => tabs.some((tab) => tab.favIconUrl === base + file),
+        `Chrome did not report ${file} for ${address}`,
+      );
+    await faviconTab.goto(faviconAddress);
+    await waitForIcon("/icon-original.svg");
+    await options.getByRole("button", { name: "Add favicon rule" }).click();
+    await select(options, "URL rule match type", "Exact URL");
+    await options.getByLabel("Matching URL").fill(faviconAddress);
+    await options
+      .getByLabel("Favicon image URL")
+      .fill(base + "/icon-custom.svg");
+    await capture(options, "url-rule-favicon");
+    await options.getByRole("button", { name: "Save URL rule" }).click();
+    await waitForIcon("/icon-custom.svg");
+    await faviconTab.evaluate(() => {
+      const link = document.createElement("link");
+      link.rel = "shortcut icon";
+      link.href = "/icon-updated.svg";
+      document.head.append(link);
+    });
+    await faviconTab.waitForFunction(
+      () => document.querySelectorAll('link[rel~="icon"]').length === 1,
+    );
+    await waitForIcon("/icon-custom.svg");
+    await faviconTab.evaluate(() =>
+      history.pushState({}, "", "/other-favicon-path"),
+    );
+    await waitForIcon("/icon-updated.svg", base + "/other-favicon-path");
+    await faviconTab.evaluate(() => history.back());
+    await waitForIcon("/icon-custom.svg");
+    await options
+      .getByRole("button", { name: "Remove " + faviconAddress, exact: true })
+      .click();
+    await waitForIcon("/icon-updated.svg");
+    await faviconTab.close();
 
     await options.getByRole("button", { name: "Add query cleanup" }).click();
     await select(options, "URL rule match type", "URL prefix");

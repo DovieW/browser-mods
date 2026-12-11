@@ -7,6 +7,7 @@ import { Select } from "../../../ui/select";
 import { urlRulesOptions as port } from "../adapters/options";
 import {
   matchingTitle,
+  matchingFavicon,
   nextNavigationStep,
   orderedRules,
   normaliseRule,
@@ -21,8 +22,9 @@ import {
 } from "../domain/rules";
 
 type Draft = {
-  kind: "redirect" | "strip" | "title";
+  kind: "redirect" | "strip" | "title" | "favicon";
   title: string;
+  iconUrl: string;
   scope: UrlScope;
   source: string;
   subdomains: boolean;
@@ -38,6 +40,7 @@ type Draft = {
 const empty: Draft = {
   kind: "redirect",
   title: "",
+  iconUrl: "",
   scope: "prefix",
   source: "",
   subdomains: false,
@@ -98,6 +101,7 @@ export function UrlRulesSettings() {
   const [preview, setPreview] = useState<{
     before: string;
     after: string;
+    iconUrl?: string | undefined;
     title?: string | undefined;
   }>();
   useEffect(() => {
@@ -201,6 +205,7 @@ export function UrlRulesSettings() {
     setPreview({
       before: sample.trim(),
       after: result.href,
+      iconUrl: address && matchingFavicon(available, address),
       title: address && matchingTitle(available, address),
     });
   }
@@ -254,22 +259,35 @@ export function UrlRulesSettings() {
         >
           Add tab title rule
         </button>
+        <button
+          type="button"
+          disabled={busy || !state}
+          onClick={() => {
+            edit({ id: null, draft: { ...empty, kind: "favicon" } });
+          }}
+        >
+          Add favicon rule
+        </button>
       </div>
       {editor && draft && (
         <form
           aria-label={
             draft.kind === "title"
               ? "Tab title rule"
-              : draft.kind === "redirect"
-                ? "Redirect rule"
-                : "Query cleanup rule"
+              : draft.kind === "favicon"
+                ? "Favicon rule"
+                : draft.kind === "redirect"
+                  ? "Redirect rule"
+                  : "Query cleanup rule"
           }
           onSubmit={(event) => {
             event.preventDefault();
             const rule = validate(draft);
             if (!rule) {
               setError(
-                "Check the site, URL and parameter names. Use a full URL for an exact or prefix match.",
+                draft.kind === "favicon"
+                  ? "Check the matching address and enter a full HTTP or HTTPS image URL."
+                  : "Check the site, URL and parameter names. Use a full URL for an exact or prefix match.",
               );
               return;
             }
@@ -284,9 +302,11 @@ export function UrlRulesSettings() {
               {editor.id ? "Edit" : "New"}{" "}
               {draft.kind === "title"
                 ? "tab title rule"
-                : draft.kind === "redirect"
-                  ? "redirect"
-                  : "query cleanup"}
+                : draft.kind === "favicon"
+                  ? "favicon rule"
+                  : draft.kind === "redirect"
+                    ? "redirect"
+                    : "query cleanup"}
             </legend>
             <RuleScopeFields
               typeLabel="URL rule match type"
@@ -322,6 +342,22 @@ export function UrlRulesSettings() {
                     field("title", event.currentTarget.value);
                   }}
                 />
+              </label>
+            ) : draft.kind === "favicon" ? (
+              <label className="field">
+                Favicon image URL
+                <Input
+                  type="url"
+                  required
+                  maxLength={2048}
+                  value={draft.iconUrl}
+                  onChange={(event) => {
+                    field("iconUrl", event.currentTarget.value);
+                  }}
+                />
+                <small>
+                  Use a direct image URL that the matching site allows.
+                </small>
               </label>
             ) : draft.kind === "redirect" ? (
               <label className="field">
@@ -406,7 +442,7 @@ export function UrlRulesSettings() {
               />
               Enable this rule
             </label>
-            {draft.kind !== "title" && (
+            {draft.kind !== "title" && draft.kind !== "favicon" && (
               <label className="field">
                 Run this rule
                 <Select
@@ -443,19 +479,21 @@ export function UrlRulesSettings() {
                 )}
               </label>
             )}
-            {draft.kind !== "title" && !draft.linksOnly && (
-              <label className="check">
-                <Checkbox
-                  aria-describedby="url-rule-open-tab-help"
-                  disabled={busy}
-                  checked={draft.onActivate}
-                  onCheckedChange={(value) => {
-                    field("onActivate", value === true);
-                  }}
-                />
-                Also run when a loaded tab becomes active
-              </label>
-            )}
+            {draft.kind !== "title" &&
+              draft.kind !== "favicon" &&
+              !draft.linksOnly && (
+                <label className="check">
+                  <Checkbox
+                    aria-describedby="url-rule-open-tab-help"
+                    disabled={busy}
+                    checked={draft.onActivate}
+                    onCheckedChange={(value) => {
+                      field("onActivate", value === true);
+                    }}
+                  />
+                  Also run when a loaded tab becomes active
+                </label>
+              )}
             <div className="settings-actions">
               <button type="submit">Save URL rule</button>
               <button
@@ -509,6 +547,12 @@ export function UrlRulesSettings() {
           <dd>{preview.before}</dd>
           <dt>After</dt>
           <dd>{preview.after}</dd>
+          {preview.iconUrl && (
+            <>
+              <dt>Favicon</dt>
+              <dd>{preview.iconUrl}</dd>
+            </>
+          )}
           {preview.title && (
             <>
               <dt>Tab title</dt>
@@ -533,13 +577,15 @@ export function UrlRulesSettings() {
                 <small>
                   {rule.kind === "title"
                     ? `Tab title: ${rule.title}`
-                    : rule.kind === "redirect"
-                      ? `Redirect to ${rule.destination}`
-                      : rule.query === "all"
-                        ? "Remove the entire query"
-                        : rule.query === "prefixes"
-                          ? `Remove parameters starting with ${rule.names.join(", ")}`
-                          : `Remove ${rule.names.filter((name) => !rule.keep.includes(name)).join(", ")}`}
+                    : rule.kind === "favicon"
+                      ? `Favicon: ${rule.iconUrl}`
+                      : rule.kind === "redirect"
+                        ? `Redirect to ${rule.destination}`
+                        : rule.query === "all"
+                          ? "Remove the entire query"
+                          : rule.query === "prefixes"
+                            ? `Remove parameters starting with ${rule.names.join(", ")}`
+                            : `Remove ${rule.names.filter((name) => !rule.keep.includes(name)).join(", ")}`}
                 </small>
                 <small>
                   {active
@@ -556,21 +602,24 @@ export function UrlRulesSettings() {
                 </small>
               </span>
               <div className="settings-actions">
-                {active && rule.kind !== "title" && !rule.linksOnly && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label={`Run on open tabs for ${label}`}
-                    aria-describedby="url-rule-open-tab-help"
-                    onClick={() =>
-                      void change(async () => {
-                        setNotice(runNotice(await port.run(rule.id)));
-                      })
-                    }
-                  >
-                    Run on open tabs
-                  </button>
-                )}
+                {active &&
+                  rule.kind !== "title" &&
+                  rule.kind !== "favicon" &&
+                  !rule.linksOnly && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label={`Run on open tabs for ${label}`}
+                      aria-describedby="url-rule-open-tab-help"
+                      onClick={() =>
+                        void change(async () => {
+                          setNotice(runNotice(await port.run(rule.id)));
+                        })
+                      }
+                    >
+                      Run on open tabs
+                    </button>
+                  )}
                 {rule.enabled && !active && (
                   <button
                     type="button"

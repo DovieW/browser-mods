@@ -40,6 +40,11 @@ const draftSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     ...base,
+    kind: z.literal("favicon"),
+    iconUrl: z.string().check(z.maxLength(2_048)),
+  }),
+  z.object({
+    ...base,
     kind: z.literal("redirect"),
     destination: z.string().check(z.maxLength(2_048)),
   }),
@@ -72,13 +77,23 @@ export function normaliseRule(value: unknown): NavigationRuleDraft | undefined {
   const rule = normalizeScope(parsed.data);
   if (!rule) return;
   if (rule.linksOnly) {
-    if (rule.scope === "any" || rule.kind === "title") return;
+    if (
+      rule.scope === "any" ||
+      rule.kind === "title" ||
+      rule.kind === "favicon"
+    )
+      return;
     rule.onActivate = false;
   }
   if (rule.kind === "title") {
     const title = rule.title.trim();
     if (!title || rule.scope === "any") return;
     return { ...rule, title, onActivate: false };
+  }
+  if (rule.kind === "favicon") {
+    const icon = httpUrl(rule.iconUrl.trim());
+    if (!icon || icon.username || icon.password || rule.scope === "any") return;
+    return { ...rule, iconUrl: icon.href, onActivate: false };
   }
   if (rule.kind === "redirect") {
     const target = httpUrl(rule.destination.trim());
@@ -168,7 +183,12 @@ export function nextNavigationStep<T extends NavigationRuleDraft>(
   current: URL,
 ) {
   for (const rule of ordered) {
-    if (rule.kind === "title" || !matches(rule, current)) continue;
+    if (
+      rule.kind === "title" ||
+      rule.kind === "favicon" ||
+      !matches(rule, current)
+    )
+      continue;
     const href =
       rule.kind === "redirect" ? rule.destination : clean(current, rule);
     if (href !== current.href) return { href, rule };
@@ -179,6 +199,12 @@ export function matchingTitle(rules: NavigationRuleDraft[], url: URL) {
   return orderedRules(rules)
     .filter((rule) => rule.kind === "title")
     .find((rule) => matches(rule, url))?.title;
+}
+
+export function matchingFavicon(rules: NavigationRuleDraft[], url: URL) {
+  return orderedRules(rules)
+    .filter((rule) => rule.kind === "favicon")
+    .find((rule) => matches(rule, url))?.iconUrl;
 }
 
 export const maxPreviewHops = 16;
@@ -241,6 +267,7 @@ function networkRule(
 ): chrome.declarativeNetRequest.Rule | undefined {
   if (
     rule.kind === "title" ||
+    rule.kind === "favicon" ||
     (rule.kind === "strip" && rule.query === "prefixes")
   )
     return;

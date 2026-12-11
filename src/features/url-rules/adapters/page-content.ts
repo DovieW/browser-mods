@@ -8,6 +8,8 @@ import {
 } from "../domain/rules";
 import { activePageUrlRulesKey } from "./storage";
 
+import { faviconDecoration } from "./favicon";
+
 const slot = Symbol.for("dovies-browser-mods.url-page-rules");
 
 function inSite(rule: NavigationRule, site: URL) {
@@ -26,6 +28,8 @@ export function startPageUrlRules() {
   world[slot]?.();
   world[slot] = dispose;
   let revision = 0;
+  let faviconRules: Extract<NavigationRule, { kind: "favicon" }>[] = [];
+  let setFavicon: ReturnType<typeof faviconDecoration> | undefined;
   let titleRules: NavigationRule[] = [];
   let linkRules: NavigationRule[] = [];
   let watched: HTMLTitleElement | null = null;
@@ -57,6 +61,15 @@ export function startPageUrlRules() {
     }
     if (label) head.observe(document.head, { childList: true });
     else head.disconnect();
+  }
+
+  function updateDecorations() {
+    updateTitle();
+    const address = httpUrl(location.href);
+    const icon =
+      address && faviconRules.find((rule) => matchesScope(rule, address));
+    if (icon) (setFavicon ??= faviconDecoration())(icon.iconUrl);
+    else setFavicon?.(undefined);
   }
 
   function followLink(event: NavigateEvent) {
@@ -95,8 +108,9 @@ export function startPageUrlRules() {
       return;
     }
     titleRules = rules.filter((rule) => rule.kind === "title");
+    faviconRules = rules.filter((rule) => rule.kind === "favicon");
     linkRules = rules.filter((rule) => rule.linksOnly);
-    updateTitle();
+    updateDecorations();
     if (linkRules.length && "sourceElement" in NavigateEvent.prototype)
       navigation.addEventListener("navigate", followLink);
     else navigation.removeEventListener("navigate", followLink);
@@ -111,9 +125,10 @@ export function startPageUrlRules() {
     revision++;
     documentTitle.disconnect();
     head.disconnect();
+    setFavicon?.(undefined);
     setTitleDecoration({ label: undefined });
     chrome.storage.local.onChanged.removeListener(changed);
-    navigation.removeEventListener("currententrychange", updateTitle);
+    navigation.removeEventListener("currententrychange", updateDecorations);
     navigation.removeEventListener("navigate", followLink);
     window.removeEventListener("pagehide", hide);
     window.removeEventListener("pageshow", show);
@@ -123,10 +138,10 @@ export function startPageUrlRules() {
     if (!event.persisted) dispose();
   }
   function show(event: PageTransitionEvent) {
-    if (event.persisted) updateTitle();
+    if (event.persisted) updateDecorations();
   }
   chrome.storage.local.onChanged.addListener(changed);
-  navigation.addEventListener("currententrychange", updateTitle);
+  navigation.addEventListener("currententrychange", updateDecorations);
   window.addEventListener("pagehide", hide);
   window.addEventListener("pageshow", show);
   void chrome.storage.local
