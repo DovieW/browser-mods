@@ -444,3 +444,54 @@ body,
   margin-top: 5px;
   white-space: pre-wrap;
 }
+
+.codex-chat > [data-slot="ai-prompt-input"] {
+  margin: 0 10px 10px;
+}
+.codex-welcome {
+  margin: auto;
+  max-width: 32ch;
+  padding: 18px;
+  text-align: center;
+}
+.codex-welcome h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.codex-welcome p,
+.codex-menu p {
+  color: #9198a1;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.codex-menu {
+  z-index: 40;
+  width: min(320px, calc(100vw - 20px));
+  max-height: min(70vh, var(--radix-popover-content-available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+}
+.codex-menu section,
+.codex-menu > details {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid #30363d;
+}
+.codex-menu h3 {
+  margin: 0;
+  font-size: 12px;
+}
+.codex-menu .field,
+.codex-menu [data-slot="select-trigger"] {
+  width: 100%;
+  min-width: 0;
+}
+.codex-menu p {
+  margin: 4px 0;
+}
+.codex-menu summary {
+  cursor: pointer;
+  font-weight: 600;
+}

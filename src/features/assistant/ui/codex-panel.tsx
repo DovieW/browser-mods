@@ -1,3 +1,11 @@
+import { History, Plus, Settings, X } from "lucide-react";
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverPortal,
+  PopoverTrigger,
+} from "@radix-ui/react-popover";
 import {
   readLocalCodex,
   saveLocalCodex,
@@ -109,6 +117,8 @@ export function CodexPanel({
   }>();
   const [local, setLocal] = useState(false);
   const [pairCode, setPairCode] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [chatReady, setChatReady] = useState(true);
@@ -656,7 +666,7 @@ export function CodexPanel({
   }
 
   return (
-    <main className="assistant">
+    <main className="assistant codex-chat">
       <header className="assistant-bar">
         <div className="assistant-heading">
           <h1>Codex</h1>
@@ -679,11 +689,14 @@ export function CodexPanel({
             })
           }
         >
-          Connect
+          {signedIn ? "Reconnect" : "Connect"}
         </button>
         <button
           type="button"
           disabled={busy}
+          className="assistant-icon"
+          aria-label="New chat"
+          title="New chat"
           onClick={() => {
             setMessages([]);
             setItems([]);
@@ -693,8 +706,331 @@ export function CodexPanel({
             void save(undefined);
           }}
         >
-          New chat
+          <Plus size={16} />
         </button>
+        <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
+          <PopoverTrigger
+            className="assistant-icon"
+            aria-label="Codex history"
+            title="Codex history"
+          >
+            <History size={16} />
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent
+              aria-label="Codex history"
+              className="assistant-popover codex-menu"
+              align="end"
+              collisionPadding={8}
+              sideOffset={6}
+            >
+              <header>
+                <strong>Codex history</strong>
+                <PopoverClose
+                  aria-label="Close codex history"
+                  className="assistant-icon"
+                >
+                  <X size={15} />
+                </PopoverClose>
+              </header>
+              {!chats.length && <p>Your saved chats will appear here.</p>}
+              {chats.map((chat) => (
+                <button
+                  key={chat.id}
+                  type="button"
+                  disabled={busy || !signedIn}
+                  onClick={() => {
+                    setHistoryOpen(false);
+                    void perform((c) => load(c, chat));
+                  }}
+                >
+                  {chat.title}
+                </button>
+              ))}
+              {selected && signedIn && (
+                <div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setHistoryOpen(false);
+                      setRename(selected.title);
+                    }}
+                  >
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setHistoryOpen(false);
+                      setDeleting(true);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              )}
+            </PopoverContent>
+          </PopoverPortal>
+        </Popover>
+        <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
+          <PopoverTrigger
+            className="assistant-icon"
+            aria-label="Codex settings"
+            title="Codex settings"
+          >
+            <Settings size={16} />
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent
+              aria-label="Codex settings"
+              className="assistant-popover codex-menu"
+              align="end"
+              collisionPadding={8}
+              sideOffset={6}
+            >
+              <header>
+                <strong>Codex settings</strong>
+                <PopoverClose
+                  aria-label="Close codex settings"
+                  className="assistant-icon"
+                >
+                  <X size={15} />
+                </PopoverClose>
+              </header>
+              <details className="assistant-access" open={!signedIn}>
+                <summary>Desktop connection</summary>
+                <Select
+                  aria-label="Desktop connection method"
+                  value={local ? "localhost" : "native"}
+                  disabled={busy}
+                  options={[
+                    ["native", "Native Messaging"],
+                    ["localhost", "Localhost (no registry)"],
+                  ]}
+                  onValueChange={(value) => {
+                    setLocal(value === "localhost");
+                    connection.current?.close();
+                    connection.current = undefined;
+                    setSignedIn(false);
+                    void readLocalCodex().then((saved) =>
+                      saveLocalCodex(value === "localhost", saved.token),
+                    );
+                  }}
+                />
+                {local && (
+                  <>
+                    <p>
+                      Run <code>desktop-mods browser-codex localhost</code> on
+                      the desktop. Paste its one-use pairing code below, then
+                      select Connect. Keep the helper running. Restarting it
+                      requires pairing again.
+                    </p>
+                    <label className="field">
+                      Localhost pairing code
+                      <Input
+                        type="password"
+                        value={pairCode}
+                        onChange={(event) => {
+                          setPairCode(event.currentTarget.value);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={busy || !pairCode.trim()}
+                      onClick={() => {
+                        void pairLocalCodex(pairCode).then(
+                          () => {
+                            setPairCode("");
+                            setSettingsOpen(false);
+                            setError("Paired. Select Connect.");
+                          },
+                          (failure: unknown) => {
+                            setError(
+                              failure instanceof Error
+                                ? failure.message
+                                : "Pairing failed.",
+                            );
+                          },
+                        );
+                      }}
+                    >
+                      Pair localhost helper
+                    </button>
+                  </>
+                )}
+              </details>
+              <section>
+                <h3>Model preferences</h3>
+                <Select
+                  aria-label="Codex reasoning effort"
+                  value={
+                    chosen?.supportedReasoningEfforts.some(
+                      ({ reasoningEffort }) =>
+                        reasoningEffort === settings.effort,
+                    )
+                      ? settings.effort
+                      : "default"
+                  }
+                  options={[
+                    ["default", "Default effort"],
+                    ...(chosen?.supportedReasoningEfforts.map(
+                      ({ reasoningEffort }) =>
+                        [reasoningEffort, reasoningEffort] as const,
+                    ) ?? []),
+                  ]}
+                  onValueChange={(effort) => {
+                    change({ effort: effort === "default" ? "" : effort });
+                  }}
+                />
+                <Select
+                  aria-label="Codex service tier"
+                  value={
+                    chosen?.serviceTiers.some(({ id }) => id === settings.tier)
+                      ? settings.tier
+                      : "inherit"
+                  }
+                  options={[
+                    ["inherit", "Default tier"],
+                    ...(chosen?.serviceTiers.map(
+                      ({ id, name }) => [id, name] as const,
+                    ) ?? []),
+                  ]}
+                  onValueChange={(tier) => {
+                    change({ tier: tier === "inherit" ? "" : tier });
+                  }}
+                />
+                <Select
+                  aria-label="Daybreak access"
+                  value={settings.program}
+                  disabled={!signedIn}
+                  options={[
+                    ["standard", "Daybreak off"],
+                    ...programs.map(
+                      (program) =>
+                        [
+                          program,
+                          program === "daybreakBlue"
+                            ? "Daybreak Blue"
+                            : "Daybreak Red",
+                        ] as const,
+                    ),
+                    ...(settings.program !== "standard" &&
+                    !programs.includes(settings.program)
+                      ? [[settings.program, "Daybreak unavailable"] as const]
+                      : []),
+                  ]}
+                  onValueChange={(value) => {
+                    const program = settingsSchema.shape.program.parse(value);
+                    change({ program });
+                  }}
+                />
+              </section>
+              <section>
+                <h3>Browser actions</h3>
+                <Select
+                  aria-label="Browser tool approvals"
+                  value={settings.permission}
+                  disabled={busy}
+                  options={[
+                    ["manual", "Ask for browser actions"],
+                    ["full", "Auto-approve browser actions"],
+                  ]}
+                  onValueChange={(value) => {
+                    change({
+                      permission: value === "full" ? "full" : "manual",
+                    });
+                  }}
+                />
+              </section>
+              <section>
+                <h3>Workspace access</h3>
+                <Select
+                  aria-label="Codex execution access"
+                  value={settings.execution}
+                  options={[
+                    ["read-only", "Codex · Read-only"],
+                    ["workspace-write", "Codex · Workspace write"],
+                    ["danger-full-access", "Codex · Full system access (YOLO)"],
+                  ]}
+                  onValueChange={(value) => {
+                    change({
+                      execution: settingsSchema.shape.execution.parse(value),
+                    });
+                  }}
+                />
+                <label className="field">
+                  Codex workspace folder (Linux or WSL)
+                  <Input
+                    value={settings.workspace}
+                    placeholder="Use the current chat folder"
+                    onChange={(event) => {
+                      change({ workspace: event.currentTarget.value });
+                    }}
+                  />
+                </label>
+                <p className="assistant-access">
+                  Execution changes apply to the next message. Workspace write
+                  permits file edits and commands in the workspace with network
+                  access. Full system access permits commands and file edits
+                  across the Codex host without command approval prompts.
+                </p>
+              </section>
+
+              <details className="assistant-access">
+                <summary>Tools and site access</summary>
+                <p>
+                  Browser actions use your selected approval mode. Site access
+                  and DevTools inspection still require approval. Command and
+                  file access follows the Codex execution setting.
+                </p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void activeTab(windowId)
+                      .then(async (tab) => {
+                        const previous =
+                          settings.mode === "all"
+                            ? await previousWebTab(windowId, tab?.id)
+                            : undefined;
+                        const grant =
+                          siteGrant(tab?.url) ?? siteGrant(previous?.url);
+                        if (grant) {
+                          const allowed = await requestCodexSite(grant);
+                          setError(allowed ? "" : "Site access was declined.");
+                        } else
+                          setError("Open a web page to grant site access.");
+                      })
+                      .catch(() => {
+                        setError("Could not request site access.");
+                      })
+                  }
+                >
+                  Grant site access
+                </button>
+                <ul>
+                  {codexTools(
+                    catalog(
+                      windowId,
+                      settings.mode,
+                      undefined,
+                      new AbortController().signal,
+                      () => {},
+                    ),
+                  ).map((tool) => (
+                    <li key={tool.name}>
+                      <strong>{tool.name}</strong> {tool.description}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+              {error && <p role="alert">{error}</p>}
+            </PopoverContent>
+          </PopoverPortal>
+        </Popover>
       </header>
       {!signedIn && environment && !login && (
         <button
@@ -745,41 +1081,6 @@ export function CodexPanel({
           </button>
         </div>
       )}
-      <details>
-        <summary>Codex history</summary>
-        {chats.map((chat) => (
-          <button
-            key={chat.id}
-            type="button"
-            disabled={busy || !signedIn}
-            onClick={() => void perform((c) => load(c, chat))}
-          >
-            {chat.title}
-          </button>
-        ))}
-        {selected && signedIn && (
-          <div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setRename(selected.title);
-              }}
-            >
-              Rename
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setDeleting(true);
-              }}
-            >
-              Delete
-            </button>
-          </div>
-        )}
-      </details>
       {rename !== undefined && selected && (
         <form
           onSubmit={(event) => {
@@ -841,6 +1142,21 @@ export function CodexPanel({
         />
       )}
       <MessageScroller revision={stream || messages}>
+        {!messages.length && !stream && !running && (
+          <div className="codex-welcome">
+            <h2>{signedIn ? "Start a conversation" : "Connect to Codex"}</h2>
+            <p>
+              {signedIn
+                ? "Ask about the page or give Codex a browser task."
+                : "Select Connect to use Codex through Desktop Mods."}
+            </p>
+            {!signedIn && (
+              <button type="button" onClick={() => setSettingsOpen(true)}>
+                Connection settings
+              </button>
+            )}
+          </div>
+        )}
         {cursor && selected && (
           <button
             type="button"
@@ -864,7 +1180,7 @@ export function CodexPanel({
         )}
         <ToolActivity items={items} hosts={[]} />
       </MessageScroller>
-      {error && <p role="alert">{error}</p>}
+      {error && !settingsOpen && <p role="alert">{error}</p>}
       {review && <Confirmation review={review} />}
       <PromptInput
         draft={draft}
@@ -874,54 +1190,19 @@ export function CodexPanel({
         running={running}
         disabled={!signedIn || !chosen || !chatReady || (busy && !running)}
       >
-        <Select
-          aria-label="Codex model"
-          value={chosen?.id ?? ""}
-          disabled={!chosen}
-          options={eligibleModels.map(
-            ({ id, displayName }) => [id, displayName] as const,
-          )}
-          onValueChange={(model) => {
-            change({ model, effort: "", tier: "" });
-          }}
-        />
-        <Select
-          aria-label="Codex reasoning effort"
-          value={
-            chosen?.supportedReasoningEfforts.some(
-              ({ reasoningEffort }) => reasoningEffort === settings.effort,
-            )
-              ? settings.effort
-              : "default"
-          }
-          options={[
-            ["default", "Default effort"],
-            ...(chosen?.supportedReasoningEfforts.map(
-              ({ reasoningEffort }) =>
-                [reasoningEffort, reasoningEffort] as const,
-            ) ?? []),
-          ]}
-          onValueChange={(effort) => {
-            change({ effort: effort === "default" ? "" : effort });
-          }}
-        />
-        <Select
-          aria-label="Codex service tier"
-          value={
-            chosen?.serviceTiers.some(({ id }) => id === settings.tier)
-              ? settings.tier
-              : "inherit"
-          }
-          options={[
-            ["inherit", "Default tier"],
-            ...(chosen?.serviceTiers.map(
-              ({ id, name }) => [id, name] as const,
-            ) ?? []),
-          ]}
-          onValueChange={(tier) => {
-            change({ tier: tier === "inherit" ? "" : tier });
-          }}
-        />
+        {chosen && (
+          <Select
+            aria-label="Codex model"
+            value={chosen?.id ?? ""}
+            disabled={!chosen}
+            options={eligibleModels.map(
+              ({ id, displayName }) => [id, displayName] as const,
+            )}
+            onValueChange={(model) => {
+              change({ model, effort: "", tier: "" });
+            }}
+          />
+        )}
         <Select
           aria-label="Browser scope"
           value={settings.mode}
@@ -934,178 +1215,7 @@ export function CodexPanel({
             change({ mode: value as ScopeMode });
           }}
         />
-        <Select
-          aria-label="Browser tool approvals"
-          value={settings.permission}
-          disabled={busy}
-          options={[
-            ["manual", "Ask for browser actions"],
-            ["full", "Auto-approve browser actions"],
-          ]}
-          onValueChange={(value) => {
-            change({ permission: value === "full" ? "full" : "manual" });
-          }}
-        />
       </PromptInput>
-      <Select
-        aria-label="Codex execution access"
-        value={settings.execution}
-        options={[
-          ["read-only", "Codex · Read-only"],
-          ["workspace-write", "Codex · Workspace write"],
-          ["danger-full-access", "Codex · Full system access (YOLO)"],
-        ]}
-        onValueChange={(value) => {
-          change({ execution: settingsSchema.shape.execution.parse(value) });
-        }}
-      />
-      <label className="field">
-        Codex workspace folder (Linux or WSL)
-        <Input
-          value={settings.workspace}
-          placeholder="Use the current chat folder"
-          onChange={(event) => {
-            change({ workspace: event.currentTarget.value });
-          }}
-        />
-      </label>
-      <p className="assistant-access">
-        Execution changes apply to the next message. Workspace write permits
-        file edits and commands in the workspace with network access. Full
-        system access permits commands and file edits across the Codex host
-        without command approval prompts.
-      </p>
-      <Select
-        aria-label="Daybreak access"
-        value={settings.program}
-        disabled={!signedIn}
-        options={[
-          ["standard", "Daybreak off"],
-          ...programs.map(
-            (program) =>
-              [
-                program,
-                program === "daybreakBlue" ? "Daybreak Blue" : "Daybreak Red",
-              ] as const,
-          ),
-          ...(settings.program !== "standard" &&
-          !programs.includes(settings.program)
-            ? [[settings.program, "Daybreak unavailable"] as const]
-            : []),
-        ]}
-        onValueChange={(value) => {
-          const program = settingsSchema.shape.program.parse(value);
-          change({ program });
-        }}
-      />
-      <details className="assistant-access">
-        <summary>Desktop connection</summary>
-        <Select
-          aria-label="Desktop connection method"
-          value={local ? "localhost" : "native"}
-          disabled={busy}
-          options={[
-            ["native", "Native Messaging"],
-            ["localhost", "Localhost (no registry)"],
-          ]}
-          onValueChange={(value) => {
-            setLocal(value === "localhost");
-            connection.current?.close();
-            connection.current = undefined;
-            setSignedIn(false);
-            void readLocalCodex().then((saved) =>
-              saveLocalCodex(value === "localhost", saved.token),
-            );
-          }}
-        />
-        {local && (
-          <>
-            <p>
-              Run <code>desktop-mods browser-codex localhost</code> on the
-              desktop. Paste its one-use pairing code below, then select
-              Connect. Keep the helper running. Restarting it requires pairing
-              again.
-            </p>
-            <label className="field">
-              Localhost pairing code
-              <Input
-                type="password"
-                value={pairCode}
-                onChange={(event) => {
-                  setPairCode(event.currentTarget.value);
-                }}
-              />
-            </label>
-            <button
-              type="button"
-              disabled={busy || !pairCode.trim()}
-              onClick={() => {
-                void pairLocalCodex(pairCode).then(
-                  () => {
-                    setPairCode("");
-                    setError("Paired. Select Connect.");
-                  },
-                  (failure: unknown) => {
-                    setError(
-                      failure instanceof Error
-                        ? failure.message
-                        : "Pairing failed.",
-                    );
-                  },
-                );
-              }}
-            >
-              Pair localhost helper
-            </button>
-          </>
-        )}
-      </details>
-      <details className="assistant-access">
-        <summary>Tools and site access</summary>
-        <p>
-          Browser actions use the approval setting above. Site access and
-          DevTools inspection still require approval. Command and file access
-          follows the Codex execution setting.
-        </p>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            void activeTab(windowId)
-              .then(async (tab) => {
-                const previous =
-                  settings.mode === "all"
-                    ? await previousWebTab(windowId, tab?.id)
-                    : undefined;
-                const grant = siteGrant(tab?.url) ?? siteGrant(previous?.url);
-                if (grant) {
-                  const allowed = await requestCodexSite(grant);
-                  setError(allowed ? "" : "Site access was declined.");
-                } else setError("Open a web page to grant site access.");
-              })
-              .catch(() => {
-                setError("Could not request site access.");
-              })
-          }
-        >
-          Grant site access
-        </button>
-        <ul>
-          {codexTools(
-            catalog(
-              windowId,
-              settings.mode,
-              undefined,
-              new AbortController().signal,
-              () => {},
-            ),
-          ).map((tool) => (
-            <li key={tool.name}>
-              <strong>{tool.name}</strong> {tool.description}
-            </li>
-          ))}
-        </ul>
-      </details>
     </main>
   );
 }

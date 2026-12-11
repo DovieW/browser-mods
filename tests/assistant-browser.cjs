@@ -1684,6 +1684,9 @@ async function fixture() {
     await click("Codex");
     await activate("Connect");
     await waitForText("Signed in");
+    await screenshot("codex-chat", 360);
+    await click("Codex settings");
+    await screenshot("codex-settings", 420);
     await click("Codex execution access");
     await click("Codex · Workspace write");
     await click("Daybreak access");
@@ -1692,6 +1695,7 @@ async function fixture() {
     await click("Auto-approve browser actions");
     await click("Browser tool approvals");
     await click("Ask for browser actions");
+    await click("Close codex settings");
     await prompt("Read this page with Codex");
     await waitForText("Codex read the test page.");
     await click("Assistant method");
