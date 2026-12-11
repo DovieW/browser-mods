@@ -213,7 +213,7 @@ The optional [desktop helper](native/shortcut-helper/README.md) checks for an ex
 
 ### Codex sidebar on Windows and WSL
 
-Use the [copyable Desktop Mods setup prompts](https://github.com/DovieW/desktop-mods/blob/main/README.md#copyable-setup-prompts-for-agents) to set up the companion inside WSL 2 and the native host on Windows. Then select **Codex → Connect** in the Browser Mods Assistant and sign in with ChatGPT.
+Use the [copyable PowerShell agent prompt](https://github.com/DovieW/desktop-mods/blob/main/README.md#copyable-setup-prompt-for-a-powershell-agent) to set up both the Windows host and WSL 2 companion. Then select **Codex → Connect** in the Browser Mods Assistant and sign in with ChatGPT.
 
 ### Website time on Kubuntu
 
