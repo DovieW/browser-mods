@@ -136,6 +136,7 @@ const settingsCatalog = {
     section: "Features",
     feature: "Performance",
     search: [
+      ["pause-restored-tabs", "Pause restored tabs at Chrome startup"],
       ["tab-load-protection", "Tab-load protection and loading limits"],
       [
         "page-performance-alerts",
@@ -191,7 +192,7 @@ const settingsCatalog = {
     search: [
       [
         "url-rules",
-        "URL redirects, query cleanup and running rules on open tabs",
+        "URL redirects, query cleanup, running rules on open tabs, load immediately on restore",
       ],
     ],
   },

@@ -4,6 +4,7 @@ import {
   nextNavigationStep,
   orderedRules,
   originPattern,
+  requiresSiteAccess,
   type NavigationRuleDraft,
   type UrlRuleReply,
 } from "../domain/rules";
@@ -29,7 +30,7 @@ export const urlRulesOptions = {
     const rules = await loadUrlRules(editorProfile());
     return { rules, grants: await allowedPatterns(rules) };
   },
-  allow: (draft: NavigationRuleDraft) =>
+  allow: (draft: Exclude<NavigationRuleDraft, { kind: "loadOnRestore" }>) =>
     chrome.permissions.request({ origins: [originPattern(draft)] }),
   async save(id: string | null, value: NavigationRuleDraft) {
     await send("mods.urlRules.save", id, value);
@@ -45,7 +46,7 @@ export const urlRulesOptions = {
 };
 
 export async function readUrlRulePreview() {
-  const rules = await loadUrlRules();
+  const rules = (await loadUrlRules()).filter(requiresSiteAccess);
   const grants = await allowedPatterns(rules);
   const ordered = orderedRules(rules);
   const active = ordered.filter(

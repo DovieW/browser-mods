@@ -14,6 +14,8 @@ import {
   originPattern,
   previewNavigation,
   putNavigationRule,
+  requiresSiteAccess,
+  restoreExemptionMatcher,
   scopes,
   type NavigationRule,
   type NavigationRuleDraft,
@@ -22,7 +24,7 @@ import {
 } from "../domain/rules";
 
 type Draft = {
-  kind: "redirect" | "strip" | "title" | "favicon";
+  kind: NavigationRuleDraft["kind"];
   title: string;
   iconUrl: string;
   scope: UrlScope;
@@ -54,6 +56,13 @@ const empty: Draft = {
   linksOnly: false,
 };
 const tokens = (text: string) => text.split(/[\s,]+/).filter(Boolean);
+const ruleLabels = {
+  redirect: "Redirect rule",
+  strip: "Query cleanup rule",
+  title: "Tab title rule",
+  favicon: "Favicon rule",
+  loadOnRestore: "Restore exemption",
+} satisfies Record<Draft["kind"], string>;
 
 function asDraft(rule: NavigationRule): Draft {
   return {
@@ -103,6 +112,7 @@ export function UrlRulesSettings() {
     after: string;
     iconUrl?: string | undefined;
     title?: string | undefined;
+    loadOnRestore: boolean;
   }>();
   useEffect(() => {
     let mounted = true;
@@ -158,6 +168,7 @@ export function UrlRulesSettings() {
   async function save(id: string | null, rule: NavigationRuleDraft) {
     const granted =
       !rule.enabled ||
+      !requiresSiteAccess(rule) ||
       state?.grants.has(originPattern(rule)) ||
       (await port.allow(rule).catch(() => false));
     await port.save(id, rule);
@@ -182,7 +193,10 @@ export function UrlRulesSettings() {
       rules = putNavigationRule(rules, rule, draftId);
     }
     const available = rules.filter(
-      (rule) => rule.id === draftId || state?.grants.has(originPattern(rule)),
+      (rule) =>
+        rule.id === draftId ||
+        !requiresSiteAccess(rule) ||
+        state?.grants.has(originPattern(rule)),
     );
     const sampleUrl = httpUrl(sample.trim());
     const linkStep =
@@ -207,10 +221,16 @@ export function UrlRulesSettings() {
       after: result.href,
       iconUrl: address && matchingFavicon(available, address),
       title: address && matchingTitle(available, address),
+      loadOnRestore:
+        !sampleFromLink &&
+        !!sampleUrl &&
+        restoreExemptionMatcher(available)(sampleUrl),
     });
   }
 
   const draft = editor?.draft;
+  const hasNavigationTrigger =
+    draft?.kind === "redirect" || draft?.kind === "strip";
   const scopeOptions = Object.entries(scopes).filter(
     ([key]) => key !== "any" || (draft?.kind === "strip" && !draft.linksOnly),
   );
@@ -222,8 +242,9 @@ export function UrlRulesSettings() {
       tabIndex={-1}
     >
       <p>
-        Redirect matching addresses, remove query parameters, or rename tabs
-        when a page opens. Each rule runs after you grant access to its site.
+        Redirect matching addresses, remove query parameters, or customize tabs.
+        Restore exemptions let matching pages load immediately when Pause
+        restored tabs is enabled.
       </p>
       <p id="url-rule-open-tab-help" className="muted">
         Running a rule on a loaded tab opens the updated address in that tab.
@@ -268,18 +289,22 @@ export function UrlRulesSettings() {
         >
           Add favicon rule
         </button>
+        <button
+          type="button"
+          disabled={busy || !state}
+          onClick={() => {
+            edit({
+              id: null,
+              draft: { ...empty, kind: "loadOnRestore", scope: "domain" },
+            });
+          }}
+        >
+          Add restore exemption
+        </button>
       </div>
       {editor && draft && (
         <form
-          aria-label={
-            draft.kind === "title"
-              ? "Tab title rule"
-              : draft.kind === "favicon"
-                ? "Favicon rule"
-                : draft.kind === "redirect"
-                  ? "Redirect rule"
-                  : "Query cleanup rule"
-          }
+          aria-label={ruleLabels[draft.kind]}
           onSubmit={(event) => {
             event.preventDefault();
             const rule = validate(draft);
@@ -287,7 +312,9 @@ export function UrlRulesSettings() {
               setError(
                 draft.kind === "favicon"
                   ? "Check the matching address and enter a full HTTP or HTTPS image URL."
-                  : "Check the site, URL and parameter names. Use a full URL for an exact or prefix match.",
+                  : draft.kind === "loadOnRestore"
+                    ? "Enter a matching domain or a full HTTP or HTTPS URL."
+                    : "Check the site, URL and parameter names. Use a full URL for an exact or prefix match.",
               );
               return;
             }
@@ -300,13 +327,7 @@ export function UrlRulesSettings() {
           <fieldset disabled={busy}>
             <legend>
               {editor.id ? "Edit" : "New"}{" "}
-              {draft.kind === "title"
-                ? "tab title rule"
-                : draft.kind === "favicon"
-                  ? "favicon rule"
-                  : draft.kind === "redirect"
-                    ? "redirect"
-                    : "query cleanup"}
+              {ruleLabels[draft.kind].toLowerCase()}
             </legend>
             <RuleScopeFields
               typeLabel="URL rule match type"
@@ -373,7 +394,7 @@ export function UrlRulesSettings() {
                   }}
                 />
               </label>
-            ) : (
+            ) : draft.kind === "strip" ? (
               <>
                 <label className="field">
                   Remove
@@ -431,7 +452,7 @@ export function UrlRulesSettings() {
                   </>
                 )}
               </>
-            )}
+            ) : null}
             <label className="check">
               <Checkbox
                 disabled={busy}
@@ -442,7 +463,7 @@ export function UrlRulesSettings() {
               />
               Enable this rule
             </label>
-            {draft.kind !== "title" && draft.kind !== "favicon" && (
+            {hasNavigationTrigger && (
               <label className="field">
                 Run this rule
                 <Select
@@ -479,21 +500,19 @@ export function UrlRulesSettings() {
                 )}
               </label>
             )}
-            {draft.kind !== "title" &&
-              draft.kind !== "favicon" &&
-              !draft.linksOnly && (
-                <label className="check">
-                  <Checkbox
-                    aria-describedby="url-rule-open-tab-help"
-                    disabled={busy}
-                    checked={draft.onActivate}
-                    onCheckedChange={(value) => {
-                      field("onActivate", value === true);
-                    }}
-                  />
-                  Also run when a loaded tab becomes active
-                </label>
-              )}
+            {hasNavigationTrigger && !draft.linksOnly && (
+              <label className="check">
+                <Checkbox
+                  aria-describedby="url-rule-open-tab-help"
+                  disabled={busy}
+                  checked={draft.onActivate}
+                  onCheckedChange={(value) => {
+                    field("onActivate", value === true);
+                  }}
+                />
+                Also run when a loaded tab becomes active
+              </label>
+            )}
             <div className="settings-actions">
               <button type="submit">Save URL rule</button>
               <button
@@ -559,6 +578,12 @@ export function UrlRulesSettings() {
               <dd>{preview.title}</dd>
             </>
           )}
+          {preview.loadOnRestore && (
+            <>
+              <dt>On restore</dt>
+              <dd>Load immediately</dd>
+            </>
+          )}
         </dl>
       )}
       {error && <p role="alert">{error}</p>}
@@ -568,7 +593,10 @@ export function UrlRulesSettings() {
       )}
       <ul className="custom-list">
         {state?.rules.map((rule) => {
-          const active = rule.enabled && state.grants.has(originPattern(rule));
+          const needsSiteAccess = requiresSiteAccess(rule);
+          const active =
+            rule.enabled &&
+            (!needsSiteAccess || state.grants.has(originPattern(rule)));
           const label = rule.source || "All websites";
           return (
             <li className="custom-row url-rule-row" key={rule.id}>
@@ -581,30 +609,33 @@ export function UrlRulesSettings() {
                       ? `Favicon: ${rule.iconUrl}`
                       : rule.kind === "redirect"
                         ? `Redirect to ${rule.destination}`
-                        : rule.query === "all"
-                          ? "Remove the entire query"
-                          : rule.query === "prefixes"
-                            ? `Remove parameters starting with ${rule.names.join(", ")}`
-                            : `Remove ${rule.names.filter((name) => !rule.keep.includes(name)).join(", ")}`}
+                        : rule.kind === "loadOnRestore"
+                          ? "Load immediately on restore"
+                          : rule.query === "all"
+                            ? "Remove the entire query"
+                            : rule.query === "prefixes"
+                              ? `Remove parameters starting with ${rule.names.join(", ")}`
+                              : `Remove ${rule.names.filter((name) => !rule.keep.includes(name)).join(", ")}`}
                 </small>
-                <small>
-                  {active
-                    ? rule.linksOnly
-                      ? linkTriggerAvailable
-                        ? "On same-site links only"
-                        : "Requires Chrome 135"
-                      : rule.onActivate
-                        ? "On navigation and tab activation"
-                        : "On navigation"
-                    : rule.enabled
-                      ? "Site access needed"
-                      : "Disabled"}
-                </small>
+                {(!active || needsSiteAccess) && (
+                  <small>
+                    {active
+                      ? rule.linksOnly
+                        ? linkTriggerAvailable
+                          ? "On same-site links only"
+                          : "Requires Chrome 135"
+                        : rule.onActivate
+                          ? "On navigation and tab activation"
+                          : "On navigation"
+                      : rule.enabled
+                        ? "Site access needed"
+                        : "Disabled"}
+                  </small>
+                )}
               </span>
               <div className="settings-actions">
                 {active &&
-                  rule.kind !== "title" &&
-                  rule.kind !== "favicon" &&
+                  (rule.kind === "redirect" || rule.kind === "strip") &&
                   !rule.linksOnly && (
                     <button
                       type="button"
@@ -620,7 +651,7 @@ export function UrlRulesSettings() {
                       Run on open tabs
                     </button>
                   )}
-                {rule.enabled && !active && (
+                {needsSiteAccess && rule.enabled && !active && (
                   <button
                     type="button"
                     disabled={busy}

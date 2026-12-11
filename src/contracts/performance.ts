@@ -1,4 +1,7 @@
 export const PERFORMANCE_PAGE = "performance.html";
+export const PAUSE_RESTORED_TABS_KEY = "mods.pauseRestoredTabs.v1";
+export const PAUSED_TAB_HASH_PREFIX = "#mods-paused:";
+export const PAUSED_TAB_ADDRESS_MESSAGE = "mods.performance.pausedTab.address";
 export const PROFILE_KEY = "mods.performance.profile";
 export const PROFILE_DURATION_KEY = "mods.performance.duration";
 export const TAB_TRACKING_KEY = "mods.performance.trackTabs";

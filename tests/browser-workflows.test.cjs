@@ -294,6 +294,74 @@ test("editing a redirect preserves the winning position in the preview", () => {
   assert.equal(previewNavigation(rules, source).href, first.destination);
 });
 
+test("restore exemptions use saved URL scopes without site or navigation effects", async () => {
+  const key = "mods.urlRules.v1";
+  const base = {
+    kind: "loadOnRestore",
+    enabled: true,
+    subdomains: false,
+    exceptions: [],
+  };
+  const rules = [
+    { scope: "exact", source: "https://example.test/path?keep=1" },
+    { scope: "prefix", source: "https://example.test/docs/" },
+    {
+      scope: "domain",
+      source: "resume.test",
+      subdomains: true,
+      exceptions: ["exclude.resume.test"],
+    },
+    { scope: "domain", source: "disabled.test", enabled: false },
+    { scope: "domain", source: "activates.test", onActivate: true },
+    { scope: "domain", source: "links.test", linksOnly: true },
+    { scope: "any", source: "" },
+  ].map((rule, index) => ({
+    ...base,
+    ...rule,
+    id: `c6f9269c-3325-43e3-b9b7-3655a2731a7${index}`,
+  }));
+  const {
+    loadRestoreExemptions,
+    loadUrlRules,
+    urlRuleSiteRequirements,
+    allowedPatterns,
+  } = load("src/features/url-rules/adapters/storage.ts", {
+    chrome: {
+      storage: { local: { get: async () => ({ [key]: rules }) } },
+      permissions: { contains: () => assert.fail("Unneeded site grant") },
+    },
+  });
+  const matches = await loadRestoreExemptions();
+  for (const address of [
+    "https://example.test/path?keep=1#part",
+    "https://example.test/docs/reference",
+    "https://sub.resume.test/",
+  ])
+    assert.equal(matches(new URL(address)), true, address);
+  for (const address of [
+    "https://example.test/path?keep=2",
+    "https://example.test/docstring",
+    "https://nested.exclude.resume.test/",
+    "https://notresume.test/",
+    "https://disabled.test/",
+    "https://activates.test/",
+    "https://links.test/",
+    "ftp://resume.test/",
+  ])
+    assert.equal(matches(new URL(address)), false, address);
+
+  const saved = await loadUrlRules();
+  assert.equal(saved.length, 4);
+  assert.equal((await urlRuleSiteRequirements()).length, 0);
+  assert.equal((await allowedPatterns(saved)).size, 0);
+  const { compileNavigationRule, nextNavigationStep } = load(
+    "src/features/url-rules/domain/rules.ts",
+  );
+  assert.equal(nextNavigationStep(saved, new URL(rules[0].source)), undefined);
+  for (const rule of saved)
+    assert.equal(compileNavigationRule(rule, 1, 1).length, 0);
+});
+
 test("the link preview preserves Chrome's behavior for same-document anchors", async () => {
   const { previewLinkRules } = load(
     "src/features/link-rules/adapters/options.ts",

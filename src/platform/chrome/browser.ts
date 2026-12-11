@@ -15,6 +15,9 @@ export function createBrowserPort(api: typeof chrome) {
     get tabCapture() {
       return api.tabCapture;
     },
+    get sessions(): typeof chrome.sessions | undefined {
+      return api.sessions;
+    },
     get downloads() {
       return api.downloads;
     },

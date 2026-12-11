@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
     <title>New Tab</title>
     <link
       rel="icon"
@@ -11,6 +12,10 @@
       href="../../features/new-tab/ui/new-tab-favicon.png"
     />
     <link rel="stylesheet" href="../../features/new-tab/ui/new-tab.css" />
+    <link
+      rel="stylesheet"
+      href="../../features/performance/ui/paused-tab.css"
+    />
   </head>
   <body>
     <main>
@@ -241,6 +246,18 @@
     <div class="artwork" data-background="logos">
       <div class="artwork-sheet"></div>
     </div>
+    <template id="paused-tab-template">
+      <main class="paused-tab">
+        <h1>
+          <img src="/mod-icons/performance.png" alt="" width="24" height="24" />
+          Page paused
+        </h1>
+        <p id="paused-tab-destination" role="status">
+          Finding the original address…
+        </p>
+        <button id="load-page" type="button" hidden>Load page</button>
+      </main>
+    </template>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

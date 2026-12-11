@@ -16,6 +16,7 @@ import {
   orderedRules,
   originPattern,
   putNavigationRule,
+  requiresSiteAccess,
   type NavigationRule,
   type UrlRuleRun,
 } from "../domain/rules";
@@ -30,12 +31,13 @@ import { applyPageUrlRules } from "./register-page-rules";
 import { registerUrlRuleActivations, runOnOpenTabs } from "./open-tabs";
 
 async function apply(rules: NavigationRule[]) {
+  const siteRules = rules.filter(requiresSiteAccess);
   const [already, grants] = await Promise.all([
     chrome.declarativeNetRequest.getDynamicRules(),
-    allowedPatterns(rules),
+    allowedPatterns(siteRules),
   ]);
   const current = already.filter(({ id }) => ownedRule(id));
-  const ordered = orderedRules(rules);
+  const ordered = orderedRules(siteRules);
   const addRules = ordered.flatMap((rule, index) => {
     if (!grants.has(originPattern(rule))) return [];
     return compileNavigationRule(
@@ -81,13 +83,13 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
   ): Promise<undefined> {
     const before = await loadUrlRules(edit);
     const rule = normaliseRule(value);
-    if (!rule || (id && !before.some((record) => record.id === id)))
+    const previous = before.find((record) => record.id === id);
+    if (!rule || (id && !previous))
       throw Error("Enter a valid HTTP or HTTPS rule and check all fields.");
     if (!id && before.length >= maxNavigationRules)
       throw Error(`You can save up to ${maxNavigationRules} URL rules.`);
     if (
-      rule.kind !== "title" &&
-      rule.kind !== "favicon" &&
+      (rule.kind === "redirect" || rule.kind === "strip") &&
       !rule.linksOnly &&
       !compileNavigationRule(rule, firstRuleId, 3).length
     )
@@ -95,16 +97,19 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
         "This exact address has none of the query parameters the rule removes.",
       );
     const next = putNavigationRule(before, rule, id ?? crypto.randomUUID());
-    if (cyclicRules(next))
+    const reapply =
+      requiresSiteAccess(rule) || (!!previous && requiresSiteAccess(previous));
+    if (reapply && cyclicRules(next))
       throw Error(
         "These redirects could loop. Choose a destination outside the matching rules.",
       );
-    await write(before, next, edit);
+    await write(before, next, reapply, edit);
   }
 
   async function write(
     before: NavigationRule[],
     next: NavigationRule[],
+    reapply: boolean,
     edit?: string,
   ) {
     if (await hasProfiles()) {
@@ -112,6 +117,7 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
       return;
     }
     await chrome.storage.local.set({ [urlRulesKey]: next });
+    if (!reapply) return;
     try {
       await apply(next);
     } catch {
@@ -226,8 +232,10 @@ export function registerUrlRules(api: BrowserPort, loads: TabLoads) {
       const { id } = raw;
       task = async (): Promise<undefined> => {
         const before = await loadUrlRules(edit);
+        const removed = before.find((rule) => rule.id === id);
+        if (!removed) return;
         const next = before.filter((rule) => rule.id !== id);
-        if (next.length !== before.length) await write(before, next, edit);
+        await write(before, next, requiresSiteAccess(removed), edit);
       };
     }
     if (!task) return false;

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.12.50
+
+- Opt in to **Pause restored tabs** under **Features → Performance**. Chrome restores the tab layout and eligible web tabs show **Load page**. Add exact URL, prefix, or domain exemptions under **URL rules**. Optional recently closed window access covers window reopens Browser Mods can identify.
+
 ## 0.12.39
 
 - Choose manual approval or full access in the AI Assistant sidebar. The assistant can inspect the new page after it reloads a tab with rewrite rules.

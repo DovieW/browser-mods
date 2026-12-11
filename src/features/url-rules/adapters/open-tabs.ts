@@ -49,6 +49,8 @@ export async function runOnOpenTabs(
     throw Error("Fix the redirect loop before running URL rules.");
   const rule = rules.find(({ id }) => id === ruleId);
   if (!rule?.enabled) throw Error("Enable the URL rule before running it.");
+  if (rule.kind === "loadOnRestore")
+    throw Error("This rule applies when Chrome restores tabs.");
   if (rule.linksOnly) throw Error("This rule runs when you follow a link.");
   const pattern = originPattern(rule);
   if (!(await api.permissions.contains({ origins: [pattern] })))

@@ -56,6 +56,11 @@ const PageAlertSettings = lazy(async () => {
     await import("../../performance/public-options");
   return { default: PageAlertSettings };
 });
+const PauseRestoredTabsSettings = lazy(async () => {
+  const { PauseRestoredTabsSettings } =
+    await import("../../performance/public-options");
+  return { default: PauseRestoredTabsSettings };
+});
 const TabLoadSettings = lazy(async () => {
   const { TabLoadSettings } = await import("../../tab-load/public-options");
   return { default: TabLoadSettings };
@@ -169,6 +174,7 @@ const panels: Partial<
   "Pin rules": () => <PinRulesSettings />,
   Performance: () => (
     <>
+      <PauseRestoredTabsSettings rulesHref={optionsHash("URL rules")} />
       <TabLoadSettings />
       <PageAlertSettings />
     </>

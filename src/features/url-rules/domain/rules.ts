@@ -55,11 +55,31 @@ const draftSchema = z.discriminatedUnion("kind", [
     names: z.array(z.string()).check(z.maxLength(24)),
     keep: z.array(z.string()).check(z.maxLength(24)),
   }),
+  z.object({
+    ...base,
+    kind: z.literal("loadOnRestore"),
+    scope: z.literal(["exact", "prefix", "domain"]),
+    onActivate: z.optional(z.literal(false)),
+    linksOnly: z.optional(z.literal(false)),
+  }),
 ]);
 export type NavigationRuleDraft = z.infer<typeof draftSchema>;
 export type NavigationRule = NavigationRuleDraft & { id: string } & ProfileRank;
 export type UrlRuleRun = { started: number; queued: number; skipped: number };
 export type UrlRuleReply = { ok: true; run?: UrlRuleRun } | { error: string };
+
+export function requiresSiteAccess<T extends NavigationRuleDraft>(
+  rule: T,
+): rule is Exclude<T, { kind: "loadOnRestore" }> {
+  return rule.kind !== "loadOnRestore";
+}
+
+export function restoreExemptionMatcher(rules: NavigationRuleDraft[]) {
+  const exemptions = rules.filter(
+    (rule) => rule.enabled && rule.kind === "loadOnRestore",
+  );
+  return (url: URL) => exemptions.some((rule) => matches(rule, url));
+}
 
 export function putNavigationRule(
   rules: NavigationRule[],
@@ -76,6 +96,7 @@ export function normaliseRule(value: unknown): NavigationRuleDraft | undefined {
   if (!parsed.success) return;
   const rule = normalizeScope(parsed.data);
   if (!rule) return;
+  if (rule.kind === "loadOnRestore") return rule;
   if (rule.linksOnly) {
     if (
       rule.scope === "any" ||
@@ -184,8 +205,7 @@ export function nextNavigationStep<T extends NavigationRuleDraft>(
 ) {
   for (const rule of ordered) {
     if (
-      rule.kind === "title" ||
-      rule.kind === "favicon" ||
+      (rule.kind !== "redirect" && rule.kind !== "strip") ||
       !matches(rule, current)
     )
       continue;
@@ -261,7 +281,7 @@ export function compatibleProfileRules(rules: NavigationRule[]) {
 }
 
 function networkRule(
-  rule: NavigationRuleDraft,
+  rule: Exclude<NavigationRuleDraft, { kind: "loadOnRestore" }>,
   id: number,
   priority: number,
 ): chrome.declarativeNetRequest.Rule | undefined {
@@ -317,7 +337,7 @@ export function compileNavigationRule(
   id: number,
   priority: number,
 ) {
-  if (rule.linksOnly) return [];
+  if (rule.linksOnly || !requiresSiteAccess(rule)) return [];
   if (rule.kind !== "strip" || rule.query !== "prefixes") {
     const compiled = networkRule(rule, id, priority);
     return compiled ? [compiled] : [];

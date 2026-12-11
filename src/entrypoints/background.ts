@@ -33,7 +33,10 @@ import { registerVoiceNotes } from "../features/voice-notes/public";
 import { registerMeeting } from "../features/meeting/public";
 
 import { registerYouTubeAutoplay } from "../features/youtube-autoplay/public";
-import { pagePerformance } from "../features/performance/public";
+import {
+  pagePerformance,
+  registerRestoredTabs,
+} from "../features/performance/public";
 import { webmcp, registerWebmcpPanel } from "../features/webmcp/public";
 
 import { registerWebsiteTime } from "../features/website-time/public";
@@ -42,6 +45,7 @@ export default defineBackground(() => {
   const customNewTab =
     chrome.runtime.getManifest().chrome_url_overrides?.newtab === "newtab.html";
   const browser = createBrowserPort(chrome);
+  registerRestoredTabs(browser);
   const loads = registerTabLoads(browser, allowUrlRuleNavigation);
   const worker = createWorker(browser, customNewTab, loads.open);
   worker.register();

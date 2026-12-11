@@ -4,6 +4,8 @@ import {
   compatibleProfileRules,
   originPattern,
   readNavigationRules,
+  requiresSiteAccess,
+  restoreExemptionMatcher,
   type NavigationRuleDraft,
 } from "../domain/rules";
 
@@ -13,21 +15,35 @@ export const firstRuleId = 31001;
 export const ownedRule = (id: number) =>
   id >= firstRuleId && id < firstRuleId + 3 * maxEffectiveRules;
 
-export async function loadUrlRules(edit?: string) {
+async function readUrlRules(edit?: string) {
   const stored = await readSettings("local", urlRulesKey, edit);
-  const rules = readNavigationRules(stored[urlRulesKey]);
+  return readNavigationRules(stored[urlRulesKey]);
+}
+
+export async function loadUrlRules(edit?: string) {
+  const rules = await readUrlRules(edit);
   return edit ? rules : compatibleProfileRules(rules);
+}
+
+export async function loadRestoreExemptions() {
+  return restoreExemptionMatcher(await readUrlRules());
 }
 
 export async function urlRuleSiteRequirements() {
   return (await loadUrlRules())
-    .filter(({ enabled }) => enabled)
+    .filter(requiresSiteAccess)
+    .filter((rule) => rule.enabled)
     .map((rule) => [originPattern(rule)]);
 }
 
 export async function allowedPatterns(rules: NavigationRuleDraft[]) {
   const patterns = [
-    ...new Set(rules.filter(({ enabled }) => enabled).map(originPattern)),
+    ...new Set(
+      rules
+        .filter(requiresSiteAccess)
+        .filter((rule) => rule.enabled)
+        .map(originPattern),
+    ),
   ];
   const grants = await Promise.all(
     patterns.map((origin) =>
