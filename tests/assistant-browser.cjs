@@ -907,14 +907,14 @@ async function fixture() {
         },
       });
       await chrome.storage.sync.set({
-        "mods.ui.v1.popupItems": ["open-assistant"],
+        "mods.ui.v1.popupItems": [],
       });
       await chrome.windows.create({ url: api + "/south", focused: false });
     }, base);
     await source.bringToFront();
     await (
       await actionPopup(source, worker)
-    )("AI Assistant");
+    )("Open side panel");
     const cdp = await browser.newCDPSession(source);
     const target = await until(async () => {
       const { targetInfos } = await cdp.send("Target.getTargets");

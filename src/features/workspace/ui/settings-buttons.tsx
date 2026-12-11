@@ -1,13 +1,15 @@
-import { Settings, Wrench } from "lucide-react";
+import { PanelRightOpen, Settings, Wrench } from "lucide-react";
 
 type SettingsButtonsProps = {
   openOptions?: () => void;
   openChromeDetails?: () => void;
+  openSidePanel?: () => void;
 };
 
 export function SettingsButtons({
   openOptions,
   openChromeDetails,
+  openSidePanel,
 }: SettingsButtonsProps) {
   return (
     <>
@@ -29,6 +31,17 @@ export function SettingsButtons({
       >
         <Settings aria-hidden="true" />
       </button>
+      {openSidePanel && (
+        <button
+          type="button"
+          className="workspace-icon-button"
+          aria-label="Open side panel"
+          title="Open side panel"
+          onClick={openSidePanel}
+        >
+          <PanelRightOpen aria-hidden="true" />
+        </button>
+      )}
     </>
   );
 }
