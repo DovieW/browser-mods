@@ -118,6 +118,7 @@ export function CodexPanel({
   }>();
   const [local, setLocal] = useState(false);
   const [pairCode, setPairCode] = useState("");
+  const [menuElement, setMenuElement] = useState<HTMLDivElement | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
@@ -785,6 +786,7 @@ export function CodexPanel({
           </PopoverTrigger>
           <PopoverPortal>
             <PopoverContent
+              ref={setMenuElement}
               aria-label="Codex settings"
               className="assistant-popover codex-menu"
               align="end"
@@ -803,6 +805,7 @@ export function CodexPanel({
               <details className="assistant-access" open={!signedIn}>
                 <summary>Desktop connection</summary>
                 <Select
+                  portalContainer={menuElement ?? undefined}
                   aria-label="Desktop connection method"
                   value={local ? "localhost" : "native"}
                   disabled={busy}
@@ -866,6 +869,7 @@ export function CodexPanel({
               <section>
                 <h3>Model preferences</h3>
                 <Select
+                  portalContainer={menuElement ?? undefined}
                   aria-label="Codex reasoning effort"
                   value={
                     chosen?.supportedReasoningEfforts.some(
@@ -887,6 +891,7 @@ export function CodexPanel({
                   }}
                 />
                 <Select
+                  portalContainer={menuElement ?? undefined}
                   aria-label="Codex service tier"
                   value={
                     chosen?.serviceTiers.some(({ id }) => id === settings.tier)
@@ -904,6 +909,7 @@ export function CodexPanel({
                   }}
                 />
                 <Select
+                  portalContainer={menuElement ?? undefined}
                   aria-label="Daybreak access"
                   value={settings.program}
                   disabled={!signedIn}
@@ -935,6 +941,7 @@ export function CodexPanel({
               <section>
                 <h3>Browser actions</h3>
                 <Select
+                  portalContainer={menuElement ?? undefined}
                   aria-label="Browser tool approvals"
                   value={settings.permission}
                   disabled={busy}
@@ -952,6 +959,7 @@ export function CodexPanel({
               <section>
                 <h3>Workspace access</h3>
                 <Select
+                  portalContainer={menuElement ?? undefined}
                   aria-label="Codex execution access"
                   value={settings.execution}
                   options={[

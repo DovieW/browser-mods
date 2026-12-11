@@ -1708,6 +1708,7 @@ async function fixture() {
     await click("Close codex settings");
     await click("Dictate");
     await waitForText("Recording…");
+    await new Promise((resolve) => setTimeout(resolve, 350));
     await click("Stop and insert transcript");
     await until(
       () =>
@@ -1718,6 +1719,7 @@ async function fixture() {
     );
     await click("Dictate");
     await waitForText("Recording…");
+    await new Promise((resolve) => setTimeout(resolve, 350));
     await click("Send");
     await waitForText("Codex read the test page.");
     await click("Assistant method");
