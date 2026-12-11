@@ -1671,6 +1671,7 @@ async function fixture() {
             if (method === "thread/turns/list") rpc({id,result:{data:[{items}]}});
             if (method === "turn/start") {
               if (params.cyberAccessProgram !== "daybreakBlue") throw Error("Daybreak selection was lost");
+              if (params.sandboxPolicy?.type !== "workspaceWrite") throw Error("Execution selection was lost");
               items.push({type:"userMessage",content:params.input});
               rpc({id,result:{turn:{id:turn}}});
               rpc({id:"page-call",method:"item/tool/call",params:{threadId:thread,turnId:turn,callId:"one",tool:"page_text",arguments:{tab:"current",query:null,offset:null}}});
@@ -1683,6 +1684,8 @@ async function fixture() {
     await click("Codex");
     await activate("Connect");
     await waitForText("Signed in");
+    await click("Codex execution access");
+    await click("Codex · Workspace write");
     await click("Daybreak access");
     await click("Daybreak Blue");
     await click("Browser tool approvals");
