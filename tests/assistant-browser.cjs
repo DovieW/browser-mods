@@ -78,6 +78,14 @@ async function fixture() {
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(data));
       };
+      if (url.pathname === "/v1/audio/transcriptions") {
+        const body = await new Response(new Blob(await Array.fromAsync(req)), {
+          headers: { "Content-Type": req.headers["content-type"] },
+        }).formData();
+        assert.equal(body.get("model"), "gpt-transcribe");
+        assert(body.get("file").size > 0);
+        return json({ text: "Read this page with Codex" });
+      }
       if (!url.pathname.startsWith("/v1/")) {
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         const point = url.pathname === "/south" ? "South" : "North";
@@ -853,6 +861,8 @@ async function fixture() {
         channel: "chromium",
         headless: true,
         args: [
+          "--use-fake-device-for-media-stream",
+          "--use-fake-ui-for-media-stream",
           `--disable-extensions-except=${extension}`,
           `--load-extension=${extension}`,
         ],
@@ -1696,7 +1706,19 @@ async function fixture() {
     await click("Browser tool approvals");
     await click("Ask for browser actions");
     await click("Close codex settings");
-    await prompt("Read this page with Codex");
+    await click("Dictate");
+    await waitForText("Recording…");
+    await click("Stop and insert transcript");
+    await until(
+      () =>
+        evaluate(
+          'document.querySelector("textarea").value === "Read this page with Codex"',
+        ),
+      "Stop did not insert transcript",
+    );
+    await click("Dictate");
+    await waitForText("Recording…");
+    await click("Send");
     await waitForText("Codex read the test page.");
     await click("Assistant method");
     await click("API provider");

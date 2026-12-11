@@ -1,3 +1,4 @@
+import { DictationModel } from "./dictation-model";
 import { catalog } from "../adapters/catalog";
 import {
   checkpointFingerprint,
@@ -337,8 +338,8 @@ function Assistant({ windowId }: { windowId: number }) {
     return true;
   }
 
-  function send(resume = false) {
-    const input = resume ? "" : draft.trim();
+  function send(resume = false, message = draft) {
+    const input = resume ? "" : message.trim();
     if (
       (!input && !resume) ||
       (resume && !selected) ||
@@ -858,8 +859,8 @@ function Assistant({ windowId }: { windowId: number }) {
         <PromptInput
           draft={draft}
           onDraft={setDraft}
-          send={() => {
-            send();
+          send={(text) => {
+            send(false, text);
           }}
           stop={() => {
             current.current?.abort();
@@ -979,6 +980,7 @@ function Assistant({ windowId }: { windowId: number }) {
           <summary>
             <Shield size={13} /> Access & provider <ChevronDown size={13} />
           </summary>
+          <DictationModel />
           <p>
             {profile?.settings.localChats ||
             (selected && isLocalChat(selected.id))

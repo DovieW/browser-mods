@@ -1,3 +1,5 @@
+import { IconButton } from "../../../ui/button";
+import { recordDictation } from "../adapters/dictation";
 import {
   ArrowDown,
   ArrowUp,
@@ -6,6 +8,7 @@ import {
   CircleAlert,
   Clipboard,
   LoaderCircle,
+  Mic,
   ShieldCheck,
   Square,
   Wrench,
@@ -229,18 +232,80 @@ export function PromptInput({
 }: {
   draft: string;
   onDraft: (value: string) => void;
-  send: () => void;
+  send: (text: string) => void;
   stop: () => void;
   running: boolean;
   disabled: boolean;
   children: ReactNode;
 }) {
+  const [phase, setPhase] = useState<
+    "idle" | "starting" | "recording" | "transcribing"
+  >("idle");
+  const [error, setError] = useState("");
+  const session = useRef<AbortController | undefined>(undefined);
+  const finish = useRef<(() => void) | undefined>(undefined);
+  const submitTranscript = useRef(false);
+  const latest = useRef({ draft, onDraft, send, disabled, running });
+  latest.current = { draft, onDraft, send, disabled, running };
+  useEffect(
+    () => () => {
+      session.current?.abort();
+    },
+    [],
+  );
+  async function dictate() {
+    if (session.current) return;
+    const controller = new AbortController();
+    session.current = controller;
+    setPhase("starting");
+    setError("");
+    try {
+      const recording = await recordDictation(controller.signal);
+      finish.current = recording.finish;
+      setPhase("recording");
+      const text = await recording.transcript;
+      controller.signal.throwIfAborted();
+      const current = latest.current;
+      const combined = [current.draft.trimEnd(), text]
+        .filter(Boolean)
+        .join(" ");
+      current.onDraft(combined);
+      if (combined.length > 8000)
+        setError("Trim the draft to 8,000 characters before sending.");
+      else if (
+        submitTranscript.current &&
+        !current.disabled &&
+        !current.running
+      )
+        current.send(combined);
+    } catch (failure) {
+      if (!controller.signal.aborted)
+        setError(
+          failure instanceof Error ? failure.message : "Dictation failed.",
+        );
+    } finally {
+      finish.current = undefined;
+      submitTranscript.current = false;
+      session.current = undefined;
+      if (!controller.signal.aborted) setPhase("idle");
+    }
+  }
+  function finishDictation(submit: boolean) {
+    if (!finish.current) return;
+    submitTranscript.current = submit;
+    setPhase("transcribing");
+    finish.current();
+    finish.current = undefined;
+  }
   return (
     <form
       data-slot="ai-prompt-input"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!running && !disabled && draft.trim()) send();
+        if (running || disabled) return;
+        if (phase === "recording") finishDictation(true);
+        else if (phase === "idle" && draft.trim() && draft.length <= 8000)
+          send(draft);
       }}
     >
       <textarea
@@ -266,28 +331,61 @@ export function PromptInput({
       />
       <div data-slot="input-group-addon">
         {children}
-        {running ? (
-          <button
-            type="button"
-            className="assistant-icon"
-            aria-label="Stop"
-            title="Stop"
-            onClick={stop}
+        <span className="composer-actions">
+          <IconButton
+            variant={phase === "recording" ? "destructive" : "ghost"}
+            label={
+              phase === "recording" ? "Stop and insert transcript" : "Dictate"
+            }
+            disabled={
+              disabled ||
+              running ||
+              phase === "starting" ||
+              phase === "transcribing"
+            }
+            onClick={() => {
+              if (phase === "recording") finishDictation(false);
+              else void dictate();
+            }}
           >
-            <Square size={15} />
-          </button>
-        ) : (
-          <button
-            type="submit"
-            className="assistant-icon assistant-primary"
-            aria-label="Send"
-            title="Send"
-            disabled={disabled || !draft.trim()}
-          >
-            <ArrowUp size={17} />
-          </button>
-        )}
+            {phase === "recording" ? (
+              <Square size={14} fill="currentColor" />
+            ) : phase === "idle" ? (
+              <Mic size={16} />
+            ) : (
+              <LoaderCircle size={16} />
+            )}
+          </IconButton>
+          {running ? (
+            <IconButton label="Stop" onClick={stop}>
+              <Square size={15} />
+            </IconButton>
+          ) : (
+            <IconButton
+              type="submit"
+              variant="primary"
+              label="Send"
+              disabled={
+                disabled ||
+                (phase !== "recording" &&
+                  (phase !== "idle" || !draft.trim() || draft.length > 8000))
+              }
+            >
+              <ArrowUp size={17} />
+            </IconButton>
+          )}
+        </span>
       </div>
+      {phase !== "idle" && (
+        <small role="status">
+          {phase === "recording"
+            ? "Recording…"
+            : phase === "starting"
+              ? "Opening microphone…"
+              : "Transcribing…"}
+        </small>
+      )}
+      {error && <small role="alert">{error}</small>}
     </form>
   );
 }

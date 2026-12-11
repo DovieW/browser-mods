@@ -1,3 +1,4 @@
+import { DictationModel } from "./dictation-model";
 import { History, Plus, Settings, X } from "lucide-react";
 import {
   Popover,
@@ -311,8 +312,8 @@ export function CodexPanel({
     eligibleModels.find((model) => model.isDefault) ??
     eligibleModels[0];
 
-  function send() {
-    const input = draft.trim();
+  function send(message = draft) {
+    const input = message.trim();
     if (!input || !signedIn || !chosen || !chatReady) return;
     void perform(async (c, signal) => {
       const abort = new AbortController();
@@ -927,6 +928,9 @@ export function CodexPanel({
                     change({ program });
                   }}
                 />
+              </section>
+              <section>
+                <DictationModel />
               </section>
               <section>
                 <h3>Browser actions</h3>
