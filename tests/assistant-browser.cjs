@@ -1682,6 +1682,10 @@ async function fixture() {
     await click("Codex");
     await activate("Connect");
     await waitForText("Signed in");
+    await click("Browser tool approvals");
+    await click("Auto-approve browser actions");
+    await click("Browser tool approvals");
+    await click("Ask for browser actions");
     await prompt("Read this page with Codex");
     await waitForText("Codex read the test page.");
     await click("Assistant method");

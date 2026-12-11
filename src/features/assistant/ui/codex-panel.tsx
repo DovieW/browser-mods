@@ -879,12 +879,12 @@ export function CodexPanel({
           }}
         />
         <Select
-          aria-label="Assistant permission mode"
+          aria-label="Browser tool approvals"
           value={settings.permission}
           disabled={busy}
           options={[
-            ["manual", "Manual approval"],
-            ["full", "Full access"],
+            ["manual", "Ask for browser actions"],
+            ["full", "Auto-approve browser actions"],
           ]}
           onValueChange={(value) => {
             change({ permission: value === "full" ? "full" : "manual" });
@@ -893,6 +893,11 @@ export function CodexPanel({
       </PromptInput>
       <details className="assistant-access">
         <summary>Tools and site access</summary>
+        <p>
+          Browser actions use the approval setting above. Site access and
+          DevTools inspection still require approval. Codex execution stays
+          read-only.
+        </p>
         <button
           type="button"
           disabled={busy}
