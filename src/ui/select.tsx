@@ -25,7 +25,7 @@ type SelectProps = Pick<
   onValueChange: (value: string) => void;
   disabled?: boolean;
   placeholder?: string;
-  portalContainer?: HTMLElement;
+  portalContainer?: HTMLElement | undefined;
 };
 
 // Adapted from the shadcn/ui Radix Select registry for labeled settings fields.
